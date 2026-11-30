@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import dynamic from "next/dynamic";
@@ -12,7 +12,6 @@ import {
   GlobeAltIcon,
   ShoppingCartIcon,
   ChatBubbleLeftRightIcon,
-  FireIcon,
   EyeIcon,
 } from "@heroicons/react/24/outline";
 import type { CategoryItem } from "@/types/product";
@@ -22,11 +21,9 @@ import type { Combo } from '@/types/combo';
 import { ProductCard } from '@/components/ProductCard';
 import ComboCard from '@/components/ComboCard';
 import SearchHero from '@/components/home/SearchHero';
-import { useInfiniteScroll } from '@/hooks/useInfiniteScroll';
 import {
   DEFAULT_SEASONAL_CAMPAIGN,
   type SeasonalCampaignConfig,
-  type SeasonalThemeKey,
 } from '@/config/shippingRates';
 import { PRODUCT_CATEGORIES } from "@/constants/productCategories";
 
@@ -132,7 +129,6 @@ export default function HomePageOptimized({
   const [seasonalCampaign, setSeasonalCampaign] = useState<SeasonalCampaignConfig>(
     DEFAULT_SEASONAL_CAMPAIGN,
   );
-  const [activeFilters, setActiveFilters] = useState<string[]>([]);
   const [quickViewProduct, setQuickViewProduct] = useState<ProductType | null>(null);
 
   const priorityCategorySlugs = useMemo(() => [
@@ -172,72 +168,13 @@ export default function HomePageOptimized({
   const campaignHref = seasonalCampaign.ctaHref.trim() || '/combos';
   const campaignCtaLabel = seasonalCampaign.ctaLabel.trim() || 'Ver campaña';
 
-  // ── FILTRADO DE PRODUCTOS EN TIEMPO REAL ──
-  const filteredProducts = useMemo(() => {
-    if (activeFilters.length === 0) return initialFeaturedProducts;
-
-    return initialFeaturedProducts.filter((product) => {
-      return activeFilters.every((filter) => {
-        switch (filter) {
-          case 'navidad-deals':
-            return product.stock > 0 && (product.price >= 50000 || (product.rating ? product.rating >= 4 : true));
-          case 'envio-gratis':
-            return product.price >= 100000; // Umbral de envío gratis
-          case 'ofertas':
-            return false; // Se filtraría con flash sales activas
-          case 'nuevos':
-            return product.createdAt
-              ? Date.now() - new Date(product.createdAt).getTime() < 30 * 24 * 60 * 60 * 1000
-              : false;
-          case 'en-stock':
-            return product.stock > 0;
-          case 'menos-50k':
-            return product.price < 50000;
-          case '50k-100k':
-            return product.price >= 50000 && product.price <= 100000;
-          case 'mas-100k':
-            return product.price > 100000;
-          case 'bajaj':
-            return product.brand?.toLowerCase().includes('bajaj') ||
-              product.name.toLowerCase().includes('bajaj') ||
-              product.colors?.some(c => c.toLowerCase().includes('bajaj'));
-          case 'ktm':
-            return product.brand?.toLowerCase().includes('ktm') ||
-              product.name.toLowerCase().includes('ktm') ||
-              product.colors?.some(c => c.toLowerCase().includes('ktm'));
-          case 'pulsar':
-            return product.brand?.toLowerCase().includes('pulsar') ||
-              product.name.toLowerCase().includes('pulsar') ||
-              product.colors?.some(c => c.toLowerCase().includes('pulsar'));
-          default:
-            return true;
-        }
-      });
-    });
-  }, [initialFeaturedProducts, activeFilters]);
-
-  // ── PAGINACIÓN INFINITA ──
-  const { items: visibleProducts, hasMore, sentinelRef, isLoading } = useInfiniteScroll({
-    initialItems: filteredProducts,
-    pageSize: 8,
-  });
-
-  // Reset pagination when filters change
-  useEffect(() => {
-    // The hook auto-updates when initialItems (filteredProducts) changes
-  }, [filteredProducts]);
-
-  const handleFilterChange = useCallback((filters: string[]) => {
-    setActiveFilters(filters);
-  }, []);
-
   return (
     <div className="min-h-screen bg-white dark:bg-[#060D1F] text-slate-900 dark:text-slate-100">
       
       {/* ════════════════════════════════════════
           SEARCH HERO - Buscador como protagonista
           ════════════════════════════════════════ */}
-      <SearchHero searchCatalog={searchCatalog} onFilterChange={handleFilterChange} activeFilters={activeFilters} />
+      <SearchHero searchCatalog={searchCatalog} />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-12">
 
@@ -315,10 +252,7 @@ export default function HomePageOptimized({
                 Productos Destacados
               </h2>
               <p className="text-sm text-slate-500 dark:text-slate-400 mt-2">
-                {activeFilters.length > 0
-                  ? `${visibleProducts.length} producto${visibleProducts.length !== 1 ? 's' : ''} encontrado${visibleProducts.length !== 1 ? 's' : ''}`
-                  : 'Las piezas más buscadas y novedades recién llegadas'
-                }
+                Las piezas más buscadas y novedades recién llegadas
               </p>
             </div>
             <Link
@@ -331,10 +265,9 @@ export default function HomePageOptimized({
           </motion.div>
           
           {/* Products grid with Quick View button */}
-          {visibleProducts.length > 0 ? (
-            <>
+          {initialFeaturedProducts.length > 0 ? (
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                {visibleProducts.map((product, idx) => (
+                {initialFeaturedProducts.map((product, idx) => (
                   <div key={product.id} className="relative group/card">
                     <ProductCard product={product} idx={idx} />
                     {/* Quick View overlay button */}
@@ -349,34 +282,12 @@ export default function HomePageOptimized({
                   </div>
                 ))}
               </div>
-
-              {/* Sentinel for infinite scroll */}
-              {hasMore && (
-                <div
-                  ref={sentinelRef}
-                  className="h-20 flex items-center justify-center"
-                >
-                  {isLoading && (
-                    <div className="flex items-center gap-2 text-sm text-slate-500">
-                      <div className="w-5 h-5 border-2 border-[#2E5FA7] border-t-transparent rounded-full animate-spin" />
-                      Cargando más productos...
-                    </div>
-                  )}
-                </div>
-              )}
-            </>
           ) : (
             <div className="text-center py-16">
               <p className="text-lg font-medium text-slate-500 dark:text-slate-400">
-                No se encontraron productos con los filtros seleccionados
+                Consulta los repuestos disponibles en el catálogo.
               </p>
-              <button
-                type="button"
-                onClick={() => setActiveFilters([])}
-                className="mt-4 text-sm font-semibold text-[#2E5FA7] hover:underline"
-              >
-                Limpiar filtros
-              </button>
+              <Link href="/products" className="underline">Ver catálogo completo</Link>
             </div>
           )}
         </section>

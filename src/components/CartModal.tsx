@@ -17,8 +17,8 @@ import {
 } from "@heroicons/react/24/outline";
 
 import { isCheckoutPath } from "@/utils/routeUtils";
-import { DEFAULT_SHIPPING_CONFIG } from "@/config/shippingRates";
-import type { ShippingConfig } from "@/config/shippingRates";
+import { useShippingConfig } from "@/hooks/useShippingConfig";
+import ShippingQuote from "./ShippingQuote";
 
 export default function CartModal() {
   const pathname = usePathname();
@@ -37,16 +37,7 @@ export default function CartModal() {
 
   const modalRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
-  const [shippingConfig, setShippingConfig] = React.useState<ShippingConfig>(DEFAULT_SHIPPING_CONFIG);
-
-  useEffect(() => {
-    fetch('/api/store-settings')
-      .then((r) => r.ok ? r.json() : null)
-      .then((data) => {
-        if (data?.shippingRules) setShippingConfig(data.shippingRules as ShippingConfig);
-      })
-      .catch(() => { /* use default */ });
-  }, []);
+  const { config: shippingConfig } = useShippingConfig();
 
   // Si el usuario entra a checkout y el modal estaba abierto, lo cerramos.
   useEffect(() => {
@@ -224,14 +215,7 @@ export default function CartModal() {
                   </span>
                 </div>
 
-                <div className="flex justify-between items-center text-sm text-slate-600 dark:text-slate-300">
-                  <span>Envio estimado:</span>
-                  {isFreeShipping ? (
-                    <span className="font-semibold text-green-600 dark:text-green-400">GRATIS</span>
-                  ) : (
-                    <span className="font-medium">Se calcula en checkout</span>
-                  )}
-                </div>
+                <ShippingQuote subtotal={grandTotal} />
 
                 <Link href="/checkout" passHref>
                   <button

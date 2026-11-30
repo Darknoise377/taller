@@ -84,13 +84,6 @@ export default function InstantSearch({ products }: InstantSearchProps) {
     setRecentSearches(updated);
     try { localStorage.setItem('ar-recent-searches', JSON.stringify(updated)); } catch { /* ignore */ }
 
-    // Analytics
-    fetch('/api/analytics/search', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: trimmed }),
-    }).catch(() => {});
-
     setQuery('');
     setIsFocused(false);
     router.push(`/products?q=${encodeURIComponent(trimmed)}`);

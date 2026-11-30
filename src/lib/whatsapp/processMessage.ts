@@ -60,7 +60,7 @@ Orden de recopilación:
 5. Teléfono de contacto
 6. Dirección de entrega completa
 7. Ciudad y departamento
-8. Método de pago: CONTRAENTREGA (paga al recibir) o WOMPI (pago en línea seguro)
+8. Método de pago: WOMPI (pago en línea seguro)
 
 ⚠️ OBLIGATORIO ANTES DE LLAMAR createOrder:
 Muestra SIEMPRE este resumen completo y espera confirmación explícita del cliente:
@@ -125,8 +125,8 @@ const createOrderParamsSchema = z.object({
   city: z.string().describe('Ciudad de entrega'),
   department: z.string().optional().describe('Departamento de entrega'),
   paymentMethod: z
-    .enum(['CONTRAENTREGA', 'WOMPI'])
-    .describe('Método de pago: CONTRAENTREGA (paga al recibir) o WOMPI (pago online)'),
+    .literal('WOMPI')
+    .describe('Método de pago: WOMPI (pago online)'),
   products: z
     .array(
       z.object({
@@ -179,6 +179,7 @@ export function makeCreateOrderTool(sessionId: number): Tool<CreateOrderParams, 
         data: {
           sessionId,
           role: 'profile',
+          metadata: { orderReference: result.order.referenceCode },
           content: JSON.stringify({
             customerName: params.customerName,
             cedula: params.cedula,

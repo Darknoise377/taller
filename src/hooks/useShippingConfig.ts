@@ -39,7 +39,7 @@ export function useShippingConfig(): ShippingConfigResult {
   const [config, setConfig] = useState<ShippingConfig>(_cached ?? DEFAULT_SHIPPING_CONFIG);
 
   useEffect(() => {
-    if (_cached) return; // already have it
+    if (_cached) { setConfig(_cached); return; }
     fetchConfig().then(setConfig);
   }, []);
 

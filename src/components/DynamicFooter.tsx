@@ -94,6 +94,7 @@ export default function DynamicFooter() {
             >
               Combos Navideños
             </Link>
+            <Link href="/taller" className="hover:underline">Taller en La Ceja</Link>
             <Link
               href="/about"
               className={isNavidad ? "hover:text-[#D6B46A] dark:hover:text-[#D6B46A] transition-colors" : "hover:text-[#0A2A66] transition-colors"}
@@ -174,7 +175,6 @@ export default function DynamicFooter() {
           <div className="flex flex-wrap justify-center gap-3">
             {[
               { label: "Wompi", icon: "💳", desc: "Tarjetas · PSE · Nequi" },
-              { label: "Contraentrega", icon: "📦", desc: "Pago al recibir" },
               { label: "Transferencia", icon: "🏦", desc: "Bancaria directa" },
               { label: "Efectivo", icon: "💵", desc: "En tienda física" },
             ].map(({ label, icon, desc }) => (

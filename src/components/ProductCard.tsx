@@ -8,7 +8,7 @@ import { ShoppingCartIcon, HeartIcon } from "@heroicons/react/24/outline";
 import { CheckCircleIcon, HeartIcon as HeartSolid } from "@heroicons/react/24/solid";
 
 import type { Product as ProductType, ProductSize } from "@/types/product";
-import type { FlashSale } from "@/types/flash-sale";
+import { useProductPrice } from "@/hooks/useProductPrice";
 import { useCart } from "@/hooks/useCart";
 import { useWishlist } from "@/hooks/useWishlist";
 import { makeProductPlaceholder, BLUR_DATA_URL } from "@/lib/placeholder";
@@ -26,57 +26,11 @@ export const ProductCard = React.memo(function ProductCard({ product, idx }: Pro
   const [validationError, setValidationError] = useState<string>("");
   const [quantity, setQuantity] = useState<number>(1);
   const [added, setAdded] = useState(false);
-  const [flashSale, setFlashSale] = useState<FlashSale | null>(null);
   const { toggle: toggleWishlist, isLiked } = useWishlist();
   const liked = isLiked(product.id);
   const { freeShippingThreshold, minShippingRate, isFreeShippingAll } = useShippingConfig();
 
-// ── Oferta Flash Activa (optimizado: fetch específico) ──────────────────────
-   useEffect(() => {
-     fetch(`/api/flash-sales/applicable?productId=${product.id}&category=${product.category}`)
-       .then((r) => (r.ok ? r.json() : null))
-       .then((sale: FlashSale | null) => setFlashSale(sale))
-       .catch(() => {});
-   }, [product.id, product.category]);
-
-// Calcular precios según tipo de oferta (con soporte FIXED_PRICE multi-producto)
-    
-   const { displayPrice, originalPrice, hasDiscount, discountPercentage } = useMemo(() => {
-     if (!flashSale) return { displayPrice: product.price, originalPrice: null, hasDiscount: false, discountPercentage: 0 };
-
-     const mode = flashSale.mode;
-     const safeDiscount = Math.min(99, Math.max(0, flashSale.discount));
-     const factor = 1 - safeDiscount / 100;
-
-     let dPrice = product.price;
-     let oPrice: number | null = null;
-
-     if (mode === "REAL") {
-       dPrice = Math.ceil(product.price * factor);
-       oPrice = product.price;
-     } else if (mode === "ANCHOR") {
-       dPrice = product.price;
-       if (factor > 0) oPrice = Math.ceil(product.price / factor);
-     } else if (mode === "FIXED_PRICE") {
-       // Para FIXED_PRICE, buscar el targetPrice específico del producto
-       let targetPrice = flashSale.targetPrice;
-       if (!targetPrice && flashSale.products?.length) {
-         const fpMatch = flashSale.products.find(p => p.productId === product.id);
-         if (fpMatch) targetPrice = fpMatch.targetPrice;
-       }
-       if (targetPrice != null && Number.isFinite(targetPrice)) {
-         dPrice = targetPrice;
-         if (factor > 0) oPrice = Math.ceil(targetPrice / factor);
-       }
-     }
-
-     return {
-       displayPrice: dPrice,
-       originalPrice: oPrice,
-       hasDiscount: true,
-       discountPercentage: safeDiscount,
-     };
-   }, [flashSale, product.price, product.id]);
+  const { displayPrice, originalPrice, discountPercentage } = useProductPrice(product);
 
   const hasFreeShipping = isFreeShippingAll || displayPrice >= freeShippingThreshold;
 
@@ -100,7 +54,7 @@ export const ProductCard = React.memo(function ProductCard({ product, idx }: Pro
     if (isOutOfStock) {
       return { text: "Agotado", className: "bg-slate-700 text-white" };
     }
-    if (hasDiscount && discountPercentage > 0) {
+    if (discountPercentage > 0) {
       return { text: `-${discountPercentage}%`, className: "bg-[#8B1E2F] text-white font-black shadow-sm" };
     }
     if (isLowStock) {
@@ -110,7 +64,7 @@ export const ProductCard = React.memo(function ProductCard({ product, idx }: Pro
       return { text: "Nuevo", className: "bg-[#173D32] text-[#F5F1E8] font-bold border border-[#D6B46A]/40 shadow-sm" };
     }
     return null;
-  }, [isOutOfStock, hasDiscount, discountPercentage, isLowStock, product.stock, isNew]);
+  }, [isOutOfStock, discountPercentage, isLowStock, product.stock, isNew]);
 
   useEffect(() => {
     if (quantity > (product.stock || 0)) setQuantity(Math.max(1, product.stock || 1));

@@ -35,12 +35,14 @@ export async function GET() {
   const today = new Date(now.toDateString());
 
   const [
+    whatsapp,
     topSearches,
     topPages,
     recentSearches,
     trafficDaily,
     trafficWeekly,
     trafficMonthly,
+    searchesNoResults,
     todaySearches,
     searchesCurrent,
     searchesPrevious,
@@ -48,6 +50,20 @@ export async function GET() {
     uniqueVisitorsPrevious,
     todayVisitors,
   ] = await Promise.all([
+    prisma.$queryRaw<{ contacts: number; buyers: number }[]>`
+      WITH contacts AS (
+        SELECT DISTINCT s.id
+        FROM "ChatSession" s JOIN "ChatMessage" m ON m."sessionId" = s.id
+        WHERE s.phone ~ '^[+]?[0-9]+$' AND m.role = 'user' AND m."createdAt" >= ${thirtyDaysAgo}
+      )
+      SELECT COUNT(*)::int AS contacts,
+             COUNT(*) FILTER (WHERE EXISTS (
+               SELECT 1 FROM "ChatMessage" m JOIN "Order" o ON o."referenceCode" = m.metadata->>'orderReference'
+               WHERE m."sessionId" = contacts.id AND m.role = 'profile'
+                 AND o."createdAt" >= ${thirtyDaysAgo} AND o.status IN ('APPROVED', 'SHIPPED')
+             ))::int AS buyers
+      FROM contacts
+    `,
     // Top 20 búsquedas agrupadas por query (últimos 30 días)
     prisma.searchLog.groupBy({
       by: ['query'],
@@ -94,6 +110,7 @@ export async function GET() {
       GROUP BY DATE_TRUNC('month', "createdAt")
       ORDER BY month ASC
     `,
+    prisma.searchLog.count({ where: { results: 0, createdAt: { gte: thirtyDaysAgo } } }),
     // Búsquedas de hoy
     prisma.searchLog.count({
       where: { createdAt: { gte: today } },
@@ -153,7 +170,6 @@ export async function GET() {
     count: Number(p._count.path)
   }));
 
-  const searchesNoResults = recentSearches.filter((s) => s.results === 0).length;
   const topSearchTerm = topSearches[0]?.query || null;
 
   // Calcular tendencias
@@ -186,6 +202,8 @@ export async function GET() {
     recentSearches,
     traffic,
     summary: {
+      whatsappContacts: whatsapp[0].contacts,
+      whatsappBuyers: whatsapp[0].buyers,
       totalSearches,
       totalPageViews,
       uniqueVisitors,

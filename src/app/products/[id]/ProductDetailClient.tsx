@@ -15,6 +15,7 @@ import {
   XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { StarIcon as StarIconSolid } from "@heroicons/react/24/solid";
+import ShippingQuote from "@/components/ShippingQuote";
 import { useCart } from "@/context/CartContext";
 import { Product } from "@/types/product";
 import { cn } from "@/lib/utils";
@@ -24,8 +25,8 @@ import { Facebook, Instagram } from 'lucide-react';
 import ProductReviews from "@/components/ProductReviews";
 import { VideoPlayer } from "@/components/VideoPlayer";
 import { BLUR_DATA_URL } from "@/lib/placeholder";
-import { FlashSale } from '@/types/flash-sale';
-import { formatCurrency, formatCurrencyStrikethrough, calculateDisplayPrices } from '@/utils/formatCurrency';
+import { useProductPrice } from '@/hooks/useProductPrice';
+import { formatCurrency, formatCurrencyStrikethrough } from '@/utils/formatCurrency';
 
 // --- Prop Interfaces ---
 interface ProductDetailClientProps {
@@ -341,41 +342,13 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({ product, rela
   const resumeTimeoutRef = useRef<number | null>(null);
   const isUserInteractingRef = useRef(false);
   const [recentlyViewed, setRecentlyViewed] = useState<{ id: string; name: string; imageUrl: string; price: number; currency: string }[]>([]);
-  const [flashSale, setFlashSale] = useState<FlashSale | null>(null);
 
   const images = useMemo(() => 
     product.images && product.images.length > 0 ? product.images : [product.imageUrl || "/placeholder.png"],
     [product.images, product.imageUrl]
   );
 
-// Cargar oferta flash activa para este producto (optimizado: solo la oferta aplicable)
-   useEffect(() => {
-     fetch(`/api/flash-sales/applicable?productId=${product.id}&category=${product.category}`)
-       .then(r => r.ok ? r.json() : null)
-       .then((sale: FlashSale | null) => setFlashSale(sale))
-       .catch(() => {});
-   }, [product.id, product.category]);
-
-// Calcular precios según tipo de oferta
-   const { displayPrice, originalPrice } = useMemo(() => {
-     if (!flashSale) return { displayPrice: product.price, originalPrice: null };
-
-     // Para FIXED_PRICE, buscar el targetPrice específico del producto
-     let targetPrice = flashSale.targetPrice;
-     if (!targetPrice && flashSale.products?.length) {
-       const fpMatch = flashSale.products.find(p => p.productId === product.id);
-       if (fpMatch) targetPrice = fpMatch.targetPrice;
-     }
-
-     const result = calculateDisplayPrices({
-       basePrice: product.price,
-       discountPercentage: flashSale.discount,
-       mode: flashSale.mode,
-       targetPrice: targetPrice,
-     });
-
-     return { displayPrice: result.displayPrice, originalPrice: result.originalPrice };
-   }, [flashSale, product.price, product.id]);
+  const { displayPrice, originalPrice, discountPercentage } = useProductPrice(product);
 
   const handleCopySku = () => {
     const textToCopy = product.sku || product.id;
@@ -404,7 +377,7 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({ product, rela
     }
 
     setValidationMessage("");
-    addToCart(product, quantity, selectedSize, selectedColor);
+    addToCart({ ...product, price: displayPrice }, quantity, selectedSize, selectedColor);
     toast.success("¡Producto añadido al carrito!");
   };
 
@@ -602,10 +575,10 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({ product, rela
 
             {/* Precio prominente */}
             <div className="flex items-baseline gap-3 py-1">
-              {flashSale && originalPrice ? (
+              {originalPrice ? (
                 <>
                   <span className="inline-flex items-center text-xs sm:text-sm font-bold px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 dark:bg-red-950/70 dark:text-red-300 border border-red-200 dark:border-red-800/40">
-                    -{flashSale.discount}%
+                    -{discountPercentage}%
                   </span>
                   <span className="text-lg text-slate-400 dark:text-slate-500 line-through">
                     {formatCurrencyStrikethrough(originalPrice, product.currency)}
@@ -785,11 +758,7 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({ product, rela
               </a>
             </div>
 
-            {/* Aviso de envío claro */}
-            <div className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300">
-              <span className="text-sm">📦</span>
-              <span><strong>Despachos rápidos:</strong> Envíos a toda Colombia · Gratis en compras desde $100.000</span>
-            </div>
+            <ShippingQuote subtotal={displayPrice * quantity} />
 
             {/* Trust badges */}
             <div className="grid grid-cols-3 gap-2 py-4 border-t border-slate-100 dark:border-slate-800">
@@ -1090,7 +1059,7 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({ product, rela
           <ShoppingCartIcon className="w-5 h-5 shrink-0" />
           <span className="whitespace-nowrap">
             {product.stock > 0
-              ? `Añadir · $${Number(product.price).toLocaleString("es-CO")}`
+              ? `Añadir · $${displayPrice.toLocaleString("es-CO")}`
               : "Agotado"}
           </span>
         </button>

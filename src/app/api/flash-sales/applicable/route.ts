@@ -18,14 +18,7 @@ export async function GET(req: NextRequest) {
   if (productId && category) {
     // Obtener todas las ofertas activas y filtrar en JS para soportar FIXED_PRICE
     const sales = await prisma.flashSale.findMany({
-      where: {
-        ...baseWhere,
-        OR: [
-          { appliesTo: 'ALL' },
-          { appliesTo: 'CATEGORY', targetCategories: { has: category } },
-          { appliesTo: 'PRODUCT' },
-        ],
-      },
+      where: baseWhere,
       select: {
         id: true,
         name: true,
@@ -41,18 +34,15 @@ export async function GET(req: NextRequest) {
           select: { productId: true, targetPrice: true },
         },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
     });
 
     // Aplicar filtro final: verificar que el producto realmente aplica
     const applicable = sales.find((s) => {
+      if (s.mode === 'FIXED_PRICE') return s.products.some(fp => fp.productId === productId);
       if (s.appliesTo === 'ALL') return true;
       if (s.appliesTo === 'CATEGORY') return s.targetCategories.includes(category);
       if (s.appliesTo === 'PRODUCT') {
-        // Para FIXED_PRICE, verificar en la relación products
-        if (s.mode === 'FIXED_PRICE') {
-          return s.products.some(fp => fp.productId === productId);
-        }
         return s.targetProductIds.includes(productId);
       }
       return false;
@@ -79,7 +69,7 @@ export async function GET(req: NextRequest) {
         select: { productId: true, targetPrice: true },
       },
     },
-    orderBy: { createdAt: 'desc' },
+    orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
   });
 
   return NextResponse.json(sales);

@@ -298,7 +298,7 @@ export async function getCatalogProducts(options: {
       prisma.product.findMany({
         where: categoryFilter,
         take: limit,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         select: {
           id: true,
           name: true,

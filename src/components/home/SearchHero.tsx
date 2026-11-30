@@ -1,6 +1,5 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import InstantSearch from '@/components/home/InstantSearch';
@@ -9,7 +8,6 @@ import {
   TruckIcon,
   ShieldCheckIcon,
   LockClosedIcon,
-  SparklesIcon,
   GiftIcon,
   WrenchScrewdriverIcon,
   MagnifyingGlassIcon,
@@ -19,35 +17,15 @@ import type { HomeSearchCatalogItem } from '@/lib/seo/searchSuggestions';
 
 interface SearchHeroProps {
   searchCatalog: HomeSearchCatalogItem[];
-  onFilterChange: (filters: string[]) => void;
-  activeFilters?: string[];
 }
 
 export default function SearchHero({
   searchCatalog,
-  onFilterChange,
-  activeFilters = [],
 }: SearchHeroProps) {
-  const [showStickyBar, setShowStickyBar] = useState(false);
-  const sectionRef = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        setShowStickyBar(!entry.isIntersecting);
-      },
-      { threshold: 0, rootMargin: '-64px 0px 0px 0px' }
-    );
-
-    if (sectionRef.current) observer.observe(sectionRef.current);
-    return () => observer.disconnect();
-  }, []);
-
   return (
     <>
       {/* ─── Hero Principal: Navidad Sobre Ruedas · Motoservicio A&R ─── */}
       <section
-        ref={sectionRef}
         className="relative overflow-hidden bg-[#07122E] text-white pt-8 pb-12 sm:pt-12 sm:pb-16 border-b border-[#D6B46A]/25"
       >
         {/* Fondo fotográfico automotor cinematográfico con tratamiento nocturno */}
@@ -89,9 +67,9 @@ export default function SearchHero({
           {/* Titular de Gran Impacto */}
           <div className="text-center md:text-left mb-6 max-w-3xl">
             <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-black tracking-tight leading-[1.12]">
-              Esta Navidad, tu moto en su{' '}
+              Repuestos para moto y{' '}
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#D6B46A] via-[#FDF3D7] to-[#D6B46A] drop-shadow-sm">
-                máxima potencia
+                taller en La Ceja
               </span>
             </h1>
 
@@ -115,6 +93,7 @@ export default function SearchHero({
                 <WrenchScrewdriverIcon className="w-4 h-4 text-[#D6B46A]" />
                 Explorar por Categoría
               </a>
+              <Link href="/taller" className="px-3 py-2 text-sm font-semibold underline">Servicios del taller</Link>
             </div>
           </div>
 
@@ -136,7 +115,7 @@ export default function SearchHero({
 
             {/* Accesos rápidos de compatibilidad guiada */}
             <div className="mt-3">
-              <QuickFilters onFilterChange={onFilterChange} activeFilters={activeFilters} />
+              <QuickFilters />
             </div>
           </div>
 
@@ -156,7 +135,7 @@ export default function SearchHero({
               {
                 icon: <LockClosedIcon className="w-4 h-4" />,
                 title: 'Pago 100% Protegido',
-                desc: 'Wompi, PSE y Contraentrega',
+                desc: 'Tarjetas, PSE y Nequi con Wompi',
               },
               {
                 icon: <CheckBadgeIcon className="w-4 h-4" />,

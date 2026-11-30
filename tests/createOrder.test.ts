@@ -4,6 +4,7 @@ import {
   consolidateProductLines,
   consolidateComboLines,
   CreateOrderError,
+  createOrderWithStock,
   generateBrandedReferenceCode,
 } from '../src/lib/orders/createOrder';
 
@@ -48,4 +49,13 @@ describe('generateBrandedReferenceCode', () => {
     const code = generateBrandedReferenceCode();
     assert.match(code, /^AR-\d+-[A-Z0-9]+$/);
   });
+});
+
+it('rejects cash on delivery before reserving stock or creating an order', async () => {
+  await assert.rejects(createOrderWithStock({
+    paymentMethod: 'CONTRAENTREGA',
+    products: [{ productId: 'example', quantity: 1 }],
+    customerName: 'Cliente', customerEmail: 'cliente@example.com',
+    address: 'Calle 1', city: 'La Ceja', department: 'Antioquia', phone: '0000000',
+  }), (error: unknown) => error instanceof CreateOrderError && error.code === 'PAYMENT_UNAVAILABLE');
 });

@@ -47,7 +47,7 @@ Sin tablas, sin headers (###), sin listas anidadas. Solo el bloque de arriba, un
 ━━━ CREAR ORDEN ━━━
 Recopila uno a la vez, como chat normal:
 1. Producto + cantidad (confirmar primero con searchProducts)
-2. Nombre → Email → Teléfono → Dirección → Ciudad/Depto → Pago (CONTRAENTREGA o WOMPI)
+2. Nombre → Email → Teléfono → Dirección → Ciudad/Depto → Pago (WOMPI)
 Luego llama a createOrder. WOMPI: comparte el enlace que retorna la herramienta.
 
 ━━━ DATOS TIENDA ━━━
@@ -264,8 +264,8 @@ const createOrderParamsSchema = z.object({
   city: z.string().describe('Ciudad de entrega'),
   department: z.string().optional().describe('Departamento de entrega'),
   paymentMethod: z
-    .enum(['CONTRAENTREGA', 'WOMPI'])
-    .describe('Método de pago: CONTRAENTREGA (pago al recibir) o WOMPI (pago online)'),
+    .literal('WOMPI')
+    .describe('Método de pago: WOMPI (pago online)'),
   products: z
     .array(
       z.object({

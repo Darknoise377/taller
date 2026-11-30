@@ -3,11 +3,13 @@ import { prisma } from '@/lib/prisma';
 import { estimateShippingWithConfig } from '@/config/shippingRates';
 import { sendOrderCreatedEmail } from '@/lib/email/orderEmails';
 import { buildWompiCheckoutUrl } from '@/lib/payments/wompi';
+import { applyFlashSalesToProducts } from '@/lib/store/productPrices';
 import { getShippingConfig } from '@/lib/store/getShippingConfig';
-import { calculateDiscountedTotal, clampPercentage, normalizeAmount, calculateDisplayPrices } from '@/utils/formatCurrency';
+import { calculateDiscountedTotal, clampPercentage, normalizeAmount } from '@/utils/formatCurrency';
 import { updateStockAndPrice, syncCombosContainingProduct, updateComboStockAndPrice } from '@/lib/meli/sync';
 
 export type CreateOrderErrorCode =
+  | 'PAYMENT_UNAVAILABLE'
   | 'EMPTY_CART'
   | 'INVALID_PRODUCT'
   | 'INVALID_QUANTITY'
@@ -17,7 +19,8 @@ export type CreateOrderErrorCode =
   | 'INVALID_PROMO'
   | 'PROMO_EXPIRED'
   | 'INVALID_PRICE'
-  | 'MISSING_DEPARTMENT';
+  | 'MISSING_DEPARTMENT'
+  | 'MISSING_RATE';
 
 export class CreateOrderError extends Error {
   constructor(
@@ -108,6 +111,8 @@ export function generateBrandedReferenceCode(): string {
 
 function httpMessageForCode(code: CreateOrderErrorCode): string {
   switch (code) {
+    case 'PAYMENT_UNAVAILABLE':
+      return 'Para pedidos nuevos, selecciona el pago en línea con Wompi.';
     case 'STOCK':
       return 'No hay stock suficiente para uno o más productos';
     case 'INVALID_PROMO':
@@ -122,6 +127,8 @@ function httpMessageForCode(code: CreateOrderErrorCode): string {
       return 'Debes enviar al menos un producto o combo';
     case 'INVALID_PRICE':
       return 'Hay productos con precio inválido';
+    case 'MISSING_RATE':
+      return 'Consulta con el taller la tarifa de envío para este destino.';
     case 'MISSING_DEPARTMENT':
       return 'Departamento requerido para calcular el envío';
     default:
@@ -168,73 +175,11 @@ export function toAssistantOrderResult(
   };
 }
 
-async function applyFlashSalesToProducts(
-  dbProducts: { id: string; price: number; category: string }[]
-): Promise<Map<string, { price: number; flashSaleId: string | null }>> {
-  const productPriceMap = new Map<string, { price: number; flashSaleId: string | null }>();
-  const now = new Date();
-
-  const activeFlashSales = await prisma.flashSale.findMany({
-    where: {
-      isActive: true,
-      startTime: { lte: now },
-      OR: [{ endTime: null }, { endTime: { gte: now } }],
-    },
-    select: {
-      id: true,
-      discount: true,
-      mode: true,
-      targetPrice: true,
-      appliesTo: true,
-      targetCategories: true,
-      targetProductIds: true,
-      products: {
-        select: { productId: true, targetPrice: true },
-      },
-    },
-  });
-
-  for (const p of dbProducts) {
-    let finalPrice = p.price;
-    let appliedFlashSaleId: string | null = null;
-
-    for (const sale of activeFlashSales) {
-      let applies = false;
-      if (sale.appliesTo === 'ALL') applies = true;
-      else if (sale.appliesTo === 'CATEGORY' && sale.targetCategories.includes(p.category)) applies = true;
-      else if (sale.appliesTo === 'PRODUCT' && sale.targetProductIds.includes(p.id)) applies = true;
-
-      if (sale.mode === 'FIXED_PRICE') {
-        applies = sale.products.some(fp => fp.productId === p.id);
-      }
-
-      if (applies) {
-        let currentTargetPrice = sale.targetPrice;
-        if (sale.mode === 'FIXED_PRICE') {
-          const fpInfo = sale.products.find(fp => fp.productId === p.id);
-          if (fpInfo) {
-            currentTargetPrice = fpInfo.targetPrice;
-          }
-        }
-
-        const result = calculateDisplayPrices({
-          basePrice: p.price,
-          discountPercentage: sale.discount,
-          mode: sale.mode,
-          targetPrice: currentTargetPrice,
-        });
-        finalPrice = result.displayPrice;
-        appliedFlashSaleId = sale.id;
-        break;
-      }
-    }
-    productPriceMap.set(p.id, { price: normalizeAmount(finalPrice), flashSaleId: appliedFlashSaleId });
+export async function createOrderWithStock(input: CreateOrderInput): Promise<CreateOrderResult> {
+  if (input.paymentMethod === PaymentMethod.CONTRAENTREGA) {
+    throw new CreateOrderError(httpMessageForCode('PAYMENT_UNAVAILABLE'), 'PAYMENT_UNAVAILABLE');
   }
 
-  return productPriceMap;
-}
-
-export async function createOrderWithStock(input: CreateOrderInput): Promise<CreateOrderResult> {
   const directQuantities = consolidateProductLines(input.products ?? []);
   const combosById = consolidateComboLines(input.combos ?? []);
 
@@ -398,11 +343,7 @@ export async function createOrderWithStock(input: CreateOrderInput): Promise<Cre
   }
 
   let shippingCost = 0;
-  const needsShipping =
-    input.paymentMethod === PaymentMethod.WOMPI ||
-    input.paymentMethod === PaymentMethod.CONTRAENTREGA;
-
-  if (needsShipping) {
+  if (input.paymentMethod === PaymentMethod.WOMPI) {
     const department = input.department?.trim();
     if (!department) {
       throw new CreateOrderError('Departamento requerido para calcular el envío', 'MISSING_DEPARTMENT');
@@ -411,10 +352,13 @@ export async function createOrderWithStock(input: CreateOrderInput): Promise<Cre
     const shippingConfig = await getShippingConfig();
     const shippingEstimate = estimateShippingWithConfig(
       department,
-      input.paymentMethod as 'WOMPI' | 'CONTRAENTREGA',
+      input.paymentMethod,
       subtotal,
       shippingConfig,
     );
+    if (!shippingEstimate.isFreeBase && !shippingEstimate.regionLabel) {
+      throw new CreateOrderError(httpMessageForCode('MISSING_RATE'), 'MISSING_RATE');
+    }
     shippingCost = normalizeAmount(shippingEstimate.total);
     finalTotal = normalizeAmount(finalTotal + shippingCost);
   }

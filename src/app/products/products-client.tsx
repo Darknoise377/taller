@@ -11,7 +11,7 @@ import {
   XMarkIcon,
 } from "@heroicons/react/24/outline";
 
-import type { Product as ProductType, ProductSize } from "@/types/product";
+import type { Product as ProductType } from "@/types/product";
 import {
   PRODUCT_CATEGORIES,
   getProductCategoryDescription,
@@ -28,14 +28,6 @@ type ProductsClientProps = {
   totalCount?: number;
   initialCategory?: string;
 };
-
-function normalizeForSearch(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim();
-}
 
 // --- Pillar 3: Shimmer skeleton card ---
 function ProductSkeleton() {
@@ -103,10 +95,14 @@ export default function ProductsClient({
   const [selectedSize, setSelectedSize] = useState<string>("all");
   const [selectedColor, setSelectedColor] = useState<string>("all");
   const [selectedModel, setSelectedModel] = useState<string>("all");
+  const [inStock, setInStock] = useState(false);
+  const lastLoggedSearch = useRef('');
+  const pendingRequest = useRef<AbortController | null>(null);
   const [sortBy, setSortBy] = useState<string>("relevance");
   const [minPrice, setMinPrice] = useState<string>("");
   const [maxPrice, setMaxPrice] = useState<string>("");
 
+  const [debouncedModel] = useDebounce(selectedModel, 400);
   const [debouncedSearchTerm] = useDebounce(searchTerm, 400);
 
   // Skip initial double-fetch when SSR provided fresh products
@@ -124,12 +120,13 @@ export default function ProductsClient({
     if (typeof window === "undefined") return;
     setPathname(window.location.pathname);
     const params = new URLSearchParams(window.location.search);
-    const q = params.get("q") || params.get("search") || params.get("model") || "";
+    const q = params.get("q") || params.get("search") || "";
     setSearchTerm(q);
     setSelectedCategory(params.get("category") || initialCategory || "all");
     setSelectedSize(params.get("size") || "all");
     setSelectedColor(params.get("color") || "all");
     setSelectedModel(params.get("model") || "all");
+    setInStock(params.get("inStock") === "1");
     setSortBy(params.get("sort") || "relevance");
     setMinPrice(params.get("minPrice") || "");
     setMaxPrice(params.get("maxPrice") || "");
@@ -138,26 +135,31 @@ export default function ProductsClient({
   // --- Pillar 1: DB pagination fetch ---
   const fetchProductsFromServer = useCallback(
     async (p = 1, append = false) => {
+      pendingRequest.current?.abort();
+      const controller = new AbortController();
+      pendingRequest.current = controller;
       if (append) setLoadingMore(true);
       else setLoading(true);
 
       try {
         const params = new URLSearchParams();
-        const effectiveQuery = debouncedSearchTerm || (selectedModel !== "all" ? selectedModel : "");
-        if (effectiveQuery) params.set("q", effectiveQuery);
+        if (debouncedSearchTerm) params.set("q", debouncedSearchTerm);
+        if (debouncedModel !== "all") params.set("model", debouncedModel);
+        if (inStock) params.set("inStock", "1");
         if (selectedCategory && selectedCategory !== "all") params.set("category", selectedCategory);
         if (selectedSize && selectedSize !== "all") params.set("size", selectedSize);
         if (selectedColor && selectedColor !== "all") params.set("color", selectedColor);
-        if (sortBy && sortBy !== "relevance") params.set("sort", sortBy);
+        params.set("sort", sortBy === "relevance" ? "newest" : sortBy);
         if (minPrice) params.set("minPrice", minPrice);
         if (maxPrice) params.set("maxPrice", maxPrice);
         params.set("page", String(p));
         params.set("limit", String(PAGE_SIZE));
 
-        const res = await fetch(`/api/products?${params.toString()}`);
+        const res = await fetch(`/api/products?${params.toString()}`, { signal: controller.signal });
         if (!res.ok) throw new Error("Error al cargar productos");
         const data = await res.json();
 
+        if (controller.signal.aborted) return;
         const items: ProductType[] = (Array.isArray(data?.items) ? data.items : []).map((raw: unknown) => {
           const it = raw as ProductType & Record<string, unknown>;
           return {
@@ -175,15 +177,29 @@ export default function ProductsClient({
           setPage(1);
         }
 
-        if (typeof data.total === "number") setTotalCount(data.total);
+        if (typeof data.total === "number") {
+          setTotalCount(data.total);
+          const query = (debouncedSearchTerm || (debouncedModel === "all" ? "" : debouncedModel)).trim();
+          const key = query.length >= 2 ? params.toString() : '';
+          if (!append && lastLoggedSearch.current !== key) {
+            lastLoggedSearch.current = key;
+            if (key) void fetch('/api/analytics/search', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ query, results: data.total }),
+            }).catch(() => {});
+          }
+        }
       } catch (err) {
-        console.error(err);
+        if (!controller.signal.aborted) console.error(err);
       } finally {
-        setLoading(false);
-        setLoadingMore(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+          setLoadingMore(false);
+        }
       }
     },
-    [debouncedSearchTerm, selectedCategory, selectedSize, selectedColor, selectedModel, sortBy, minPrice, maxPrice]
+    [debouncedSearchTerm, inStock, selectedCategory, selectedSize, selectedColor, debouncedModel, sortBy, minPrice, maxPrice]
   );
 
   // Trigger fetch when filters change; skip very first mount if SSR data is fresh
@@ -196,11 +212,12 @@ export default function ProductsClient({
       if (initialProducts.length > 0 && !urlHasFilters) return;
     }
     fetchProductsFromServer(1, false);
+    return () => pendingRequest.current?.abort();
   }, [fetchProductsFromServer, initialProducts.length]);
 
   // --- Pillar 2: IntersectionObserver sentinel ---
   useEffect(() => {
-    if (!hasMore) return;
+    if (!hasMore || loading || loadingMore) return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0].isIntersecting && !loadingMoreRef.current) {
@@ -215,7 +232,7 @@ export default function ProductsClient({
       if (sentinel) observer.unobserve(sentinel);
       observer.disconnect();
     };
-  }, [hasMore]);
+  }, [hasMore, loading, loadingMore, products.length]);
 
   // When page increments (via IO), fetch and append
   useEffect(() => {
@@ -237,6 +254,7 @@ export default function ProductsClient({
       setSelectedSize(currentParams.get("size") || "all");
       setSelectedColor(currentParams.get("color") || "all");
       setSelectedModel(currentParams.get("model") || "all");
+      setInStock(currentParams.get("inStock") === "1");
       setSortBy(currentParams.get("sort") || "relevance");
       setMinPrice(currentParams.get("minPrice") || "");
       setMaxPrice(currentParams.get("maxPrice") || "");
@@ -253,31 +271,7 @@ export default function ProductsClient({
   const handleSortChange = (value: string) => updateURLParams({ sort: value });
   const handlePriceChange = (min: string, max: string) => updateURLParams({ minPrice: min, maxPrice: max });
 
-  const filteredProducts = useMemo(() => {
-    const q = normalizeForSearch(searchTerm);
-    const modelQuery = normalizeForSearch(selectedModel === "all" ? "" : selectedModel);
-    return products.filter((product) => {
-      const productText = normalizeForSearch(`${product.name} ${product.description ?? ""}`);
-      const matchesQuery = !q || productText.includes(q);
-      const matchesCategory = selectedCategory === "all" || product.category === selectedCategory;
-      const matchesSize = selectedSize === "all" || (product.sizes?.includes(selectedSize as ProductSize) ?? false);
-      const matchesColor = selectedColor === "all" || (product.colors?.includes(selectedColor as ProductSize) ?? false);
-      const matchesModel = !modelQuery || productText.includes(modelQuery);
-      const price = Number(product.price ?? 0);
-      const minOk = !minPrice || price >= Number(minPrice);
-      const maxOk = !maxPrice || price <= Number(maxPrice);
-      return matchesQuery && matchesCategory && matchesSize && matchesColor && matchesModel && minOk && maxOk;
-    });
-  }, [products, searchTerm, selectedCategory, selectedSize, selectedColor, selectedModel, minPrice, maxPrice]);
-
-  const visibleProducts = useMemo(() => {
-    const list = [...filteredProducts];
-    if (sortBy === "price-asc") return list.sort((a, b) => a.price - b.price);
-    if (sortBy === "price-desc") return list.sort((a, b) => b.price - a.price);
-    if (sortBy === "newest")
-      return list.sort((a, b) => (Date.parse(b.createdAt || "") || 0) - (Date.parse(a.createdAt || "") || 0));
-    return list;
-  }, [filteredProducts, sortBy]);
+  const visibleProducts = products;
 
   const uniqueSizes = useMemo(
     () => Array.from(new Set(products.flatMap((p) => p.sizes ?? []))).filter(Boolean),
@@ -287,27 +281,13 @@ export default function ProductsClient({
     () => Array.from(new Set(products.flatMap((p) => p.colors ?? []))).filter(Boolean),
     [products]
   );
-  const modelSuggestions = useMemo(() => {
-    const counts = new Map<string, number>();
-    const stopwords = new Set(["para","de","y","con","en","a","el","la","los","las","del","por","repuesto","kit","original","nuevo","usado","marca","medida","un","su","este","esa","ese","eso","muy","como","más","pero","sus","fue","han","tu","una","ns","fi","ug","cr","sr"]);
-    products.forEach((p) => {
-      const text = `${p.name} ${p.description || ""}`.toLowerCase();
-      const tokens = text.match(/[a-z0-9áéíóúñü]+/gi) || [];
-      tokens.forEach((t) => {
-        if (t.length < 2 || stopwords.has(t) || /^\d+$/.test(t)) return;
-        counts.set(t, (counts.get(t) ?? 0) + 1);
-      });
-    });
-    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]).map(([t]) => t).slice(0, 12);
-  }, [products]);
-
   const areFiltersActive = useMemo(
-    () => !!searchTerm || selectedCategory !== "all" || selectedSize !== "all" || selectedColor !== "all" || selectedModel !== "all" || !!minPrice || !!maxPrice || sortBy !== "relevance",
-    [searchTerm, selectedCategory, selectedSize, selectedColor, selectedModel, minPrice, maxPrice, sortBy]
+    () => inStock || !!searchTerm || selectedCategory !== "all" || selectedSize !== "all" || selectedColor !== "all" || selectedModel !== "all" || !!minPrice || !!maxPrice || sortBy !== "relevance",
+    [inStock, searchTerm, selectedCategory, selectedSize, selectedColor, selectedModel, minPrice, maxPrice, sortBy]
   );
 
   const activeFilterCount = useMemo(() => {
-    let c = 0;
+    let c = inStock ? 1 : 0;
     if (selectedCategory !== "all") c++;
     if (selectedSize !== "all") c++;
     if (selectedColor !== "all") c++;
@@ -315,7 +295,7 @@ export default function ProductsClient({
     if (minPrice || maxPrice) c++;
     if (sortBy !== "relevance") c++;
     return c;
-  }, [selectedCategory, selectedSize, selectedColor, selectedModel, minPrice, maxPrice, sortBy]);
+  }, [inStock, selectedCategory, selectedSize, selectedColor, selectedModel, minPrice, maxPrice, sortBy]);
 
   const selectedCategoryLabel = useMemo(
     () => (selectedCategory !== "all" ? getProductCategoryLabel(selectedCategory) : null),
@@ -327,7 +307,7 @@ export default function ProductsClient({
   );
 
   const handleResetFilters = useCallback(() => {
-    updateURLParams({ q: "", category: "all", size: "all", color: "all", model: "all", minPrice: "", maxPrice: "", sort: "relevance" });
+    updateURLParams({ inStock: "", q: "", category: "all", size: "all", color: "all", model: "all", minPrice: "", maxPrice: "", sort: "relevance" });
     setShowMobileFilters(false);
   }, [updateURLParams]);
 
@@ -405,7 +385,7 @@ export default function ProductsClient({
         <div className="hidden md:flex flex-wrap items-center gap-2 mb-5">
           <FilterSelect label="Medida" value={selectedSize} onChange={(e) => handleFilterChange("size", e.target.value)} options={uniqueSizes} />
           <FilterSelect label="Compatibilidad" value={selectedColor} onChange={(e) => handleFilterChange("color", e.target.value)} options={uniqueColors} />
-          <FilterSelect label="Modelo" value={selectedModel} onChange={(e) => handleFilterChange("model", e.target.value)} options={modelSuggestions} />
+          <input aria-label="Modelo de moto" placeholder="Modelo, p. ej. FZ 2.0" className="rounded-xl border border-slate-300 px-3 py-2 text-sm dark:bg-slate-800" value={selectedModel === "all" ? "" : selectedModel} onChange={(event) => handleFilterChange("model", event.target.value)} />
           <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 rounded-xl px-3 py-2 border border-transparent text-sm">
             <span className="text-slate-400 text-xs mr-1">$</span>
             <input type="number" aria-label="Precio mínimo" placeholder="Mín" value={minPrice} onChange={(e) => setMinPrice(e.target.value)} onBlur={() => handlePriceChange(minPrice, maxPrice)} className="w-16 text-xs bg-transparent outline-none text-slate-700 dark:text-slate-300 placeholder-slate-400" />
@@ -437,6 +417,7 @@ export default function ProductsClient({
               <span className="font-bold">{totalCount}</span>
               {" productos"}
             </p>
+            {inStock && <button type="button" onClick={() => updateURLParams({ inStock: "" })} className="rounded-full border px-2 py-1 text-xs" aria-label="Quitar filtro en stock">En stock ×</button>}
             {searchTerm && (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#0A2A66]/10 dark:bg-[#2E5FA7]/20 text-[#0A2A66] dark:text-[#5B9BD5] text-xs font-semibold border border-[#0A2A66]/15 dark:border-[#2E5FA7]/25">
                 &ldquo;{searchTerm}&rdquo;
@@ -603,7 +584,7 @@ export default function ProductsClient({
               <div className="max-h-[62vh] overflow-y-auto px-5 py-4 space-y-4">
                 <FilterSelect label="Medida" value={selectedSize} onChange={(e) => handleFilterChange("size", e.target.value)} options={uniqueSizes} isMobile />
                 <FilterSelect label="Compatibilidad" value={selectedColor} onChange={(e) => handleFilterChange("color", e.target.value)} options={uniqueColors} isMobile />
-                <FilterSelect label="Modelo sugerido" value={selectedModel} onChange={(e) => handleFilterChange("model", e.target.value)} options={modelSuggestions} isMobile />
+                <input aria-label="Modelo de moto" placeholder="Modelo, p. ej. FZ 2.0" className="rounded-xl border border-slate-300 px-3 py-2 text-sm dark:bg-slate-800" value={selectedModel === "all" ? "" : selectedModel} onChange={(event) => handleFilterChange("model", event.target.value)} />
                 <FilterSelect
                   label="Ordenar por"
                   value={sortBy}

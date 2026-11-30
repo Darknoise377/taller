@@ -1,5 +1,6 @@
 "use client";
 
+import { track } from '@vercel/analytics';
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -14,7 +15,7 @@ import {
 
 type PaymentStatus = "APPROVED" | "DECLINED" | "PENDING" | "UNKNOWN";
 
-const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? "573000000000";
+const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? "573015271104";
 
 const STEPS_APPROVED = [
   { emoji: "✅", label: "Pago confirmado", done: true },
@@ -54,7 +55,16 @@ export default function ResponseClient() {
       })
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
-          if (data?.status) setStatus(data.status as PaymentStatus);
+          if (data?.status === 'APPROVED' || data?.status === 'SHIPPED') {
+            setStatus('APPROVED');
+            try {
+              const key = 'pago-medido-' + referenceCode;
+              if (!sessionStorage.getItem(key)) {
+                sessionStorage.setItem(key, '1');
+                track('pago_wompi_confirmado_al_regresar');
+              }
+            } catch { /* Storage may be unavailable. */ }
+          } else if (data?.status) setStatus(data.status as PaymentStatus);
           else setStatus("UNKNOWN");
         })
         .catch(() => setStatus("UNKNOWN"))

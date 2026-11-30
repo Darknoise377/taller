@@ -1,5 +1,6 @@
 "use client";
 
+import { track } from '@vercel/analytics';
 import React, {
   createContext,
   useContext,
@@ -146,6 +147,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children }) => {
   ) => {
     if (!product || !product.id) return;
 
+    if (totalItems === 0) track('carrito_iniciado');
     setItems((prev) => {
       const index = prev.findIndex(
         (item) =>
@@ -224,6 +226,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children }) => {
 
   const addComboToCart = (combo: Combo, quantity = 1) => {
     if (!combo?.id) return;
+    if (totalItems === 0) track('carrito_iniciado');
     setComboItems((prev) => {
       const idx = prev.findIndex((ci) => ci.combo.id === combo.id);
       if (idx > -1) {

@@ -7,10 +7,10 @@ export async function POST(req: NextRequest) {
   try {
     const { query, results } = await req.json() as { query?: string; results?: number };
     const q = (query ?? '').trim().toLowerCase();
-    if (!q || q.length < 2) return NextResponse.json({ ok: false }, { status: 400 });
+    if (q.length < 2 || typeof results !== "number" || !Number.isSafeInteger(results) || results < 0) return NextResponse.json({ ok: false }, { status: 400 });
 
     await prisma.searchLog.create({
-      data: { query: q, results: results ?? 0 },
+      data: { query: q, results },
     });
 
     return NextResponse.json({ ok: true });

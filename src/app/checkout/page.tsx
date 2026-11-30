@@ -1,5 +1,6 @@
 'use client';
 
+import { track } from '@vercel/analytics';
 import React, {
   useState,
   useEffect,
@@ -7,7 +8,6 @@ import React, {
   FormEvent,
   useMemo, // ✨ AÑADIDO: Para calcular totales dinámicos
 } from 'react';
-import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useCart } from '@/hooks/useCart';
@@ -22,14 +22,13 @@ import {
   CreditCardIcon,
   CheckCircleIcon,
   ExclamationCircleIcon,
-  BanknotesIcon,
   LockClosedIcon,
 } from '@heroicons/react/24/outline';
 import { motion } from 'framer-motion';
 import { calculateDiscountedTotal, formatCurrency } from '@/utils/formatCurrency';
 import ShippingPromo from '@/components/ShippingPromo';
-import { estimateShippingWithConfig, DEFAULT_SHIPPING_CONFIG } from '@/config/shippingRates';
-import type { ShippingConfig } from '@/config/shippingRates';
+import { estimateShippingWithConfig } from '@/config/shippingRates';
+import { useShippingConfig } from '@/hooks/useShippingConfig';
 
 // --- Interfaces ---
 
@@ -41,7 +40,6 @@ interface ShippingInfo {
   zipCode: string;
   phone: string;
   email: string;
-  cedula?: string;
 }
 
 // ✨ AÑADIDO: Tipo para el código validado
@@ -108,61 +106,6 @@ const FormInput: React.FC<FormInputProps> = ({
   </div>
 );
 
-// --- Componente: PaymentOption ---
-// (Sin cambios, ya era excelente)
-interface PaymentOptionProps {
-  method: PaymentMethod;
-  currentMethod: PaymentMethod;
-  setMethod: (method: PaymentMethod) => void;
-  title: string;
-  description: string;
-  icon: React.ReactNode;
-  children?: React.ReactNode;
-}
-
-const PaymentOption: React.FC<PaymentOptionProps> = ({
-  method,
-  currentMethod,
-  setMethod,
-  title,
-  description,
-  icon,
-  children,
-}) => {
-  const isSelected = method === currentMethod;
-  return (
-    <motion.div
-      whileHover={{ scale: 1.02 }}
-      onClick={() => setMethod(method)}
-      className={`relative border rounded-xl p-4 cursor-pointer shadow-sm transition-all ${
-        isSelected
-          ? 'border-[#0A2A66] dark:border-[#2E5FA7] bg-[#0A2A66]/5 dark:bg-[#2E5FA7]/10 ring-2 ring-[#0A2A66] dark:ring-[#2E5FA7]'
-          : 'border-gray-200 dark:border-slate-800 bg-white dark:bg-[#0b0a1f] hover:border-gray-400 dark:hover:border-slate-600'
-      }`}
-    >
-      <div className="flex items-start">
-        <div className="flex items-center h-5">
-          <input
-            type="radio"
-            name="paymentMethod"
-            aria-label={title}
-            checked={isSelected}
-            onChange={() => setMethod(method)}
-            className="focus:ring-[#0A2A66] h-4 w-4 text-[#0A2A66] border-gray-300 dark:border-slate-600"
-          />
-        </div>
-        <div className="ml-3 text-sm flex-grow">
-          <span className="font-bold text-gray-900 dark:text-slate-100 flex items-center">
-            {icon} {title}
-          </span>
-          <p className="text-gray-500 dark:text-slate-400 mt-1">{description}</p>
-        </div>
-      </div>
-      {isSelected && <div className="mt-4 pl-7">{children}</div>}
-    </motion.div>
-  );
-};
-
 // --- Componente Principal: CheckoutPage ---
 const CheckoutPage: React.FC = () => {
   const router = useRouter();
@@ -178,15 +121,13 @@ const CheckoutPage: React.FC = () => {
     zipCode: '',
     phone: '',
     email: '',
-    cedula: '',
   });
 
   const [departamentos, setDepartamentos] = useState<string[]>([]);
   const [municipios, setMunicipios] = useState<string[]>([]);
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('WOMPI');
+  const paymentMethod: PaymentMethod = 'WOMPI';
   const [orderPlaced, setOrderPlaced] = useState(false);
-  const [orderId, setOrderId] = useState<number | null>(null);
-  const [shippingConfig, setShippingConfig] = useState<ShippingConfig>(DEFAULT_SHIPPING_CONFIG);
+  const { config: shippingConfig } = useShippingConfig();
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -209,12 +150,12 @@ const CheckoutPage: React.FC = () => {
 
   // --- Estimado de envío reactivo ---
   const shippingEstimate = useMemo(() => {
-    if (!shippingInfo.state || (paymentMethod !== 'WOMPI' && paymentMethod !== 'CONTRAENTREGA')) {
+    if (!shippingInfo.state) {
       return null;
     }
     return estimateShippingWithConfig(
       shippingInfo.state,
-      paymentMethod as 'WOMPI' | 'CONTRAENTREGA',
+      paymentMethod,
       productAndComboTotal,
       shippingConfig,
     );
@@ -273,21 +214,10 @@ const CheckoutPage: React.FC = () => {
           city:     prev.city     || data.city || '',
           state:    prev.state    || data.department || '',
           zipCode:  prev.zipCode  || data.postalCode || '',
-          cedula:   prev.cedula   || data.cedula || '',
         }));
       })
       .catch(() => {});
   }, [user]);
-
-  // Load shipping config from DB
-  useEffect(() => {
-    fetch('/api/store-settings')
-      .then((r) => r.ok ? r.json() : null)
-      .then((data) => {
-        if (data?.shippingRules) setShippingConfig(data.shippingRules as ShippingConfig);
-      })
-      .catch(() => { /* use default */ });
-  }, []);
 
   useEffect(() => {
     if (shippingInfo.state) {
@@ -302,10 +232,10 @@ const CheckoutPage: React.FC = () => {
   }, [shippingInfo.state]);
 
   useEffect(() => {
-    if (isCartLoaded && items.length === 0 && !orderPlaced) {
+    if (isCartLoaded && items.length === 0 && comboItems.length === 0 && !orderPlaced) {
       router.push('/products');
     }
-  }, [items, orderPlaced, router, isCartLoaded]);
+  }, [items, comboItems, orderPlaced, router, isCartLoaded]);
 
   // Check real-time stock availability when cart is ready
   useEffect(() => {
@@ -336,14 +266,13 @@ const CheckoutPage: React.FC = () => {
 
   // 15-minute countdown to encourage completing the purchase
   useEffect(() => {
-    if (!isCartLoaded || items.length === 0) return;
+    if (!isCartLoaded || totalItems === 0) return;
     setCountdownSeconds(15 * 60);
     const interval = setInterval(() => {
       setCountdownSeconds((t) => (t > 0 ? t - 1 : 0));
     }, 1000);
     return () => clearInterval(interval);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isCartLoaded]);
+  }, [isCartLoaded, totalItems]);
 
   // --- Handlers ---
 
@@ -412,8 +341,8 @@ const CheckoutPage: React.FC = () => {
       return;
     }
 
-    if (paymentMethod === 'CONTRAENTREGA' && !shippingInfo.cedula) {
-      setError('Por favor ingresa tu cédula/NIT para el pago contraentrega.');
+    if (!shippingEstimate?.isFreeBase && !shippingEstimate?.regionLabel) {
+      setError('Consulta con el taller la tarifa para este destino antes de pagar.');
       return;
     }
 
@@ -441,8 +370,6 @@ const CheckoutPage: React.FC = () => {
       department: shippingInfo.state,
       postalCode: shippingInfo.zipCode,
       phone: shippingInfo.phone,
-      cedula:
-        paymentMethod === 'CONTRAENTREGA' ? shippingInfo.cedula : undefined,
       products: items.map((item: ICartItem) => ({
         productId: item.product.id,
         quantity: item.quantity,
@@ -473,13 +400,11 @@ const CheckoutPage: React.FC = () => {
       const newOrder = await orderService.createOrder(payload);
 
       if (newOrder?.id) {
-        setOrderId(newOrder.id);
+        track('pedido_web_registrado');
         clearCart();
         setOrderPlaced(true);
-        if (paymentMethod === 'WOMPI') {
-          window.location.href = `/api/wompi/redirect?ref=${newOrder.referenceCode}`;
-          return;
-        }
+        window.location.href = `/api/wompi/redirect?ref=${newOrder.referenceCode}`;
+        return;
       } else {
         throw new Error('No se pudo obtener el ID de la nueva orden.');
       }
@@ -496,100 +421,6 @@ const CheckoutPage: React.FC = () => {
     return (
       <div className="flex justify-center items-center min-h-[calc(100vh-120px)] text-xl text-gray-600">
         Cargando carrito...
-      </div>
-    );
-  }
-
-  if (orderPlaced && paymentMethod === 'CONTRAENTREGA') {
-    const whatsappNumber = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '573000000000';
-    const whatsappMsg = encodeURIComponent(
-      `¡Hola! Acabo de realizar un pedido y quiero obtener más detalles 🔧\nPedido: #${orderId ?? ''}\nNombre: ${shippingInfo.fullName}`
-    );
-    const whatsappUrl = `https://wa.me/${whatsappNumber.replace(/\D/g, '')}?text=${whatsappMsg}`;
-
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[calc(100vh-120px)] py-16 px-4 bg-gradient-to-br from-green-50 to-blue-50 dark:from-[#070617] dark:to-[#0A2A66]/20">
-        <motion.div
-          initial={{ scale: 0, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ type: 'spring', stiffness: 200, damping: 15 }}
-          className="mb-6"
-        >
-          <CheckCircleIcon className="w-20 h-20 text-green-500 dark:text-green-400" />
-        </motion.div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-          className="text-center max-w-md"
-        >
-          <h1 className="text-3xl font-extrabold text-gray-900 dark:text-slate-100 mb-3">
-            ¡Pedido Registrado!
-          </h1>
-          {orderId && (
-            <p className="text-base font-medium text-[#0A2A66] dark:text-blue-300 mb-2">
-              Pedido #{orderId}
-            </p>
-          )}
-          <p className="text-gray-600 dark:text-slate-400 text-sm mb-8">
-            Te enviamos un correo con el resumen. El pago se cobra al momento de la entrega.
-          </p>
-
-          {/* Pasos */}
-          <div className="bg-white dark:bg-[#0b0a1f] rounded-2xl shadow-md border border-gray-100 dark:border-slate-800 p-6 mb-6 text-left">
-            <p className="text-sm font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wide mb-4">
-              ¿Qué sigue?
-            </p>
-            {[
-              { emoji: '✅', label: 'Pedido registrado', done: true },
-              { emoji: '📞', label: 'Confirmar por WhatsApp para coordinar la entrega', done: false },
-              { emoji: '🚚', label: 'Envío a tu dirección', done: false },
-              { emoji: '💳', label: 'Paga al recibir el paquete', done: false },
-            ].map((step, i) => (
-              <div key={i} className={`flex items-center gap-3 ${i < 3 ? 'mb-4' : ''}`}>
-                <div
-                  className={`w-9 h-9 rounded-full flex-shrink-0 flex items-center justify-center text-sm font-bold ${
-                    step.done
-                      ? 'bg-gradient-to-br from-[#0A2A66] to-[#2E5FA7] text-white'
-                      : 'bg-gray-100 dark:bg-slate-700 text-gray-400 dark:text-slate-500'
-                  }`}
-                >
-                  {step.done ? step.emoji : i + 1}
-                </div>
-                <p
-                  className={`text-sm ${
-                    step.done
-                      ? 'font-semibold text-gray-900 dark:text-slate-100'
-                      : 'text-gray-400 dark:text-slate-500'
-                  }`}
-                >
-                  {step.label}
-                </p>
-              </div>
-            ))}
-          </div>
-
-          {/* WhatsApp CTA */}
-          <a
-            href={whatsappUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center justify-center gap-2 w-full py-3 px-6 rounded-full bg-[#25D366] hover:bg-[#1ebe5d] text-white font-semibold text-sm shadow-md transition-colors mb-3"
-          >
-            <svg viewBox="0 0 24 24" className="w-5 h-5 fill-white flex-shrink-0">
-              <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z" />
-            </svg>
-            Obtener detalles y seguimiento
-          </a>
-
-          <Link
-            href="/"
-            className="flex items-center justify-center w-full py-3 px-6 rounded-full border border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-800 font-medium text-sm transition-colors"
-          >
-            Volver al inicio
-          </Link>
-        </motion.div>
       </div>
     );
   }
@@ -783,35 +614,9 @@ const CheckoutPage: React.FC = () => {
                     2. Método de Pago
                   </h2>
 
-                  <div className="space-y-4">
-                    <PaymentOption
-                      method="WOMPI"
-                      currentMethod={paymentMethod}
-                      setMethod={setPaymentMethod}
-                      title="Wompi (Pago seguro)"
-                      description="Tarjetas de crédito/débito, PSE, Nequi y más medios."
-                      icon={
-                        <CreditCardIcon className="w-5 h-5 mr-2 text-sky-600" />
-                      }
-                    />
-                    <PaymentOption
-                      method="CONTRAENTREGA"
-                      currentMethod={paymentMethod}
-                      setMethod={setPaymentMethod}
-                      title="Pago Contraentrega"
-                      description="Paga en efectivo al recibir tu pedido."
-                      icon={
-                        <BanknotesIcon className="w-5 h-5 mr-2 text-yellow-600" />
-                      }
-                    >
-                      <FormInput
-                        label="Cédula / NIT (Requerido)"
-                        name="cedula"
-                        value={shippingInfo.cedula || ''}
-                        onChange={handleShippingChange}
-                        required={paymentMethod === 'CONTRAENTREGA'}
-                      />
-                    </PaymentOption>
+                  <div className="rounded-xl border border-slate-300 p-4 dark:border-slate-700">
+                    <strong>Pago seguro con Wompi</strong>
+                    <p>Tarjetas, PSE y Nequi.</p>
                   </div>
                 </div>
               </div>
@@ -882,6 +687,12 @@ const CheckoutPage: React.FC = () => {
                         <span className="font-bold text-gray-900 dark:text-slate-100">
                           {formatCurrency(item.product.price * item.quantity, item.product.currency ?? 'COP')}
                         </span>
+                      </li>
+                    ))}
+                    {comboItems.map(({ combo, quantity }) => (
+                      <li key={combo.id} className="flex justify-between gap-3 py-4">
+                        <span>{combo.name} × {quantity}</span>
+                        <strong>{formatCurrency(combo.price * quantity)}</strong>
                       </li>
                     ))}
                   </ul>
@@ -993,26 +804,9 @@ const CheckoutPage: React.FC = () => {
                         <span className="text-gray-400 dark:text-slate-500 text-sm">Selecciona departamento</span>
                       ) : shippingEstimate ? (
                         <span className="flex flex-col items-end gap-0.5">
-                          {shippingEstimate.isFreeBase && shippingEstimate.surcharge === 0 && (
-                            <span className="text-green-600 dark:text-green-400">GRATIS</span>
-                          )}
-                          {shippingEstimate.isFreeBase && shippingEstimate.surcharge > 0 && (
-                            <>
-                              <span className="text-green-600 dark:text-green-400 text-xs">Flete GRATIS</span>
-                              <span className="text-yellow-600 dark:text-yellow-400 text-xs">+ {formatCurrency(shippingEstimate.surcharge)} recargo CE</span>
-                            </>
-                          )}
-                          {!shippingEstimate.isFreeBase && (
-                            <>
-                              <span className="text-gray-800 dark:text-slate-200">{formatCurrency(shippingEstimate.baseRate)}</span>
-                              {shippingEstimate.surcharge > 0 && (
-                                <span className="text-yellow-600 dark:text-yellow-400 text-xs">+ {formatCurrency(shippingEstimate.surcharge)} recargo CE</span>
-                              )}
-                              {shippingEstimate.regionLabel && (
-                                <span className="text-gray-400 dark:text-slate-500 text-xs">{shippingEstimate.regionLabel}</span>
-                              )}
-                            </>
-                          )}
+                          {shippingEstimate.isFreeBase ? 'GRATIS' : shippingEstimate.regionLabel
+                            ? formatCurrency(shippingEstimate.total)
+                            : 'Consulta la tarifa de este destino con el taller'}
                         </span>
                       ) : null}
                     </span>
@@ -1061,8 +855,8 @@ const CheckoutPage: React.FC = () => {
                 <motion.button
                   onClick={handlePlaceOrder}
                   disabled={
-                    items.length === 0 ||
-                    processing ||
+                    (items.length === 0 && comboItems.length === 0) ||
+                    orderPlaced || processing ||
                     (!!inputCode && !validatedCode)
                   }
                   whileTap={{ scale: 0.97 }}
@@ -1077,9 +871,7 @@ const CheckoutPage: React.FC = () => {
                   <CheckCircleIcon className="w-6 h-6 mr-2" />
                   {processing
                     ? 'Procesando...'
-                    : paymentMethod === 'WOMPI'
-                    ? 'Pagar con Wompi'
-                    : 'Confirmar Pedido'}
+                    : 'Pagar con Wompi'}
                 </motion.button>
 
                 {/* Trust badges */}

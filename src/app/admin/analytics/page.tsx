@@ -56,6 +56,8 @@ type AnalyticsData = {
     totalPageViews: number;
     uniqueVisitors: number;
     searchesNoResults: number;
+    whatsappContacts: number;
+    whatsappBuyers: number;
     topSearchTerm: string | null;
     trendSearches: number;
     trendVisitors: number;
@@ -322,6 +324,10 @@ export default function StoreAnalyticsPage() {
           </Card>
         </Col>
       </Row>
+
+      <Card title="Ventas del asistente de WhatsApp · últimos 30 días">
+        <p>{summary.whatsappBuyers} de {summary.whatsappContacts} conversaciones activas tienen al menos un pedido pagado vinculado por el asistente.</p>
+      </Card>
 
       {/* KPIs del día */}
       <Row gutter={[16, 16]}>

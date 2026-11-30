@@ -361,7 +361,7 @@ export default function HomePageClient({
                   {[
                     { icon: <TruckIcon className="w-6 h-6" />, label: "Envíos a todo Colombia", sub: "Despacho el mismo día hábil" },
                     { icon: <ShieldCheckIcon className="w-6 h-6" />, label: "Garantía en cada pieza", sub: "Originales y genéricas de calidad" },
-                    { icon: <LockClosedIcon className="w-6 h-6" />, label: "Pago 100% seguro", sub: "Wompi · Transferencia · Contraentrega" },
+                    { icon: <LockClosedIcon className="w-6 h-6" />, label: "Pago 100% seguro", sub: "Wompi · Transferencia" },
                     { icon: <ChatBubbleLeftRightIcon className="w-6 h-6" />, label: "Soporte por WhatsApp", sub: "Respondemos en minutos" },
                   ].map(({ icon, label, sub }) => (
                     <div key={label} className="flex items-center gap-4 px-4 py-6 lg:px-8 lg:py-6 group">
@@ -531,7 +531,7 @@ export default function HomePageClient({
             <FeatureCard
               icon={<ShieldCheckIcon className="w-6 h-6" />}
               title="Compra 100% segura"
-              description="Pago con Wompi, contraentrega o transferencia. Tu dinero protegido en todo momento."
+              description="Pago con Wompi o transferencia. Tu dinero protegido en todo momento."
             />
             <FeatureCard
               icon={<TruckIcon className="w-6 h-6" />}

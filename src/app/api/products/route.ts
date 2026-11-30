@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { isProductCategory, PRODUCT_CATEGORIES } from '@/constants/productCategories';
 import { createAndStoreEmbedding } from '@/lib/embeddings';
+import { applyFlashSalesToProducts } from '@/lib/store/productPrices';
 import { generateProductSlug } from '@/lib/seo/slug';
 
 function buildProductText(p: { name: string; description: string; sku?: string | null; tags?: string[]; diagramNumber?: string | null; category: string }): string {
@@ -28,22 +29,19 @@ export async function GET(req: Request) {
 
     const where: Prisma.ProductWhereInput = {};
 
-    if (q) {
-      where.OR = [
-        { name: { contains: q, mode: 'insensitive' } },
-        { description: { contains: q, mode: 'insensitive' } },
-        { tags: { has: q } },
-      ];
+    const terms = [q, url.searchParams.get('model')?.trim()].filter((term): term is string => Boolean(term));
+    if (terms.length) {
+      const matches = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+        SELECT id FROM "Product"
+        WHERE ${Prisma.join(terms.map(term => Prisma.sql`
+          strpos(lower(concat_ws(' ', name, brand, sku, description, array_to_string(colors, ' '), array_to_string(tags, ' '))), lower(${term})) > 0
+        `), ' AND ')}
+      `);
+      where.id = { in: matches.map(product => product.id) };
     }
+    if (url.searchParams.get('inStock') === '1') where.stock = { gt: 0 };
 
     if (category && isProductCategory(category)) where.category = category;
-
-    if (minPrice || maxPrice) {
-      const priceFilter = {} as Prisma.FloatFilter;
-      if (minPrice && !Number.isNaN(Number(minPrice))) priceFilter.gte = Number(minPrice);
-      if (maxPrice && !Number.isNaN(Number(maxPrice))) priceFilter.lte = Number(maxPrice);
-      where.price = priceFilter;
-    }
 
     if (size) {
       where.sizes = { has: size };
@@ -53,7 +51,19 @@ export async function GET(req: Request) {
       where.colors = { has: color };
     }
 
-    const orderBy: Prisma.ProductOrderByWithRelationInput =
+    if (minPrice || maxPrice) {
+      const candidates = await prisma.product.findMany({ where, select: { id: true, price: true, category: true } });
+      const prices = await applyFlashSalesToProducts(candidates);
+      const min = Number(minPrice);
+      const max = Number(maxPrice);
+      const eligible = candidates.filter(({ id }) => {
+        const price = prices.get(id)!.price;
+        return !(minPrice && price < min) && !(maxPrice && price > max);
+      });
+      where.id = { in: eligible.map(product => product.id) };
+    }
+
+    const ordering: Prisma.ProductOrderByWithRelationInput =
       sort === 'price-asc'
         ? { price: 'asc' }
         : sort === 'price-desc'
@@ -67,11 +77,13 @@ export async function GET(req: Request) {
     const [items, total] = await Promise.all([
       prisma.product.findMany({
         where,
-        orderBy,
+        orderBy: ordering.id ? ordering : [ordering, { id: 'asc' }],
         skip,
         take: limit,
         select: {
           id: true,
+          slug: true,
+          brand: true,
           name: true,
           description: true,
           price: true,

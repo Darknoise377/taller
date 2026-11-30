@@ -1,10 +1,7 @@
+'use client';
+
 ﻿import { EnvelopeIcon, PhoneIcon, MapPinIcon, ChatBubbleLeftRightIcon } from '@heroicons/react/24/outline';
 
-/**
- * @function ContactPage
- * @description Página de contacto para TALLER DE MOTOS A&R.
- * Proporciona información de contacto y un formulario de ejemplo.
- */
 export default function ContactPage() {
   return (
     <div className="max-w-7xl mx-auto">
@@ -67,16 +64,25 @@ export default function ContactPage() {
             <div className="flex-1">
               <h3 className="text-xl font-semibold mb-2">Envíanos un mensaje</h3>
               <p className="text-slate-600 dark:text-slate-300 mb-6">
-                Completa el formulario con la mayor información posible (número de pedido, producto, talla, etc.).
+                Cuéntanos qué repuesto necesitas o indica tu número de pedido. Podrás revisar el mensaje en WhatsApp antes de enviarlo.
               </p>
 
-              <form className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <form onSubmit={(event) => {
+                event.preventDefault();
+                const fields = new FormData(event.currentTarget);
+                const message = [
+                  'Hola, soy ' + String(fields.get('name')).trim() + '.',
+                  String(fields.get('subject')).trim(),
+                  String(fields.get('message')).trim(),
+                ].join('\n');
+                window.location.assign('https://wa.me/573015271104?text=' + encodeURIComponent(message));
+              }} className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="md:col-span-2">
                   <label htmlFor="name" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Nombre
                   </label>
                   <input
-                    id="name"
+                    id="name" name="name"
                     type="text"
                     required
                     className="w-full text-sm px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white/50 dark:bg-slate-800/50 focus:ring-2 focus:ring-[#0A2A66]"
@@ -84,25 +90,13 @@ export default function ContactPage() {
                   />
                 </div>
 
-                <div>
-                  <label htmlFor="email" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Correo
-                  </label>
-                  <input
-                    id="email"
-                    type="email"
-                    required
-                    className="w-full text-sm px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white/50 dark:bg-slate-800/50 focus:ring-2 focus:ring-[#0A2A66]"
-                    placeholder="tu@ejemplo.com"
-                  />
-                </div>
 
                 <div>
                   <label htmlFor="subject" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Asunto
                   </label>
                   <input
-                    id="subject"
+                    id="subject" name="subject"
                     type="text"
                     required
                     className="w-full text-sm px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white/50 dark:bg-slate-800/50 focus:ring-2 focus:ring-[#0A2A66]"
@@ -115,7 +109,7 @@ export default function ContactPage() {
                     Mensaje
                   </label>
                   <textarea
-                    id="message"
+                    id="message" name="message"
                     rows={5}
                     required
                     className="w-full text-sm px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white/50 dark:bg-slate-800/50 focus:ring-2 focus:ring-[#0A2A66]"
@@ -132,7 +126,7 @@ export default function ContactPage() {
                       type="submit"
                       className="inline-flex items-center justify-center gap-3 px-6 py-3 rounded-full bg-gradient-to-r from-[#0A2A66] to-[#2E5FA7] text-white font-semibold shadow-lg transition-transform hover:scale-105"
                     >
-                      Enviar
+                      Continuar en WhatsApp
                     </button>
                   </div>
                 </div>

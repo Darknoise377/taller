@@ -12,6 +12,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { CheckCircleIcon } from '@heroicons/react/24/solid';
 import type { Product as ProductType } from '@/types/product';
+import { useProductPrice } from '@/hooks/useProductPrice';
 import { useCart } from '@/hooks/useCart';
 import { makeProductPlaceholder, BLUR_DATA_URL } from '@/lib/placeholder';
 
@@ -21,6 +22,7 @@ interface QuickViewModalProps {
 }
 
 export default function QuickViewModal({ product, onClose }: QuickViewModalProps) {
+  const { displayPrice } = useProductPrice(product);
   const { addToCart, openCartModal } = useCart();
   const [selectedSize, setSelectedSize] = useState<string | undefined>(undefined);
   const [selectedColor, setSelectedColor] = useState<string | undefined>(undefined);
@@ -54,7 +56,7 @@ export default function QuickViewModal({ product, onClose }: QuickViewModalProps
 
   const handleAddToCart = () => {
     addToCart(
-      { ...product, imageUrl: images[0] ?? '/placeholder.png' },
+      { ...product, price: displayPrice, imageUrl: images[0] ?? '/placeholder.png' },
       quantity,
       selectedSize,
       selectedColor,
@@ -185,7 +187,7 @@ export default function QuickViewModal({ product, onClose }: QuickViewModalProps
                 {/* Price */}
                 <div className="flex items-baseline gap-2">
                   <span className="text-2xl md:text-3xl font-extrabold text-[#0A2A66] dark:text-[#5B9BD5]">
-                    ${product.price.toLocaleString('es-CO')}
+                    ${displayPrice.toLocaleString('es-CO')}
                   </span>
                 </div>
 
