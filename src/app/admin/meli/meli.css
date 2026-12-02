@@ -1,0 +1,142 @@
+.meli-workspace {
+  --meli-ink: #18334d;
+  --meli-muted: #526776;
+  --meli-line: #d6e0e6;
+  container: meli / inline-size;
+  color: var(--meli-ink);
+  min-width: 0;
+}
+.meli-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px 26px;
+  padding: clamp(18px, 3vw, 32px);
+  border-radius: 18px;
+  color: #fff;
+  background: linear-gradient(108deg, #102b42, #1c455d);
+  box-shadow: 0 4px 16px #13364b14;
+}
+.meli-brand { display: flex; align-items: center; gap: 15px; min-width: 0; }
+.meli-brand-icon {
+  display: grid; place-items: center; flex: 0 0 48px; height: 48px;
+  border-radius: 14px; color: #223646; background: #ffe56a; font-size: 26px;
+}
+.meli-brand h1 { margin: 0; font-size: clamp(25px, 3vw, 38px); font-weight: 730; letter-spacing: -.045em; line-height: 1.08; color: white; }
+.meli-brand p { margin: 6px 0 0; color: #c7dbe6; font-size: 13px; }
+.meli-brand p span { margin: 0 4px; }
+.meli-connection, .meli-sync { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.meli-connection { font-size: 13px; color: #d4e3eb; overflow-wrap: anywhere; }
+.meli-status { display: inline-flex; align-items: center; gap: 7px; border: 1px solid #a7bbc35c; padding: 4px 9px; border-radius: 99px; color: #fff; }
+.meli-status i, .meli-tabs i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #f2bf76; }
+.meli-status[data-connected=true] i { background: #72e7b6; }
+.meli-sync { flex-direction: column; align-items: flex-end; margin-left: auto; }
+.meli-sync small { color: #ccdee7; font-size: 11px; }
+.meli-header .ant-btn-primary { background: #ffe56a; border-color: #ffe56a; color: #203747; font-weight: 650; }
+.meli-header .ant-btn-primary:not(:disabled):hover { background: #fff09f; color: #132c40; }
+.meli-header .ant-btn:disabled { color: #c8d7de; background: #304f63; border-color: #657e8c; }
+.meli-tabs { margin: 16px 0 22px; padding: 5px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; background: #edf2f5; border: 1px solid var(--meli-line); border-radius: 13px; }
+.meli-tabs button { min-width: 0; display: flex; justify-content: center; align-items: center; gap: 8px; background: transparent; border: 0; border-radius: 9px; color: #425969; padding: 10px 4px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.meli-tabs button:hover { background: #e1eaf0; }
+.meli-tabs button[aria-selected=true] { color: #15486e; background: white; box-shadow: 0 1px 5px #1e3b5029; }
+.meli-tabs i { background: #a96600; }
+.meli-workspace :is(button, summary, input, select, a):focus-visible { outline: 3px solid #458bc5; outline-offset: 2px; }
+.meli-filters, .meli-financial { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 9px; }
+.meli-filters button, .meli-financial > div { min-width: 0; text-align: left; background: white; border: 1px solid var(--meli-line); border-radius: 12px; padding: 14px; }
+.meli-filters button { cursor: pointer; color: var(--meli-ink); transition: background .15s, border-color .15s; }
+.meli-filters button:hover { background: #f0f6fa; border-color: #8fa9ba; }
+.meli-filters button[aria-pressed=true] { background: #eaf3f9; border-color: #477da0; box-shadow: inset 0 -3px #477da0; }
+.meli-filters button > span { display: flex; align-items: center; gap: 6px; color: #426071; font-size: 12px; line-height: 1.3; }
+.meli-filters strong, .meli-financial dd { display: block; font-weight: 700; font-size: clamp(22px, 2.3vw, 32px); letter-spacing: -.04em; line-height: 1.16; margin: 9px 0 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.meli-financial { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.meli-financial > div:last-child { background: #193e52; border-color: #193e52; color: #fff; }
+.meli-financial > div:last-child :is(dt,small) { color: #d2e7ee; }
+.meli-financial dt { font-size: 13px; font-weight: 600; color: var(--meli-muted); }
+.meli-financial small, .meli-table small, .meli-note, .meli-result-count { display: block; color: var(--meli-muted); font-size: 12px; line-height: 1.5; }
+.meli-financial small { margin-top: 6px; }
+.meli-note { margin: 8px 0; }
+.meli-panel { min-width: 0; }
+.meli-panel .ant-card { border-color: var(--meli-line); border-radius: 14px; }
+.meli-panel .ant-card-head { padding: 14px 18px; min-height: 0; }
+.meli-panel .ant-card-head-wrapper { flex-wrap: wrap; gap: 10px 12px; }
+.meli-panel .ant-card-head-title { white-space: normal; color: var(--meli-ink); padding: 0; }
+.meli-panel .ant-card-extra { padding: 0; max-width: 100%; }
+.meli-panel .ant-card-body { padding: clamp(12px, 2vw, 20px); }
+.meli-panel .ant-table { font-variant-numeric: tabular-nums; }
+.meli-panel .ant-segmented { max-width: 100%; }
+.meli-panel .ant-segmented-group { flex-wrap: wrap; }
+.meli-panel .ant-table-pagination { flex-wrap: wrap; row-gap: 5px; }
+.meli-table, .meli-table .ant-table-wrapper { max-width: 100%; min-width: 0; }
+.meli-cards .ant-table-tbody > tr > td.ant-table-cell { border: 0; background: transparent; padding: 5px 0; }
+.meli-record { padding: 13px; border: 1px solid var(--meli-line); background: #fff; border-radius: 10px; }
+.meli-record dl, .meli-record dd { margin: 0; }
+.meli-record-title { font-weight: 650; overflow-wrap: anywhere; }
+.meli-record-title dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.meli-record-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(110px, 100%), 1fr)); gap: 12px; padding-top: 12px; }
+.meli-record-fields dt { color: var(--meli-muted); font-size: 12px; font-weight: 550; margin-bottom: 4px; }
+.meli-record-fields dd { min-width: 0; overflow-wrap: anywhere; }
+.meli-record-fields .text-right { text-align: left; }
+.meli-record-fields .justify-end { justify-content: flex-start; }
+.meli-record details { border-top: 1px solid #e6ecef; margin-top: 12px; }
+.meli-record summary { padding: 10px 0 2px; color: #17578a; font-weight: 600; font-size: 13px; cursor: pointer; }
+.meli-product-link { color: #18577f; font-weight: 650; text-align: left; white-space: normal; cursor: pointer; }
+.meli-product-link:hover { text-decoration: underline; }
+.meli-dates, .meli-report-options { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.meli-dates label, .meli-report-options label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--meli-muted); }
+.meli-dates input { min-width: 0; border: 1px solid #bfcbd4; background: #fff; color: var(--meli-ink); padding: 5px 8px; border-radius: 7px; font: inherit; }
+.meli-report-options { justify-content: space-between; }
+.meli-report-options + p { margin-bottom: 16px; }
+@container meli (max-width: 960px) {
+  .meli-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .meli-panel .ant-card-extra { margin-inline-start: 0; }
+}
+@container meli (max-width: 700px) {
+  .meli-header { display: grid; grid-template-columns: 1fr auto; gap: 12px; }
+  .meli-brand { grid-column: 1 / -1; }
+  .meli-sync { margin: 0; }
+  .meli-tabs button { flex-direction: column; gap: 5px; font-size: 11px; position: relative; }
+  .meli-tabs button > .anticon { font-size: 18px; }
+  .meli-tabs i { position: absolute; top: 7px; right: 15%; }
+  .meli-tabs { gap: 0; margin: 12px 0 16px; }
+  .meli-financial { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .meli-panel .ant-card-head-wrapper { align-items: flex-start; flex-direction: column; }
+  .meli-panel .ant-card-extra > div { justify-content: flex-start; }
+  .meli-panel .ant-btn { min-height: 36px; }
+  .meli-panel .ant-segmented-item-label { padding-inline: 7px; }
+  .meli-filters button { padding: 10px; }
+  .meli-filters button > span { flex-wrap: wrap; }
+}
+@container meli (max-width: 410px) {
+  .meli-tabs button { font-size: 10px; }
+  .meli-tabs { padding: 3px; }
+  .meli-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .meli-sync small { max-width: 130px; text-align: right; }
+  .meli-header { padding: 15px; }
+}
+@media (max-width: 600px) {
+  .meli-modal.ant-modal { top: 10px; margin: 0 auto; padding-bottom: 10px; }
+  .meli-modal .ant-modal-content { padding: 14px; }
+  .meli-modal .ant-modal-body { padding: 8px 0 !important; max-height: 76dvh !important; overflow: auto; }
+}
+
+.meli-simulator { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin: 8px 0 18px; padding: 16px; background: #edf5f8; border: 1px solid #cedfe8; border-radius: 12px; }
+.meli-simulator h3 { font-size: 15px; font-weight: 650; margin: 0 0 8px; }
+.meli-simulator label, .meli-simulator small, .meli-simulator span:not(.ant-input-number-prefix) { font-size: 12px; }
+.meli-simulator label, .meli-simulator strong, .meli-simulator small { display: block; }
+.meli-simulator strong { font-size: 23px; color: #15435b; }
+.meli-simulator .ant-input-number-affix-wrapper { width: 160px; margin-top: 4px; }
+
+.meli-category-link { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; color: #18577f; text-align: left; cursor: pointer; font-size: 12px; }
+.meli-category-link:hover > span:first-child { text-decoration: underline; }
+.meli-category-link .ant-tag { white-space: normal; }
+
+.meli-actions-mobile { display: none; }
+@container meli (max-width: 700px) {
+  .meli-actions-mobile { display: flex; align-items: center; gap: 8px; }
+  .meli-panel .meli-actions-desktop { display: none; }
+  .meli-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .meli-filters button { padding: 9px; }
+  .meli-filters strong { margin-top: 5px; font-size: 21px; }
+  .meli-filters button > span { display: block; font-size: 11px; }
+  .meli-filters button > span > .anticon { display: none; }
+}

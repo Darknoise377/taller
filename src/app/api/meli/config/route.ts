@@ -2,11 +2,23 @@
  * GET /api/meli/config   – returns current MeliConfig row
  * PUT /api/meli/config   – updates markupPercent, fixedCostCOP, defaultListingType, categoryMap
  */
+import { z } from 'zod';
+import { normalizeListingType } from '@/lib/meli/priceModel';
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { prisma } from '@/lib/prisma';
 import { verifyAdminToken } from '@/lib/auth';
 import { COOKIE_NAME } from '@/config/admin';
+
+const configUpdate = z.object({
+  extraMarginPercent: z.number().min(0).lt(80).optional(),
+  fixedCostCOP: z.number().nonnegative().optional(),
+  meliShippingCostCOP: z.number().nonnegative().optional(),
+  freeShippingThresholdCOP: z.number().nonnegative().optional(),
+  defaultListingType: z.enum(['free', 'gold_special', 'gold_pro', 'gold_premium']).transform(normalizeListingType).optional(),
+  freeInstallments: z.union([z.literal(3), z.literal(6)]).optional(),
+  categoryMap: z.record(z.string(), z.string()).optional(),
+});
 
 async function requireAdmin() {
   const cookieStore = await cookies();
@@ -30,15 +42,10 @@ export async function GET() {
 export async function PUT(req: Request) {
   if (!(await requireAdmin())) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
 
-  const body = await req.json() as {
-    extraMarginPercent?: number;
-    fixedCostCOP?: number;
-    defaultListingType?: string;
-    freeInstallments?: number;
-    meliShippingCostCOP?: number;
-    freeShippingThresholdCOP?: number;
-    categoryMap?: Record<string, string>;
-  };
+  const parsed = configUpdate.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json({ error: 'Revisa los importes, las cuotas y el tipo de publicación.' }, { status: 400 });
+  }
 
   const {
     extraMarginPercent,
@@ -48,12 +55,7 @@ export async function PUT(req: Request) {
     meliShippingCostCOP,
     freeShippingThresholdCOP,
     categoryMap,
-  } = body;
-
-  // Validate: extra margin can be 0 (none) up to some reasonable max
-  if (extraMarginPercent !== undefined && (extraMarginPercent < 0 || extraMarginPercent >= 80)) {
-    return NextResponse.json({ error: 'extraMarginPercent debe estar entre 0 y 79' }, { status: 400 });
-  }
+  } = parsed.data;
 
   const config = await prisma.meliConfig.upsert({
     where: { id: 1 },

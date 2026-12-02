@@ -4,7 +4,10 @@ import { verifyAdminToken } from '@/lib/auth';
 import { COOKIE_NAME } from '@/config/admin';
 import { prisma } from '@/lib/prisma';
 import { meliApi } from '@/lib/meli/client';
-import { processMeliOrder } from '@/lib/meli/sync';
+import type { MeliOrderRow } from '@/app/admin/meli/types';
+import { singleOrderPacks } from '@/lib/meli/packOrders';
+import { orderCatalogBase } from '@/lib/meli/orderAmounts';
+import { processMeliOrder, refreshMeliOrderCosts } from '@/lib/meli/sync';
 
 async function requireAdmin() {
   const cookieStore = await cookies();
@@ -61,27 +64,18 @@ export async function GET() {
         },
       });
       for (const l of listings) {
-        const price = l.product?.price ?? l.combo?.price ?? 0;
-        basePriceMap.set(l.meliItemId, price);
+        const price = l.product?.price ?? l.combo?.price;
+        if (price != null) basePriceMap.set(l.meliItemId, price);
       }
     }
 
-    // Attach basePrice for each order (taking first item's price if multiple)
-    const ordersWithBasePrice = orders.map((o) => {
-      const payload = o.rawPayload as Record<string, unknown> | null;
-      const items = payload?.order_items as Array<{ item?: { id?: string } }> | undefined;
-      let basePrice = 0;
-      if (items) {
-        for (const item of items) {
-          const price = item?.item?.id ? basePriceMap.get(String(item.item.id)) : undefined;
-          if (price) {
-            basePrice = price;
-            break;
-          }
-        }
-      }
-      return { ...o, basePrice };
-    });
+    const typedOrders = orders.map(order => ({ ...order, rawPayload: order.rawPayload as MeliOrderRow['rawPayload'] }));
+    const packMembers = await singleOrderPacks(typedOrders);
+    const ordersWithBasePrice = typedOrders.map(order => ({
+      ...order,
+      singleOrderPack: packMembers.get(String(order.rawPayload?.pack_id)) === order.meliOrderId,
+      basePrice: orderCatalogBase(order.rawPayload?.order_items, basePriceMap),
+    }));
 
     // Backfill acotado: para órdenes ya guardadas antes de trackear costos reales,
     // reprocesarlas (idempotente) para calcular comisión/envío reales.
@@ -93,7 +87,7 @@ export async function GET() {
     if (pending.length > 0) {
       await Promise.all(
         pending.map((o) =>
-          processMeliOrder(o.meliOrderId).catch((err) => {
+          refreshMeliOrderCosts(o.meliOrderId).catch((err) => {
             console.warn(`[meli/orders] Backfill de costos reales falló para ${o.meliOrderId}:`, err);
           }),
         ),

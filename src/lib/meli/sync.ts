@@ -9,6 +9,7 @@
 import { prisma } from '@/lib/prisma';
 import { meliApi, type MeliItemPayload, type MeliCategoryAttribute } from './client';
 import { mapApiStatusToDb } from './listingStatus';
+import { reportedCommission } from './orderAmounts';
 import { calculateMeliPrice, getMeliConfig } from './pricing';
 import type { Product } from '@prisma/client';
 
@@ -360,8 +361,7 @@ async function buildPayload(
   product: Product,
   categoryId: string,
 ): Promise<MeliItemPayload & { _meliPrice: number }> {
-  const listingType = product.meliListingType || 'gold_special';
-  const { meliPrice } = await calculateMeliPrice(product.price, listingType);
+  const { meliPrice, listingType, hasFreeShipping } = await calculateMeliPrice(product.price, product.meliListingType || undefined);
 
   const pictures =
     product.images?.length
@@ -403,7 +403,7 @@ async function buildPayload(
     shipping: {
       mode: 'me2',
       local_pick_up: true,
-      free_shipping: false,
+      free_shipping: hasFreeShipping,
     },
     // Campo interno — no lo recibe la API de MeLi, se stripea antes de enviar
     _meliPrice: meliPrice,
@@ -566,7 +566,7 @@ export async function updateStockAndPrice(productId: string): Promise<void> {
 
   if (!listing) return; // Not published yet — nothing to update.
 
-  const { meliPrice } = await calculateMeliPrice(product.price);
+  const { meliPrice } = await calculateMeliPrice(product.price, product.meliListingType || undefined);
 
   // Actualizar descripción HTML enriquecida en MeLi (PUT /items/{id}/description)
   try {
@@ -1019,8 +1019,7 @@ export async function publishCombo(comboId: string): Promise<{ meliItemId: strin
   }
 
   const title = sanitizeComboTitle(combo.meliTitle || combo.name);
-  const listingType = combo.meliListingType || 'gold_special';
-  const { meliPrice } = await calculateMeliPrice(combo.price, listingType);
+  const { meliPrice, listingType, hasFreeShipping } = await calculateMeliPrice(combo.price, combo.meliListingType || undefined);
 
   const pictures =
     combo.images?.length
@@ -1057,7 +1056,7 @@ export async function publishCombo(comboId: string): Promise<{ meliItemId: strin
     shipping: {
       mode: 'me2',
       local_pick_up: true,
-      free_shipping: meliPrice >= 60000,
+      free_shipping: hasFreeShipping,
     },
   };
 
@@ -1097,7 +1096,7 @@ export async function updateComboStockAndPrice(comboId: string): Promise<void> {
   if (!listing) return;
 
   const availableStock = computeCompoundStock(combo.stock, combo.items);
-  const { meliPrice } = await calculateMeliPrice(combo.price, combo.meliListingType || 'gold_special');
+  const { meliPrice } = await calculateMeliPrice(combo.price, combo.meliListingType || undefined);
 
   try {
     const desc = buildMeliComboDescription(combo, combo.items);
@@ -1193,20 +1192,6 @@ export async function syncCombosContainingProduct(productId: string): Promise<vo
 }
 
 // ─── Process a MeLi order: reduce stock, save record (idempotent) ─────────────
-function computeRealCommission(order: import('./client').MeliOrderResponse): number | null {
-  const fromPayments = order.payments
-    ?.map((p) => p.marketplace_fee)
-    .filter((v): v is number => typeof v === 'number')
-    .reduce((sum, v) => sum + v, 0);
-  if (fromPayments !== undefined && fromPayments > 0) return fromPayments;
-
-  // Fallback: sum sale_fee * quantity per line (sale_fee is expressed per unit, like unit_price)
-  const fromItems = order.order_items
-    .filter((oi) => typeof oi.sale_fee === 'number')
-    .reduce((sum, oi) => sum + (oi.sale_fee as number) * oi.quantity, 0);
-  return fromItems > 0 ? fromItems : null;
-}
-
 /** Best-effort: real shipping cost charged to the seller for this order's shipment. */
 async function fetchRealShippingCost(order: import('./client').MeliOrderResponse): Promise<number | null> {
   if (!order.shipping?.id) return null;
@@ -1217,7 +1202,11 @@ async function fetchRealShippingCost(order: import('./client').MeliOrderResponse
     // Do NOT use /shipments/{id}.order_cost: that field equals the order's total_amount,
     // not the shipping cost — reading it makes the Envío column show the gross amount.
     const costs = await meliApi.getShipmentCosts(shipmentId);
-    const sellerCost = costs?.senders?.[0]?.cost;
+    const senders = costs?.senders ?? [];
+    const sellerId = order.seller?.id;
+    const sender = senders.find(s => sellerId != null && s.user_id === sellerId)
+      ?? (senders.length === 1 && (sellerId == null || senders[0].user_id == null) ? senders[0] : undefined);
+    const sellerCost = sender?.cost;
     return typeof sellerCost === 'number' ? sellerCost : null;
   } catch (err) {
     console.warn(`[meli/order] Failed to fetch shipment cost for order ${order.id}:`, err);
@@ -1225,10 +1214,21 @@ async function fetchRealShippingCost(order: import('./client').MeliOrderResponse
   }
 }
 
+export async function refreshMeliOrderCosts(meliOrderId: string) {
+  const order = await meliApi.getOrder(meliOrderId);
+  const realCommission = reportedCommission(order);
+  const realShippingCost = await fetchRealShippingCost(order);
+  if (realCommission != null || realShippingCost != null) {
+    await prisma.meliOrder.update({ where: { meliOrderId }, data: {
+      realCommission: realCommission ?? undefined, realShippingCost: realShippingCost ?? undefined,
+    } });
+  }
+}
+
 export async function processMeliOrder(meliOrderId: string): Promise<void> {
   // Fetch order details from MeLi
   const order = await meliApi.getOrder(meliOrderId);
-  const realCommission = computeRealCommission(order);
+  const realCommission = reportedCommission(order);
   const realShippingCost = await fetchRealShippingCost(order);
 
   const processableStatuses = ['paid', 'payment_required', 'partially_refunded'];
@@ -1339,7 +1339,7 @@ export async function processMeliOrder(meliOrderId: string): Promise<void> {
         status: order.status,
         shipmentId: order.shipping?.id ? String(order.shipping.id) : null,
         realCommission,
-        realShippingCost,
+        realShippingCost: realShippingCost ?? existing.realShippingCost,
       },
     });
     return;

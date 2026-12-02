@@ -1,7 +1,8 @@
 import { prisma } from '@/lib/prisma';
 import { meliApi, type MeliVisitsEntry } from './client';
 import { parseMeliLiveStatus, getSyncState, type MeliSyncFilter } from './listingStatus';
-import { calculateMeliPriceSync, getMeliConfig } from './pricing';
+import { getMeliConfig } from './pricing';
+import { quoteListing } from './priceModel';
 import { detectResyncReasons, needsResync } from './outOfSync';
 import { auditProductCategory, type CategoryAuditResult } from './categoryAudit';
 
@@ -10,6 +11,7 @@ export type AdminMeliListingRow = {
   productName: string;
   productCategory?: string;
   basePrice: number;
+  listingType: string;
   meliPrice: number;
   meliItemId?: string;
   meliPermalink?: string | null;
@@ -102,7 +104,7 @@ export type AdminMeliListingsSummary = {
 export function summarizeListings(items: AdminMeliListingRow[]): AdminMeliListingsSummary {
   return {
     total: items.length,
-    synced: items.filter((i) => i.syncState === 'synced').length,
+    synced: items.filter(i => i.meliItemId && i.syncState === 'synced').length,
     pending: items.filter((i) => i.syncState === 'pending').length,
     issues: items.filter((i) => i.syncState === 'issues').length,
     outOfSync: items.filter((i) => i.syncState === 'out_of_sync').length,
@@ -242,12 +244,7 @@ export async function loadAdminMeliListings(options: {
     let expectedMeliPrice: number | undefined;
     if (p.meliListing) {
       try {
-        expectedMeliPrice = calculateMeliPriceSync(
-          p.price,
-          p.meliListingType || meliConfig.defaultListingType,
-          meliConfig.extraMarginPercent,
-          meliConfig.fixedCostCOP,
-        ).meliPrice;
+        expectedMeliPrice = quoteListing(p.price, meliConfig, p.meliListingType).meliPrice;
       } catch {
         expectedMeliPrice = undefined;
       }
@@ -316,6 +313,7 @@ export async function loadAdminMeliListings(options: {
       productName: p.name,
       productCategory: p.category,
       basePrice: p.price,
+      listingType: p.meliListingType || meliConfig.defaultListingType,
       meliPrice: p.meliListing?.meliPrice ?? 0,
       meliItemId,
       meliPermalink: p.meliListing?.meliPermalink ?? null,

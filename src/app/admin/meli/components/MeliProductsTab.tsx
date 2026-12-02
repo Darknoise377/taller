@@ -4,12 +4,10 @@ import React from 'react';
 import {
   Button,
   Card,
-  Row,
-  Col,
-  Table,
+  Dropdown,
+  Select,
   Typography,
   Input,
-  Segmented,
   Alert,
 } from 'antd';
 import {
@@ -17,9 +15,11 @@ import {
   CheckCircleOutlined,
   CloseCircleOutlined,
   ReloadOutlined,
+  MoreOutlined,
   SyncOutlined,
   AimOutlined,
 } from '@ant-design/icons';
+import MeliTable from './MeliTable';
 import type { ColumnsType } from 'antd/es/table';
 import type { MeliSyncFilter } from '@/lib/meli/listingStatus';
 import type {
@@ -28,15 +28,15 @@ import type {
   ListingsSummary,
 } from '../types';
 
-const { Paragraph, Text } = Typography;
+const { Paragraph } = Typography;
 
 const FILTER_OPTIONS: { value: MeliSyncFilter; label: string }[] = [
   { value: 'all', label: 'Todos' },
   { value: 'synced', label: 'Sincronizados' },
   { value: 'pending', label: 'Pendientes' },
-  { value: 'out_of_sync', label: 'Cambios sin sync' },
+  { value: 'out_of_sync', label: 'Con cambios' },
   { value: 'issues', label: 'Con alertas' },
-  { value: 'category_issue', label: '⚠️ Sección a corregir' },
+  { value: 'category_issue', label: 'Revisar categoría' },
 ];
 
 interface MeliProductsTabProps {
@@ -48,13 +48,13 @@ interface MeliProductsTabProps {
   filteredListings: ListingRow[];
   syncFilter: MeliSyncFilter;
   setSyncFilter: (value: MeliSyncFilter) => void;
+  searchTerm: string;
   setSearchTerm: (value: string) => void;
   columns: ColumnsType<ListingRow>;
   syncingAll: boolean;
   syncingPending: boolean;
   runBulkSync: (onlyPending: boolean) => Promise<void>;
   onListingClick: (productId: string) => void;
-  onAuditCategory?: (row: ListingRow) => void;
 }
 
 export default function MeliProductsTab({
@@ -66,6 +66,7 @@ export default function MeliProductsTab({
   filteredListings,
   syncFilter,
   setSyncFilter,
+  searchTerm,
   setSearchTerm,
   columns,
   syncingAll,
@@ -73,89 +74,17 @@ export default function MeliProductsTab({
   runBulkSync,
   onListingClick,
 }: MeliProductsTabProps) {
+  const counts = summary && [summary.total, summary.synced, summary.pending, summary.outOfSync, summary.issues, summary.categoryIssues ?? 0];
+  const icons = [<ApiOutlined key="all" />, <CheckCircleOutlined key="synced" />, <SyncOutlined key="pending" />,
+    <ReloadOutlined key="changes" />, <CloseCircleOutlined key="issues" />, <AimOutlined key="category" />];
   const categoryIssuesCount = summary?.categoryIssues ?? 0;
 
   return (
     <div className="space-y-6">
-      {/* ── Estadísticas Premium ── */}
-      {summary && (
-        <Row gutter={[12, 12]}>
-          <Col xs={12} sm={8} lg={4}>
-            <Card size="small" className="shadow-sm border-slate-200">
-              <Text type="secondary" className="text-xs uppercase font-semibold">Total Catálogo</Text>
-              <div className="text-2xl font-bold text-slate-800 mt-1">{summary.total}</div>
-            </Card>
-          </Col>
-          <Col xs={12} sm={8} lg={4}>
-            <Card size="small" className="shadow-sm border-green-200 bg-green-50/30">
-              <Text type="secondary" className="text-xs uppercase font-semibold text-green-700">Sincronizados</Text>
-              <div className="text-2xl font-bold text-green-600 flex items-center gap-2 mt-1">
-                <CheckCircleOutlined className="text-xl" />
-                {summary.synced}
-              </div>
-            </Card>
-          </Col>
-          <Col xs={12} sm={8} lg={4}>
-            <Card size="small" className="shadow-sm border-orange-200 bg-orange-50/30">
-              <Text type="secondary" className="text-xs uppercase font-semibold text-orange-700">Pendientes</Text>
-              <div className="text-2xl font-bold text-orange-600 flex items-center gap-2 mt-1">
-                <SyncOutlined className="text-xl" />
-                {summary.pending}
-              </div>
-            </Card>
-          </Col>
-          <Col xs={12} sm={8} lg={4}>
-            <Card size="small" className="shadow-sm border-yellow-300 bg-yellow-50/50">
-              <Text type="secondary" className="text-xs uppercase font-semibold text-yellow-700">Cambios Locales</Text>
-              <div className="text-2xl font-bold text-yellow-600 flex items-center gap-2 mt-1">
-                <ApiOutlined className="text-xl" />
-                {summary.outOfSync}
-              </div>
-            </Card>
-          </Col>
-          <Col xs={12} sm={8} lg={4}>
-            <Card size="small" className="shadow-sm border-red-200 bg-red-50/30">
-              <Text type="secondary" className="text-xs uppercase font-semibold text-red-700">Con Alertas</Text>
-              <div className="text-2xl font-bold text-red-600 flex items-center gap-2 mt-1">
-                <CloseCircleOutlined className="text-xl" />
-                {summary.issues}
-              </div>
-            </Card>
-          </Col>
-          <Col xs={12} sm={8} lg={4}>
-            <Card
-              size="small"
-              className={`shadow-sm transition-all cursor-pointer ${
-                categoryIssuesCount > 0
-                  ? 'border-amber-400 bg-amber-50/60 hover:bg-amber-100/60'
-                  : 'border-slate-200'
-              }`}
-              onClick={() => {
-                if (categoryIssuesCount > 0) {
-                  setSyncFilter('category_issue');
-                }
-              }}
-            >
-              <Text
-                type="secondary"
-                className={`text-xs uppercase font-semibold ${
-                  categoryIssuesCount > 0 ? 'text-amber-800' : ''
-                }`}
-              >
-                Sección a Corregir
-              </Text>
-              <div
-                className={`text-2xl font-bold flex items-center gap-2 mt-1 ${
-                  categoryIssuesCount > 0 ? 'text-amber-600' : 'text-slate-400'
-                }`}
-              >
-                <AimOutlined className="text-xl" />
-                {categoryIssuesCount}
-              </div>
-            </Card>
-          </Col>
-        </Row>
-      )}
+      {counts && <div className="meli-filters" role="group" aria-label="Filtrar productos por estado">
+        {FILTER_OPTIONS.map((option, i) => <button key={option.value} type="button" aria-pressed={syncFilter === option.value}
+          onClick={() => setSyncFilter(option.value)}><span>{icons[i]}{option.label}</span><strong>{counts[i]}</strong></button>)}
+      </div>}
 
       {/* Category Issue Banner if any */}
       {categoryIssuesCount > 0 && syncFilter !== 'category_issue' && (
@@ -185,15 +114,26 @@ export default function MeliProductsTab({
       {/* ── Catálogo de productos ── */}
       <Card
         className="shadow-sm border-slate-200"
-        title={<span className="text-lg font-bold text-slate-800">Catálogo de Productos en MeLi</span>}
+        title={<span className="text-lg font-bold text-slate-800">Catálogo de productos</span>}
         extra={
-          <div className="flex flex-wrap gap-2 justify-end">
+          <>
+          <div className="meli-actions-mobile">
+            <Button type="primary" icon={<SyncOutlined />} loading={syncingPending}
+              disabled={!status?.connected || syncingAll} onClick={() => runBulkSync(true)}>Sincronizar pendientes</Button>
+            <Dropdown trigger={['click']} menu={{ items: [
+              { key: 'refresh', label: 'Consultar estados en MeLi', icon: <ReloadOutlined />, disabled: !status?.connected || refreshingStatus },
+              { key: 'sync', label: 'Sincronizar todos', icon: <SyncOutlined />, disabled: !status?.connected || syncingAll || syncingPending },
+            ], onClick: ({ key }) => { if (key === 'refresh') void handleRefreshLiveStatus(); else void runBulkSync(false); } }}>
+              <Button aria-label="Más acciones del catálogo" loading={refreshingStatus || syncingAll} icon={<MoreOutlined />} />
+            </Dropdown>
+          </div>
+          <div className="meli-actions-desktop flex flex-wrap gap-2 justify-end">
             <Button
               icon={<ReloadOutlined spin={refreshingStatus} />}
               loading={refreshingStatus}
               disabled={!status?.connected}
               onClick={handleRefreshLiveStatus}
-              className="hidden sm:inline-flex"
+
             >
               Consultar MeLi
             </Button>
@@ -203,7 +143,7 @@ export default function MeliProductsTab({
               disabled={!status?.connected || syncingAll}
               onClick={() => runBulkSync(true)}
             >
-              Sync pendientes
+              Sincronizar pendientes
             </Button>
             <Button
               type="primary"
@@ -216,6 +156,7 @@ export default function MeliProductsTab({
               Sincronizar todos
             </Button>
           </div>
+          </>
         }
       >
         {!status?.connected && (
@@ -234,17 +175,11 @@ export default function MeliProductsTab({
         )}
 
         <div className="flex flex-col md:flex-row gap-3 mb-4 items-start md:items-center justify-between">
-          <div className="w-full md:w-auto overflow-x-auto pb-1 scrollbar-none">
-            <Segmented
-              value={syncFilter}
-              onChange={(v) => setSyncFilter(v as MeliSyncFilter)}
-              options={FILTER_OPTIONS.map((o) => ({
-                value: o.value,
-                label: o.label,
-              }))}
-            />
-          </div>
+          {counts ? <span className="meli-result-count" aria-live="polite">{filteredListings.length} productos</span> :
+            <Select aria-label="Estado de sincronización" value={syncFilter} options={FILTER_OPTIONS} onChange={setSyncFilter} />}
           <Input.Search
+            value={searchTerm}
+            aria-label="Buscar productos"
             placeholder="Buscar por nombre, ID MeLi o categoría..."
             allowClear
             onSearch={setSearchTerm}
@@ -253,12 +188,14 @@ export default function MeliProductsTab({
           />
         </div>
 
-        <Table
+        <MeliTable
+          primaryFields={['meliPrice', 'syncState', 'actions']}
           dataSource={filteredListings}
           columns={columns}
           rowKey="productId"
+          locale={{ emptyText: searchTerm || syncFilter !== 'all' ? 'No hay productos que coincidan con estos filtros.' : 'El catálogo aún no tiene productos.' }}
           size="small"
-          pagination={{ pageSize: 20, showSizeChanger: true, showTotal: (t) => `${t} productos` }}
+          pagination={{ defaultPageSize: 20, showSizeChanger: true, showTotal: (t) => `${t} productos` }}
           scroll={{ x: 1050 }}
           onRow={(record) => ({
             onClick: () => onListingClick(record.productId),

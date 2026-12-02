@@ -4,15 +4,10 @@ import React, { useMemo, useState } from 'react';
 import {
   Button,
   Card,
-  DatePicker,
-  Table,
   Tag,
-  Typography,
   Input,
   Segmented,
   Tooltip,
-  Row,
-  Col,
 } from 'antd';
 import {
   SyncOutlined,
@@ -20,16 +15,18 @@ import {
 } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { formatCurrency } from '@/utils/formatCurrency';
-import type { MeliOrderRow, MeliStatus } from '../types';
+import FinancialSummary from './FinancialSummary';
+import MeliTable from './MeliTable';
+import { orderAmounts, summarizeOrders } from '@/lib/meli/orderAmounts';
+import type { MeliConfig, MeliOrderRow, MeliStatus } from '../types';
 import MeliOrderDetailModal from './MeliOrderDetailModal';
 
-const { Text } = Typography;
-const { RangePicker } = DatePicker;
 
 type RawPayload = NonNullable<MeliOrderRow['rawPayload']>;
 
 interface MeliSalesTabProps {
   status: MeliStatus | null;
+  config: MeliConfig | null;
   orders: MeliOrderRow[];
   ordersLoading: boolean;
   orderDateRange: [string, string] | null;
@@ -68,6 +65,7 @@ const formatOrderBuyer = (payload: RawPayload | null | undefined): string => {
 const formatSaleDate = (order: MeliOrderRow): string => {
   const dateStr = order.rawPayload?.date_created ?? order.createdAt;
   return new Date(dateStr).toLocaleString('es-CO', {
+    timeZone: 'America/Bogota',
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
@@ -99,6 +97,7 @@ const renderOrderStatus = (status: string): React.ReactNode => {
 
 export default function MeliSalesTab({
   status,
+  config,
   orders,
   ordersLoading,
   orderDateRange,
@@ -118,17 +117,12 @@ export default function MeliSalesTab({
     // Date range
     if (orderDateRange) {
       const [start, end] = orderDateRange;
-      const startDate = new Date(`${start}T00:00:00`);
-      const endDate = new Date(`${end}T23:59:59.999`);
-      const startTime = startDate.getTime();
-      const endTime = endDate.getTime();
-
-      if (!Number.isNaN(startTime) && !Number.isNaN(endTime)) {
-        result = result.filter((order) => {
-          const saleTime = getOrderSaleDate(order).getTime();
-          return !Number.isNaN(saleTime) && saleTime >= startTime && saleTime <= endTime;
-        });
-      }
+      result = result.filter(order => {
+        const date = getOrderSaleDate(order);
+        if (Number.isNaN(date.getTime())) return false;
+        const local = date.toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+        return (!start || local >= start) && (!end || local <= end);
+      });
     }
 
     // Status
@@ -158,31 +152,8 @@ export default function MeliSalesTab({
 
   // Overall Financial Metrics from filtered orders
   const metrics = useMemo(() => {
-    let totalGross = 0;
-    let totalCommission = 0;
-    let totalShipping = 0;
-    let paidCount = 0;
-
-    for (const order of filteredOrders) {
-      if (order.status.toLowerCase() === 'paid') {
-        paidCount++;
-        totalGross += order.rawPayload?.total_amount || 0;
-        totalCommission += order.realCommission || 0;
-        totalShipping += order.realShippingCost || 0;
-      }
-    }
-
-    const netTotal = totalGross - totalCommission - totalShipping;
-
-    return {
-      totalGross,
-      totalCommission,
-      totalShipping,
-      netTotal,
-      paidCount,
-      totalCount: filteredOrders.length,
-    };
-  }, [filteredOrders]);
+    return summarizeOrders(filteredOrders.map(order => orderAmounts(order, config)));
+  }, [filteredOrders, config]);
 
   const handleOpenDetail = (orderId: string) => {
     setSelectedOrderId(orderId);
@@ -250,17 +221,14 @@ export default function MeliSalesTab({
         key: 'total_amount',
         align: 'right',
         width: 120,
-        render: (payload: RawPayload | null | undefined, order) => {
-          const gross = payload?.total_amount || 0;
-          const comm = order.realCommission || 0;
-          const net = gross - comm - (order.realShippingCost || 0);
-
+        render: (_, order) => {
+          const { gross, net, estimatedCommission, estimatedShipping } = orderAmounts(order, config);
           return (
             <div className="text-right">
-              <div className="font-bold text-slate-900 text-xs">{formatCurrency(gross)}</div>
-              {comm > 0 && (
+              <div className="font-bold text-slate-900 text-xs">{gross == null ? 'Sin importe' : formatCurrency(gross)}</div>
+              {net != null && (
                 <div className="text-[10px] text-emerald-600 font-medium">
-                  Neto: {formatCurrency(net)}
+                  Neto {estimatedCommission || estimatedShipping ? 'est.' : ''} {formatCurrency(net)}
                 </div>
               )}
             </div>
@@ -291,6 +259,7 @@ export default function MeliSalesTab({
       {
         title: 'Acción',
         key: 'actions',
+        fixed: 'right',
         width: 90,
         align: 'center',
         render: (_, order) => (
@@ -309,52 +278,12 @@ export default function MeliSalesTab({
         ),
       },
     ],
-    [],
+    [config],
   );
 
   return (
     <div className="space-y-5">
-      {/* KPI Financial Cards */}
-      <Row gutter={[12, 12]}>
-        <Col xs={12} sm={6} lg={6}>
-          <Card size="small" className="shadow-sm border-slate-200">
-            <Text type="secondary" className="text-xs uppercase font-semibold">Total Vendido MeLi</Text>
-            <div className="text-xl sm:text-2xl font-bold text-slate-900 mt-1">
-              {formatCurrency(metrics.totalGross)}
-            </div>
-            <div className="text-[11px] text-slate-500 mt-0.5">
-              {metrics.paidCount} orden(es) pagadas
-            </div>
-          </Card>
-        </Col>
-        <Col xs={12} sm={6} lg={6}>
-          <Card size="small" className="shadow-sm border-red-200 bg-red-50/20">
-            <Text type="secondary" className="text-xs uppercase font-semibold text-red-700">Comisiones MeLi</Text>
-            <div className="text-xl sm:text-2xl font-bold text-red-600 mt-1">
-              -{formatCurrency(metrics.totalCommission)}
-            </div>
-            <div className="text-[11px] text-red-500 mt-0.5">Retención de plataforma</div>
-          </Card>
-        </Col>
-        <Col xs={12} sm={6} lg={6}>
-          <Card size="small" className="shadow-sm border-amber-200 bg-amber-50/20">
-            <Text type="secondary" className="text-xs uppercase font-semibold text-amber-700">Flete Asumido</Text>
-            <div className="text-xl sm:text-2xl font-bold text-amber-600 mt-1">
-              -{formatCurrency(metrics.totalShipping)}
-            </div>
-            <div className="text-[11px] text-amber-600 mt-0.5">Envío Gratis asumido</div>
-          </Card>
-        </Col>
-        <Col xs={12} sm={6} lg={6}>
-          <Card size="small" className="shadow-sm border-emerald-200 bg-emerald-50/30">
-            <Text type="secondary" className="text-xs uppercase font-semibold text-emerald-700">Neto Liquidado</Text>
-            <div className="text-xl sm:text-2xl font-bold text-emerald-600 mt-1">
-              {formatCurrency(metrics.netTotal)}
-            </div>
-            <div className="text-[11px] text-emerald-600 mt-0.5">Abonado a Mercado Pago</div>
-          </Card>
-        </Col>
-      </Row>
+      <FinancialSummary totals={metrics} />
 
       {/* Main Table Card */}
       <Card
@@ -370,7 +299,7 @@ export default function MeliSalesTab({
             size="small"
             className="bg-blue-600 hover:bg-blue-700 font-semibold"
           >
-            Importar Nuevas Órdenes
+            Importar órdenes
           </Button>
         }
       >
@@ -387,23 +316,16 @@ export default function MeliSalesTab({
                 { label: 'Canceladas', value: 'cancelled' },
               ]}
             />
-            <RangePicker
-              format="YYYY-MM-DD"
-              allowClear
-              placeholder={['Desde', 'Hasta']}
-              className="max-w-[240px]"
-              onChange={(_, dateStrings) => {
-                const [start, end] = dateStrings;
-                if (start && end) {
-                  setOrderDateRange([start, end]);
-                  return;
-                }
-                setOrderDateRange(null);
-              }}
-            />
+            <div className="meli-dates">
+              <label>Desde<input type="date" value={orderDateRange?.[0] ?? ''} max={orderDateRange?.[1] || undefined}
+                onChange={e => setOrderDateRange([e.target.value, orderDateRange?.[1] ?? ''])} /></label>
+              <label>Hasta<input type="date" value={orderDateRange?.[1] ?? ''} min={orderDateRange?.[0] || undefined}
+                onChange={e => setOrderDateRange([orderDateRange?.[0] ?? '', e.target.value])} /></label>
+            </div>
           </div>
 
           <Input.Search
+            aria-label="Buscar órdenes"
             placeholder="Buscar por ID, comprador o producto..."
             allowClear
             value={searchTerm}
@@ -413,13 +335,14 @@ export default function MeliSalesTab({
         </div>
 
         {/* Responsive Table */}
-        <Table
+        <MeliTable
+          primaryFields={['status', 'total_amount', 'actions']}
           dataSource={filteredOrders}
           rowKey="meliOrderId"
           loading={ordersLoading}
           size="small"
           pagination={{
-            pageSize: 15,
+            defaultPageSize: 15,
             showSizeChanger: true,
             showTotal: (total) => `${total} órdenes`,
           }}
@@ -441,6 +364,7 @@ export default function MeliSalesTab({
 
       {/* Order Detail Modal */}
       <MeliOrderDetailModal
+        config={config}
         orderId={selectedOrderId}
         open={modalOpen}
         onClose={() => {

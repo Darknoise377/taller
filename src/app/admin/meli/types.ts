@@ -29,6 +29,7 @@ export interface ListingRow {
   productName: string;
   productCategory?: string;
   basePrice: number;
+  listingType?: string;
   meliPrice: number;
   meliItemId?: string;
   localStatus?: string;
@@ -111,9 +112,11 @@ export interface MeliOrderItem {
 export interface MeliOrderRow {
   meliOrderId: string;
   status: string;
-  basePrice: number;
+  basePrice: number | null;
+  singleOrderPack?: boolean;
   rawPayload?: {
     total_amount?: number;
+    pack_id?: number | string | null;
     date_created?: string;
     date_closed?: string;
     shipping_cost?: number;
@@ -136,6 +139,7 @@ export interface MeliOrderRow {
       marketplace_fee?: number;
       shipping_cost?: number;
       transaction_amount?: number;
+      transaction_amount_refunded?: number;
       date_approved?: string;
     }>;
     order_items?: MeliOrderItem[];

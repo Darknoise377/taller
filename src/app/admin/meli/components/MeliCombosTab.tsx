@@ -1,13 +1,13 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import MeliTable from './MeliTable';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
   Card,
   Row,
   Col,
-  Table,
   Button,
   Tag,
   Input,
@@ -28,14 +28,16 @@ import {
 import type { ColumnsType } from 'antd/es/table';
 import { formatCurrency } from '@/utils/formatCurrency';
 import type { AdminCombo } from '@/app/admin/combos/types';
-import type { MeliStatus } from '../types';
+import { quoteListing } from '@/lib/meli/priceModel';
+import type { MeliConfig, MeliStatus } from '../types';
 import { hasForbiddenWords } from '@/utils/meliSanitizer';
 
 interface MeliCombosTabProps {
   status: MeliStatus | null;
+  config: MeliConfig | null;
 }
 
-export default function MeliCombosTab({ status }: MeliCombosTabProps) {
+export default function MeliCombosTab({ status, config }: MeliCombosTabProps) {
   const [combos, setCombos] = useState<AdminCombo[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncingId, setSyncingId] = useState<string | null>(null);
@@ -113,25 +115,6 @@ export default function MeliCombosTab({ status }: MeliCombosTabProps) {
     return Math.max(0, Math.min(combo.stock, ...itemLimits));
   };
 
-  // Compute financial details
-  const getMeliPricing = (combo: AdminCombo) => {
-    const commissionRate = combo.meliListingType === 'gold_premium' ? 18.5 : 16.5;
-    const fixedCost = 3500;
-    const shippingCost = 10000;
-    const rawBase = combo.price > 0 ? (combo.price + fixedCost) / (1 - commissionRate / 100) : 0;
-    const hasFreeShipping = rawBase >= 60000 || combo.price >= 60000;
-    const appliedShipping = hasFreeShipping ? shippingCost : 0;
-    const simulatedPrice = combo.price > 0
-      ? Math.ceil((combo.price + fixedCost + appliedShipping) / (1 - commissionRate / 100) / 100) * 100
-      : 0;
-    return {
-      commissionRate,
-      hasFreeShipping,
-      simulatedPrice,
-      shippingCost: appliedShipping,
-    };
-  };
-
   // Filtered Combos
   const filteredCombos = useMemo(() => {
     return combos.filter((combo) => {
@@ -171,7 +154,7 @@ export default function MeliCombosTab({ status }: MeliCombosTabProps) {
       key: 'combo',
       render: (_, combo) => (
         <div className="flex items-center gap-3">
-          <div className="relative w-12 h-12 rounded-lg bg-slate-100 dark:bg-slate-800 overflow-hidden shrink-0 border border-slate-200 dark:border-slate-700">
+          <div className="relative w-12 h-12 rounded-lg bg-slate-100 overflow-hidden shrink-0 border border-slate-200">
             {combo.imageUrl ? (
               <Image
                 src={combo.imageUrl}
@@ -187,7 +170,7 @@ export default function MeliCombosTab({ status }: MeliCombosTabProps) {
             )}
           </div>
           <div>
-            <div className="font-semibold text-slate-900 dark:text-slate-100">{combo.name}</div>
+            <div className="font-semibold text-slate-900">{combo.name}</div>
             <div className="text-xs text-slate-500">
               {combo.items?.length ?? 0} {combo.items?.length === 1 ? 'producto' : 'productos'} incluidos
             </div>
@@ -205,7 +188,7 @@ export default function MeliCombosTab({ status }: MeliCombosTabProps) {
 
         return (
           <div className="max-w-[280px]">
-            <div className="text-xs text-slate-800 dark:text-slate-200 line-clamp-2 font-medium">
+            <div className="text-xs text-slate-800 line-clamp-2 font-medium">
               {title}
             </div>
             <div className="flex items-center gap-2 mt-1">
@@ -232,7 +215,7 @@ export default function MeliCombosTab({ status }: MeliCombosTabProps) {
         const compoundStock = getCompoundStock(combo);
         return (
           <div>
-            <div className={`font-mono font-bold text-sm ${compoundStock <= 0 ? 'text-red-500' : 'text-slate-800 dark:text-slate-200'}`}>
+            <div className={`font-mono font-bold text-sm ${compoundStock <= 0 ? 'text-red-500' : 'text-slate-800'}`}>
               {compoundStock}
             </div>
             <div className="text-[10px] text-slate-400">disponibles</div>
@@ -244,17 +227,18 @@ export default function MeliCombosTab({ status }: MeliCombosTabProps) {
       title: 'Precios',
       key: 'pricing',
       render: (_, combo) => {
-        const { simulatedPrice, hasFreeShipping, commissionRate } = getMeliPricing(combo);
+        if (!config) return 'Configuración pendiente';
+        const quote = quoteListing(combo.price, config, combo.meliListingType);
         return (
           <div>
             <div className="text-xs text-slate-500">
-              Tienda: <span className="font-mono text-slate-700 dark:text-slate-300">{formatCurrency(combo.price, 'COP')}</span>
+              Tienda: <span className="font-mono text-slate-700">{formatCurrency(combo.price, 'COP')}</span>
             </div>
-            <div className="text-sm font-bold text-amber-600 dark:text-amber-400 font-mono">
-              PVP MeLi: {formatCurrency(simulatedPrice, 'COP')}
+            <div className="text-sm font-bold text-amber-600 font-mono">
+              Estimado: {formatCurrency(quote.meliPrice, 'COP')}
             </div>
             <div className="text-[10px] text-slate-400">
-              Comisión {commissionRate}% {hasFreeShipping ? '+ Flete 10k' : '+ $3.5k fijo'}
+              Comisión {quote.meliCommissionRate}% · Fijo {formatCurrency(quote.fixedCostCOP)} · Flete {formatCurrency(quote.shippingCost)}
             </div>
           </div>
         );
@@ -303,11 +287,13 @@ export default function MeliCombosTab({ status }: MeliCombosTabProps) {
     {
       title: 'Acciones',
       key: 'actions',
+      fixed: 'right',
+      width: 154,
       align: 'right',
       render: (_, combo) => {
         const isConnected = Boolean(status?.connected);
         const compoundStock = getCompoundStock(combo);
-        const canSync = isConnected && combo.items?.length > 0 && compoundStock > 0;
+        const canSync = isConnected && (Boolean(combo.meliListing?.meliItemId) || (combo.items?.length > 0 && compoundStock > 0));
 
         return (
           <div className="flex items-center justify-end gap-2">
@@ -351,7 +337,7 @@ export default function MeliCombosTab({ status }: MeliCombosTabProps) {
         <Col xs={12} sm={6}>
           <Card size="small" className="shadow-sm border-slate-200">
             <div className="text-xs uppercase font-semibold text-slate-500">Total Combos</div>
-            <div className="text-2xl font-bold text-slate-800 dark:text-slate-100">{summary.total}</div>
+            <div className="text-2xl font-bold text-slate-800">{summary.total}</div>
           </Card>
         </Col>
         <Col xs={12} sm={6}>
@@ -385,12 +371,9 @@ export default function MeliCombosTab({ status }: MeliCombosTabProps) {
         className="shadow-sm border-slate-200"
         title={
           <div className="flex items-center gap-2">
-            <span className="text-lg font-bold text-slate-800 dark:text-slate-100">
+            <span className="text-lg font-bold text-slate-800">
               Combos para Mercado Libre
             </span>
-            <Tag color="gold" className="font-semibold text-xs">
-              Estrategia Paquetes Blindados
-            </Tag>
           </div>
         }
         extra={
@@ -410,7 +393,7 @@ export default function MeliCombosTab({ status }: MeliCombosTabProps) {
                 loading={syncingAll}
                 disabled={!status?.connected || summary.total === 0}
               >
-                Sincronizar Masivo MeLi
+                Sincronizar combos
               </Button>
             </Popconfirm>
 
@@ -423,7 +406,7 @@ export default function MeliCombosTab({ status }: MeliCombosTabProps) {
             </Button>
             <Link href="/admin/combos">
               <Button type="primary" icon={<PlusOutlined />} className="bg-blue-600">
-                Administrar Combos
+                Gestionar combos
               </Button>
             </Link>
           </div>
@@ -443,6 +426,7 @@ export default function MeliCombosTab({ status }: MeliCombosTabProps) {
           />
 
           <Input.Search
+            aria-label="Buscar combos"
             placeholder="Buscar por nombre, título MeLi o ID..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
@@ -451,14 +435,15 @@ export default function MeliCombosTab({ status }: MeliCombosTabProps) {
           />
         </div>
 
-        <Table
+        <MeliTable
+          primaryFields={['pricing', 'stock', 'actions']}
           columns={columns}
           dataSource={filteredCombos}
           rowKey="id"
           size="small"
           loading={loading}
           scroll={{ x: 950 }}
-          pagination={{ pageSize: 10, showSizeChanger: true }}
+          pagination={{ defaultPageSize: 10, showSizeChanger: true }}
           locale={{
             emptyText: (
               <div className="py-12 text-center text-slate-400">

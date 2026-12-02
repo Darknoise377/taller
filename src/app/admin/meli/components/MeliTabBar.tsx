@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import { cn } from '@/lib/utils';
 import {
   AppstoreOutlined,
   TagsOutlined,
@@ -29,9 +28,9 @@ interface MeliTabBarProps {
 const MELI_TABS: MeliTabItem[] = [
   { id: 'products', label: 'Productos', icon: <AppstoreOutlined /> },
   { id: 'combos', label: 'Combos', icon: <TagsOutlined /> },
-  { id: 'sales', label: 'Ventas y Despachos', icon: <DollarCircleOutlined /> },
-  { id: 'net', label: 'Vendido vs Liquidado', icon: <LineChartOutlined /> },
-  { id: 'config', label: 'Configuración MeLi', icon: <SettingOutlined /> },
+  { id: 'sales', label: 'Ventas', icon: <DollarCircleOutlined /> },
+  { id: 'net', label: 'Reporte', icon: <LineChartOutlined /> },
+  { id: 'config', label: 'Ajustes', icon: <SettingOutlined /> },
 ];
 
 export const MELI_TAB_ITEMS = MELI_TABS;
@@ -44,60 +43,22 @@ export default function MeliTabBar({
   outOfSyncCount = 0,
 }: MeliTabBarProps) {
   return (
-    <div className="w-full overflow-x-auto pb-1 scrollbar-none">
-      <nav
-        className={cn(
-          'inline-flex items-center gap-1.5 p-1.5',
-          'rounded-2xl bg-slate-100 border border-slate-200/80 min-w-max',
-          className,
-        )}
-        role="tablist"
-        aria-label="Navegación del módulo Mercado Libre"
-      >
-        {MELI_TABS.map((tab) => {
-          const isActive = activeTab === tab.id;
-          const showProductBadge =
-            tab.id === 'products' && (categoryIssuesCount > 0 || outOfSyncCount > 0);
-
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              data-state={isActive ? 'active' : 'inactive'}
-              data-value={tab.id}
-              onClick={() => onChange(tab.id)}
-              className={cn(
-                'inline-flex items-center gap-2',
-                'px-4 py-2.5 text-xs sm:text-sm font-semibold',
-                'transition-all duration-200 cursor-pointer',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500',
-                'whitespace-nowrap select-none',
-                isActive
-                  ? cn(
-                      'bg-white text-blue-700',
-                      'rounded-xl shadow-sm ring-1 ring-slate-900/5',
-                    )
-                  : cn(
-                      'text-slate-600 rounded-xl',
-                      'hover:text-slate-900 hover:bg-slate-200/60',
-                    ),
-              )}
-            >
-              <span className={cn('text-base', isActive ? 'text-blue-600' : 'text-slate-400')}>
-                {tab.icon}
-              </span>
-              <span>{tab.label}</span>
-              {showProductBadge && (
-                <span className="ml-1 px-1.5 py-0.2 text-[10px] font-bold rounded-full bg-amber-100 text-amber-800 border border-amber-300">
-                  {categoryIssuesCount > 0 ? `⚠️ ${categoryIssuesCount}` : outOfSyncCount}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </nav>
-    </div>
+    <nav className={['meli-tabs', className].filter(Boolean).join(' ')} role="tablist" aria-label="Mercado Libre">
+      {MELI_TABS.map((tab, index) => <button key={tab.id} id={'meli-tab-' + tab.id} type="button" role="tab"
+        aria-selected={activeTab === tab.id} aria-controls={'meli-panel-' + tab.id} tabIndex={activeTab === tab.id ? 0 : -1}
+        onClick={() => onChange(tab.id)} onKeyDown={event => {
+          const positions: Record<string, number> = { ArrowRight: (index + 1) % MELI_TABS.length, ArrowLeft: (index + MELI_TABS.length - 1) % MELI_TABS.length,
+            Home: 0, End: MELI_TABS.length - 1 };
+          const next = positions[event.key];
+          if (next == null) return;
+          event.preventDefault();
+          onChange(MELI_TABS[next].id);
+          document.getElementById('meli-tab-' + MELI_TABS[next].id)?.focus();
+        }}>
+        {tab.icon}<span>{tab.label}</span>
+        {tab.id === 'products' && (categoryIssuesCount > 0 || outOfSyncCount > 0) &&
+          <i aria-label="Productos por revisar" title="Productos por revisar" />}
+      </button>)}
+    </nav>
   );
 }

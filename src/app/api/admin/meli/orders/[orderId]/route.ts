@@ -4,7 +4,8 @@ import { verifyAdminToken } from '@/lib/auth';
 import { COOKIE_NAME } from '@/config/admin';
 import { prisma } from '@/lib/prisma';
 import { meliApi, type MeliShipmentResponse } from '@/lib/meli/client';
-import type { MeliOrderItem } from '@/app/admin/meli/types';
+import { singleOrderPacks } from '@/lib/meli/packOrders';
+import type { MeliOrderRow, MeliOrderItem } from '@/app/admin/meli/types';
 
 async function requireAdmin() {
   const cookieStore = await cookies();
@@ -130,8 +131,10 @@ export async function GET(_req: Request, { params }: RouteParams) {
       });
     }
 
+    const packMembers = await singleOrderPacks([{ status: order.status, rawPayload: payload as MeliOrderRow['rawPayload'] }]);
     return NextResponse.json({
       order: {
+        singleOrderPack: packMembers.get(String(payload.pack_id)) === order.meliOrderId,
         id: order.id,
         meliOrderId: order.meliOrderId,
         status: order.status,

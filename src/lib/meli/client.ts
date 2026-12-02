@@ -87,6 +87,9 @@ export const meliApi = {
   getOrder: (orderId: string) =>
     meliRequest<MeliOrderResponse>('GET', `/orders/${orderId}`),
 
+  getPack: (packId: string) =>
+    meliRequest<{ orders: { id: number }[] }>('GET', `/packs/${encodeURIComponent(packId)}`),
+
   searchOrders: (sellerId: number, limit = 50) =>
     meliRequest<{ results: MeliOrderResponse[]; paging: { total: number; offset: number; limit: number } }>(
       'GET',
@@ -178,6 +181,7 @@ export type MeliVisitsEntry = {
 };
 
 export interface MeliOrderResponse {
+  seller?: { id: number };
   id: number;
   status: string;
   date_created: string;

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
+  Alert,
   Form,
   message,
   Spin,
@@ -20,12 +21,14 @@ import {
   SyncOutlined,
   EditOutlined,
   CloudSyncOutlined,
+  ShopOutlined,
 } from '@ant-design/icons';
 import 'dayjs/locale/es';
+import './meli.css';
 import esES from 'antd/locale/es_ES';
 import type { ColumnsType } from 'antd/es/table';
 import { formatCurrency } from '@/utils/formatCurrency';
-import { previewPrices, MELI_COMMISSION_RATES } from '@/lib/meli/pricing';
+import { quoteListing, normalizeListingType } from '@/lib/meli/priceModel';
 import type { MeliSyncFilter } from '@/lib/meli/listingStatus';
 
 import MeliTabBar from './components/MeliTabBar';
@@ -45,7 +48,7 @@ import type {
   MeliOrderRow,
 } from './types';
 
-const { Title, Text, Paragraph } = Typography;
+const { Text } = Typography;
 
 function healthIcon(health?: string) {
   if (health === 'ok') return <CheckCircleOutlined className="text-green-600" />;
@@ -64,7 +67,8 @@ export default function AdminMeliPage() {
   const [loading, setLoading] = useState(true);
   const [orders, setOrders] = useState<MeliOrderRow[]>([]);
   const [orderDateRange, setOrderDateRange] = useState<[string, string] | null>(null);
-  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [ordersLoading, setOrdersLoading] = useState(true);
+  const [ordersError, setOrdersError] = useState(false);
   const [configLoading, setConfigLoading] = useState(false);
   const [syncingAll, setSyncingAll] = useState(false);
   const [syncingPending, setSyncingPending] = useState(false);
@@ -99,7 +103,9 @@ export default function AdminMeliPage() {
         form.setFieldsValue({
           extraMarginPercent: cfg.extraMarginPercent,
           fixedCostCOP: cfg.fixedCostCOP,
-          defaultListingType: cfg.defaultListingType,
+          defaultListingType: normalizeListingType(cfg.defaultListingType),
+          meliShippingCostCOP: cfg.meliShippingCostCOP,
+          freeShippingThresholdCOP: cfg.freeShippingThresholdCOP,
           freeInstallments: cfg.freeInstallments ?? 3,
         });
       }
@@ -113,26 +119,28 @@ export default function AdminMeliPage() {
       if (!res.ok) {
         const err = await res.json();
         message.error(err.error ?? 'No se pudo cargar el catálogo MeLi');
-        return;
+        return false;
       }
       const data: { items: ListingRow[]; summary: ListingsSummary } = await res.json();
       setListings(data.items ?? []);
       setSummary(data.summary ?? null);
+      return true;
     } catch {
       message.error('Error de red al cargar publicaciones');
+      return false;
     }
   }, []);
 
   const loadOrders = useCallback(async () => {
     setOrdersLoading(true);
+    setOrdersError(false);
     try {
       const res = await fetch('/api/admin/meli/orders');
-      if (res.ok) {
-        const data = await res.json();
-        setOrders(data.orders || []);
-      }
-    } catch (err) {
-      console.error(err);
+      if (!res.ok) throw new Error('No se pudieron cargar las órdenes');
+      const data = await res.json();
+      setOrders(data.orders || []);
+    } catch {
+      setOrdersError(true);
     } finally {
       setOrdersLoading(false);
     }
@@ -149,6 +157,7 @@ export default function AdminMeliPage() {
       const body = await res.json();
       if (res.ok) {
         message.success(`Órdenes importadas: ${body.synced} nueva(s)`);
+        if (body.errors?.length) message.warning(`No se pudieron importar ${body.errors.length} órdenes`);
         await loadOrders();
       } else {
         message.error(body.error ?? 'Error al importar órdenes');
@@ -220,7 +229,9 @@ export default function AdminMeliPage() {
         const err = await res.json();
         message.error(err.error ?? 'Error al guardar');
       }
-    } catch { /* validation */ } finally {
+    } catch (error) {
+      if (error instanceof Error) message.error('No se pudo guardar la configuración');
+    } finally {
       setConfigLoading(false);
     }
   };
@@ -232,8 +243,7 @@ export default function AdminMeliPage() {
     }
     setRefreshingStatus(true);
     try {
-      await loadListings(true);
-      message.success('Estados actualizados desde Mercado Libre');
+      if (await loadListings(true)) message.success('Estados actualizados desde Mercado Libre');
     } finally {
       setRefreshingStatus(false);
     }
@@ -257,6 +267,8 @@ export default function AdminMeliPage() {
         } else {
           message.error(body.error ?? 'Error al sincronizar');
         }
+      } catch {
+        message.error('No se pudo sincronizar el producto');
       } finally {
         setSyncingRow(null);
       }
@@ -288,6 +300,8 @@ export default function AdminMeliPage() {
       } else {
         message.error('Error en la sincronización masiva');
       }
+    } catch {
+      message.error('No se pudo completar la sincronización');
     } finally {
       setSyncingAll(false);
       setSyncingPending(false);
@@ -331,19 +345,12 @@ export default function AdminMeliPage() {
         render: (name: string, row) => (
           <Tooltip title={name} placement="topLeft">
             <div className="flex flex-col">
-              <Text
-                strong
-                className="hover:text-blue-600 transition-colors"
-                style={{
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  maxWidth: '210px',
-                  display: 'block',
-                }}
-              >
-                {name}
-              </Text>
+              <button className="meli-product-link" type="button" onClick={event => {
+                event.stopPropagation();
+                setIframeLoaded(false);
+                setEditProductId(row.productId);
+                setEditProductModalOpen(true);
+              }}>{name}</button>
               <div
                 className="text-xs text-slate-500 mt-0.5"
                 style={{
@@ -387,98 +394,18 @@ export default function AdminMeliPage() {
         key: 'meliCategory',
         width: 200,
         render: (_: unknown, row) => {
-          if (!row.meliItemId) {
-            return (
-              <div className="flex items-center gap-1.5">
-                <Text type="secondary" className="text-xs">—</Text>
-                {row.meliExport && (
-                  <Button
-                    size="small"
-                    type="link"
-                    className="p-0 text-[11px] text-blue-600 h-auto"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedAuditListing(row);
-                      setAuditModalOpen(true);
-                    }}
-                  >
-                    Ver categoría
-                  </Button>
-                )}
-              </div>
-            );
-          }
-
+          if (!row.meliItemId && !row.meliExport) return '—';
           const audit = row.categoryAudit;
-          let auditBadge: React.ReactNode = null;
-          if (audit?.status === 'mismatch') {
-            auditBadge = (
-              <Tag
-                color="red"
-                className="text-[10px] m-0 font-bold cursor-pointer hover:opacity-80"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedAuditListing(row);
-                  setAuditModalOpen(true);
-                }}
-              >
-                ⚠️ {audit.label}
-              </Tag>
-            );
-          } else if (audit?.status === 'warning') {
-            auditBadge = (
-              <Tag
-                color="gold"
-                className="text-[10px] m-0 cursor-pointer hover:opacity-80"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedAuditListing(row);
-                  setAuditModalOpen(true);
-                }}
-              >
-                {audit.label}
-              </Tag>
-            );
-          } else if (audit?.status === 'correct') {
-            auditBadge = (
-              <Tag
-                color="green"
-                className="text-[10px] m-0 cursor-pointer hover:opacity-80"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedAuditListing(row);
-                  setAuditModalOpen(true);
-                }}
-              >
-                ✓ Motos
-              </Tag>
-            );
-          }
-
-          return (
-            <div className="flex flex-col gap-1 items-start">
-              <Tooltip title={row.meliCategoryPath ?? row.meliCategoryName ?? 'Sin categoría'}>
-                <Text
-                  className="text-xs hover:text-blue-600 transition-colors cursor-pointer"
-                  style={{
-                    display: 'block',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    maxWidth: '180px',
-                  }}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setSelectedAuditListing(row);
-                    setAuditModalOpen(true);
-                  }}
-                >
-                  {row.meliCategoryName || 'Sin datos'}
-                </Text>
-              </Tooltip>
-              {auditBadge}
-            </div>
-          );
+          const colors = { mismatch: 'red', warning: 'gold', correct: 'green', unassigned: 'default' };
+          return <button type="button" className="meli-category-link"
+            title={row.meliCategoryPath ?? 'Revisar categoría'} onClick={event => {
+              event.stopPropagation();
+              setSelectedAuditListing(row);
+              setAuditModalOpen(true);
+            }}>
+            <span>{row.meliCategoryName || 'Ver categoría'}</span>
+            {audit && <Tag color={colors[audit.status]}>{audit.label}</Tag>}
+          </button>;
         },
       },
       {
@@ -503,12 +430,7 @@ export default function AdminMeliPage() {
           }
           if (!row.meliItemId || !v) {
             if (config) {
-              const [preview] = previewPrices(
-                [{ productPrice: row.basePrice, listingType: config.defaultListingType }],
-                config.extraMarginPercent,
-                config.fixedCostCOP,
-                config.defaultListingType,
-              );
+              const preview = quoteListing(row.basePrice, config, row.listingType);
               return (
                 <Tooltip title="Precio estimado (no publicado)">
                   <Text type="secondary">{formatCurrency(preview.meliPrice)}</Text>
@@ -523,25 +445,18 @@ export default function AdminMeliPage() {
         width: 110,
       },
       {
-        title: 'Margen Est.',
+        title: 'Sobre precio base',
         key: 'profit',
         align: 'right',
         width: 125,
         render: (_: unknown, row) => {
           if (!config) return <Text type="secondary">—</Text>;
-          let price = row.live?.livePrice || row.meliPrice;
-          if (!price) {
-            price = previewPrices(
-              [{ productPrice: row.basePrice, listingType: config.defaultListingType }],
-              config.extraMarginPercent,
-              config.fixedCostCOP,
-              config.defaultListingType,
-            )[0].meliPrice;
-          }
-
-          const comissionRate = MELI_COMMISSION_RATES[config.defaultListingType as keyof typeof MELI_COMMISSION_RATES] || 0;
-          const comission = Math.round(price * (comissionRate / 100));
-          const net = price - comission - config.fixedCostCOP;
+          const quote = quoteListing(row.basePrice, config, row.listingType);
+          const price = row.live?.livePrice ?? (row.meliItemId && row.meliPrice > 0 ? row.meliPrice : quote.meliPrice);
+          const commissionRate = quote.meliCommissionRate;
+          const commission = Math.round(price * commissionRate / 100);
+          const shipping = price >= (config.freeShippingThresholdCOP ?? 60000) ? (config.meliShippingCostCOP ?? 10000) : 0;
+          const net = price - commission - config.fixedCostCOP - shipping;
           const profit = net - row.basePrice;
 
           return (
@@ -549,13 +464,14 @@ export default function AdminMeliPage() {
               title={
                 <div className="text-xs min-w-[150px]">
                   <div className="flex justify-between"><span>Venta:</span> <span>{formatCurrency(price)}</span></div>
-                  <div className="flex justify-between text-red-300"><span>Comisión ({comissionRate}%):</span> <span>-{formatCurrency(comission)}</span></div>
+                  <div className="flex justify-between text-red-300"><span>Comisión ({commissionRate}%):</span> <span>-{formatCurrency(commission)}</span></div>
                   <div className="flex justify-between text-red-300"><span>Costo fijo:</span> <span>-{formatCurrency(config.fixedCostCOP)}</span></div>
+                  <div className="flex justify-between"><span>Flete estimado</span><span>-{formatCurrency(shipping)}</span></div>
                   <Divider style={{ margin: '4px 0', borderColor: '#475569' }} />
-                  <div className="flex justify-between text-blue-300"><span>Liquidación:</span> <span>{formatCurrency(net)}</span></div>
-                  <div className="flex justify-between text-slate-300"><span>Costo Base:</span> <span>-{formatCurrency(row.basePrice)}</span></div>
+                  <div className="flex justify-between text-blue-300"><span>Neto operativo:</span> <span>{formatCurrency(net)}</span></div>
+                  <div className="flex justify-between text-slate-300"><span>Precio base:</span> <span>-{formatCurrency(row.basePrice)}</span></div>
                   <Divider style={{ margin: '4px 0', borderColor: '#475569' }} />
-                  <div className="flex justify-between text-green-300 font-bold"><span>Ganancia:</span> <span>{formatCurrency(profit)}</span></div>
+                  <div className="flex justify-between text-green-300 font-bold"><span>Diferencia:</span> <span>{formatCurrency(profit)}</span></div>
                 </div>
               }
             >
@@ -567,7 +483,7 @@ export default function AdminMeliPage() {
         }
       },
       {
-        title: 'Sync',
+        title: 'Sincronización',
         key: 'syncState',
         width: 110,
         render: (_: unknown, row) => {
@@ -683,6 +599,7 @@ export default function AdminMeliPage() {
       {
         title: 'Acciones',
         key: 'actions',
+        fixed: 'right',
         width: 105,
         render: (_: unknown, row) => (
           <Button
@@ -692,35 +609,23 @@ export default function AdminMeliPage() {
               e.stopPropagation();
               handleSyncProduct(row.productId);
             }}
-            disabled={!!syncingRow || syncingAll || syncingPending}
+            disabled={!status?.connected || !!syncingRow || syncingAll || syncingPending}
           >
             {row.meliItemId ? 'Actualizar' : 'Publicar'}
           </Button>
         ),
       },
     ],
-    [config, syncingRow, syncingAll, syncingPending, handleSyncProduct],
+    [config, syncingRow, syncingAll, syncingPending, handleSyncProduct, status?.connected],
   );
 
   useEffect(() => {
     setLoading(true);
-    Promise.all([loadStatus(), loadConfig(), loadOrders()])
-      .then(() => loadListings(false))
-      .finally(() => setLoading(false));
-
-    // Auto-refresh MeLi status every 60s
+    Promise.all([loadStatus(), loadConfig(), loadListings(false)]).finally(() => setLoading(false));
     const statusInterval = setInterval(loadStatus, 60_000);
 
-    // Background auto-sync interval when dashboard is open (every 10 minutes)
-    const autoSyncInterval = setInterval(() => {
-      if (status?.connected) {
-        fetch('/api/cron/meli-sync', { method: 'POST' })
-          .then((res) => (res.ok ? loadListings(false) : null))
-          .catch(() => {});
-      }
-    }, 600_000);
-
     const handleMessage = (e: MessageEvent) => {
+      if (e.origin !== window.location.origin) return;
       if (e.data?.type === 'PRODUCT_SAVED') {
         setEditProductModalOpen(false);
         setEditProductId(null);
@@ -734,10 +639,23 @@ export default function AdminMeliPage() {
 
     return () => {
       clearInterval(statusInterval);
-      clearInterval(autoSyncInterval);
       window.removeEventListener('message', handleMessage);
     };
-  }, [loadStatus, loadConfig, loadListings, loadOrders, status?.connected]);
+  }, [loadStatus, loadConfig, loadListings]);
+
+  const ordersVisible = activeTab === 'sales' || activeTab === 'net';
+  useEffect(() => {
+    if (ordersVisible) void loadOrders();
+  }, [ordersVisible, loadOrders]);
+
+  useEffect(() => {
+    if (!status?.connected) return;
+    const interval = setInterval(() => {
+      fetch('/api/cron/meli-sync', { method: 'POST' })
+        .then(res => res.ok ? loadListings(false) : undefined).catch(() => {});
+    }, 600_000);
+    return () => clearInterval(interval);
+  }, [status?.connected, loadListings]);
 
   // Extract last auto sync metadata
   const lastAutoSync = (config?.categoryMap as Record<string, unknown> | undefined)?._lastAutoSync as
@@ -745,6 +663,7 @@ export default function AdminMeliPage() {
     | undefined;
   const lastAutoSyncTime = lastAutoSync?.timestamp
     ? new Date(lastAutoSync.timestamp).toLocaleString('es-CO', {
+        timeZone: 'America/Bogota',
         hour: '2-digit',
         minute: '2-digit',
         day: 'numeric',
@@ -765,50 +684,23 @@ export default function AdminMeliPage() {
   }
 
   return (
-    <ConfigProvider locale={esES}>
-      <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-5">
-        {/* Modern Header Bar with Connection & Auto-Sync status */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200/90 shadow-sm">
-          <div>
-            <div className="flex items-center gap-3">
-              <Title level={2} className="!mb-0 text-xl md:text-2xl font-bold text-slate-900">
-                Mercado Libre Colombia
-              </Title>
-              {status?.connected ? (
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  Conectado {status.nickname ? `@${status.nickname}` : ''}
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-50 text-red-600 border border-red-200">
-                  <CloseCircleOutlined /> Desconectado
-                </span>
-              )}
-            </div>
-            <Paragraph type="secondary" className="!mb-0 mt-1 text-xs sm:text-sm">
-              Sincronización omnicanal en tiempo real, validación inteligente de categorías y rentabilidad blindada.
-            </Paragraph>
+    <ConfigProvider locale={esES} theme={{ token: { colorPrimary: '#17578a', borderRadius: 9, controlHeight: 38 } }}>
+      <div className="meli-workspace">
+        <header className="meli-header">
+          <div className="meli-brand">
+            <span className="meli-brand-icon" aria-hidden><ShopOutlined /></span>
+            <div><h1>Mercado Libre</h1><p>Colombia <span aria-hidden>·</span> Canal de ventas</p></div>
           </div>
-
-          {/* Quick Actions & Auto-Sync Control */}
-          <div className="flex flex-wrap items-center gap-2">
-            {lastAutoSyncTime && (
-              <span className="text-[11px] text-slate-500 hidden lg:inline-block">
-                Último Auto-Sync: <strong>{lastAutoSyncTime}</strong>
-              </span>
-            )}
-            <Button
-              type="primary"
-              icon={<CloudSyncOutlined spin={syncingAutoNow} />}
-              loading={syncingAutoNow}
-              disabled={!status?.connected}
-              onClick={handleTriggerAutoSync}
-              className="bg-slate-900 hover:!bg-slate-800 font-medium text-xs sm:text-sm shadow-sm"
-            >
-              Sincronizar Todo Ahora
-            </Button>
+          <div className="meli-connection">
+            <span className="meli-status" data-connected={Boolean(status?.connected)}><i />{status?.connected ? 'Conectado' : 'Sin conexión'}</span>
+            {status?.connected && status.nickname && <span>@{status.nickname}</span>}
           </div>
-        </div>
+          <div className="meli-sync">
+            <Button type="primary" icon={<CloudSyncOutlined />} loading={syncingAutoNow} disabled={!status?.connected}
+              onClick={handleTriggerAutoSync}>Sincronizar canal</Button>
+            {lastAutoSyncTime && <small>Última sincronización · {lastAutoSyncTime}</small>}
+          </div>
+        </header>
 
         {/* ── Tab Navigation ── */}
         <MeliTabBar
@@ -818,7 +710,7 @@ export default function AdminMeliPage() {
           outOfSyncCount={outOfSyncCount}
         />
 
-        {/* ── Tab Content (only active tab renders) ── */}
+        <section className="meli-panel" id={'meli-panel-' + activeTab} role="tabpanel" aria-labelledby={'meli-tab-' + activeTab}>
         {activeTab === 'products' && (
           <MeliProductsTab
             status={status}
@@ -829,30 +721,31 @@ export default function AdminMeliPage() {
             filteredListings={filteredListings}
             syncFilter={syncFilter}
             setSyncFilter={setSyncFilter}
+            searchTerm={searchTerm}
             setSearchTerm={setSearchTerm}
             columns={columns}
             syncingAll={syncingAll}
             syncingPending={syncingPending}
             runBulkSync={runBulkSync}
             onListingClick={(productId) => {
+              setIframeLoaded(false);
               setEditProductId(productId);
               setEditProductModalOpen(true);
-            }}
-            onAuditCategory={(row) => {
-              setSelectedAuditListing(row);
-              setAuditModalOpen(true);
             }}
           />
         )}
 
         {activeTab === 'combos' && (
-          <MeliCombosTab status={status} />
+          <MeliCombosTab status={status} config={config} />
         )}
 
-        {activeTab === 'sales' && (
+        {ordersVisible && ordersError && <Alert type="error" showIcon message="No se pudieron cargar las órdenes"
+          action={<Button onClick={loadOrders}>Reintentar</Button>} />}
+        {activeTab === 'sales' && !ordersError && (
           <MeliSalesTab
             status={status}
             orders={orders}
+            config={config}
             ordersLoading={ordersLoading}
             orderDateRange={orderDateRange}
             setOrderDateRange={setOrderDateRange}
@@ -861,7 +754,7 @@ export default function AdminMeliPage() {
           />
         )}
 
-        {activeTab === 'net' && (
+        {activeTab === 'net' && !ordersError && (
           <MeliNetReportTab
             status={status}
             orders={orders}
@@ -870,7 +763,9 @@ export default function AdminMeliPage() {
           />
         )}
 
-        {activeTab === 'config' && (
+        {activeTab === 'config' && !config && <Alert type="warning" message="Configuración no disponible"
+          action={<Button onClick={loadConfig}>Reintentar</Button>} />}
+        {activeTab === 'config' && config && (
           <MeliConfigTab
             status={status}
             config={config}
@@ -883,11 +778,7 @@ export default function AdminMeliPage() {
           />
         )}
 
-        <Divider className="!my-4" />
-        <Paragraph type="secondary" className="text-xs">
-          Variables: <code>MELI_APP_ID</code>, <code>MELI_SECRET_KEY</code>,{' '}
-          <code>MELI_REDIRECT_URI</code> · Sincronización automática activa en tiempo real y vía <code>/api/cron/meli-sync</code>
-        </Paragraph>
+        </section>
       </div>
 
       {/* Product Edit Iframe Modal */}
@@ -910,6 +801,7 @@ export default function AdminMeliPage() {
           setIframeLoaded(false);
         }}
         footer={null}
+        className="meli-modal"
         width="min(950px, 95vw)"
         styles={{
           body: { padding: 0, height: '78vh', position: 'relative', background: '#f8fafc' },

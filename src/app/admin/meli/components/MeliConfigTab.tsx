@@ -1,6 +1,7 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
+import { formatCurrency } from '@/utils/formatCurrency';
 import {
   Button,
   Card,
@@ -20,7 +21,7 @@ import {
   DisconnectOutlined,
   ReloadOutlined,
 } from '@ant-design/icons';
-import { MELI_COMMISSION_RATES } from '@/lib/meli/pricing';
+import { MELI_COMMISSION_RATES, normalizeListingType, quoteListing } from '@/lib/meli/priceModel';
 import type { MeliStatus, MeliConfig } from '../types';
 
 const { Text } = Typography;
@@ -46,6 +47,12 @@ export default function MeliConfigTab({
   handleSaveConfig,
   loadStatus,
 }: MeliConfigTabProps) {
+  const [base, setBase] = useState<number | null>(50000);
+  const values = Form.useWatch([], form) as MeliConfig | undefined;
+  const settings = values ?? config;
+  const ready = settings && [settings.extraMarginPercent, settings.fixedCostCOP, settings.meliShippingCostCOP,
+    settings.freeShippingThresholdCOP].every(value => typeof value === 'number' && value >= 0) && settings.extraMarginPercent < 80;
+  const preview = base != null && base > 0 && ready ? quoteListing(base, settings) : null;
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
       <Card
@@ -108,8 +115,8 @@ export default function MeliConfigTab({
         )}
       </Card>
 
-      <Card 
-        title={<span className="text-lg">⚙️ Configuración de Precios y Publicaciones</span>} 
+      <Card
+        title={<span className="text-lg">Precios y publicaciones</span>}
         className="shadow-sm border-slate-200"
       >
         <Form
@@ -118,7 +125,7 @@ export default function MeliConfigTab({
           initialValues={{
             extraMarginPercent: config?.extraMarginPercent ?? 0,
             fixedCostCOP: config?.fixedCostCOP ?? 3500,
-            defaultListingType: config?.defaultListingType ?? 'gold_special',
+            defaultListingType: normalizeListingType(config?.defaultListingType ?? 'gold_special'),
             freeInstallments: config?.freeInstallments ?? 3,
             meliShippingCostCOP: config?.meliShippingCostCOP ?? 10000,
             freeShippingThresholdCOP: config?.freeShippingThresholdCOP ?? 60000,
@@ -129,19 +136,19 @@ export default function MeliConfigTab({
               <Form.Item name="defaultListingType" label="Tipo de publicación por defecto" tooltip="El tipo de publicación afecta la comisión y el nivel de exposición en Mercado Libre.">
                 <Select size="large">
                   <Select.Option value="gold_special">
-                    <span className="font-medium">Clásica</span> — Exposición alta ({MELI_COMMISSION_RATES['gold_special']}%)
+                    <span className="font-medium">Clásica</span> · Estimada ({MELI_COMMISSION_RATES['gold_special']}%)
                   </Select.Option>
-                  <Select.Option value="gold_premium">
-                    <span className="font-medium">Premium</span> — Exposición máxima ({MELI_COMMISSION_RATES['gold_premium']}%)
+                  <Select.Option value="gold_pro">
+                    <span className="font-medium">Premium</span> · Estimada ({MELI_COMMISSION_RATES['gold_pro']}%)
                   </Select.Option>
                   <Select.Option value="free">
-                    <span className="font-medium">Gratuita</span> — Exposición baja ({MELI_COMMISSION_RATES['free']}%)
+                    <span className="font-medium">Gratuita</span> · Estimada ({MELI_COMMISSION_RATES['free']}%)
                   </Select.Option>
                 </Select>
               </Form.Item>
             </Col>
             <Col xs={24} md={12}>
-              <Form.Item name="freeInstallments" label="Cuotas sin interés ofrecidas" tooltip="Solo aplica para publicaciones Premium" rules={[{ required: true }]}>
+              <Form.Item name="freeInstallments" label="Cuotas de referencia para Premium" tooltip="Preferencia interna guardada para el canal." rules={[{ required: true }]}>
                 <Select size="large">
                   <Select.Option value={3}>3 cuotas sin interés</Select.Option>
                   <Select.Option value={6}>6 cuotas sin interés (Cuotas Extra)</Select.Option>
@@ -154,7 +161,7 @@ export default function MeliConfigTab({
               </Form.Item>
             </Col>
             <Col xs={24} md={12}>
-              <Form.Item name="fixedCostCOP" label="Costo fijo por venta (COP)" tooltip="Tarifa fija que cobra Mercado Libre por empaque o ventas de monto bajo." rules={[{ required: true }]}>
+              <Form.Item name="fixedCostCOP" label="Costo fijo por venta (COP)" tooltip="Costo operativo por venta que se añade al precio de publicación." rules={[{ required: true }]}>
                 <InputNumber size="large" min={0} step={500} prefix="$" className="w-full" />
               </Form.Item>
             </Col>
@@ -164,11 +171,19 @@ export default function MeliConfigTab({
               </Form.Item>
             </Col>
             <Col xs={24} md={12}>
-              <Form.Item name="freeShippingThresholdCOP" label="Umbral Envío Gratis MeLi (COP)" tooltip="Precio a partir del cual Mercado Libre Colombia exige Envío Gratis obligatorio (actualmente $60.000 COP)." rules={[{ required: true }]}>
+              <Form.Item name="freeShippingThresholdCOP" label="Umbral Envío Gratis MeLi (COP)" tooltip="Precio a partir del cual Mercado Libre Colombia exige Envío Gratis obligatorio según la configuración del canal." rules={[{ required: true }]}>
                 <InputNumber size="large" min={0} step={5000} prefix="$" className="w-full" />
               </Form.Item>
             </Col>
           </Row>
+          <section className="meli-simulator" aria-label="Simulador de precio">
+            <div><h3>Simulador de precio</h3><label htmlFor="meli-example-price">Precio base de ejemplo</label>
+              <InputNumber id="meli-example-price" prefix="$" min={1} value={base} onChange={setBase} /></div>
+            <div aria-live="polite"><span>Precio de publicación estimado</span>
+              <strong>{preview ? formatCurrency(preview.meliPrice) : 'Completa los importes'}</strong>
+              {preview && <small>Comisión {formatCurrency(preview.meliCommissionAmount)} · Flete {formatCurrency(preview.shippingCost)} · Costo fijo {formatCurrency(preview.fixedCostCOP)}</small>}
+            </div>
+          </section>
           <div className="flex justify-end mt-4">
             <Button type="primary" size="large" loading={configLoading} onClick={handleSaveConfig} className="bg-slate-900 px-8 hover:!bg-slate-800">
               Guardar configuración

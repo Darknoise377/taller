@@ -1,441 +1,114 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
-import {
-  Card,
-  Table,
-  Tag,
-  Typography,
-  Select,
-  Button,
-  Space,
-  Statistic,
-  Row,
-  Col,
-  message,
-} from 'antd';
+import { useMemo, useState } from 'react';
+import { Button, Card, Select, Tag, message } from 'antd';
 import { DownloadOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { formatCurrency } from '@/utils/formatCurrency';
-import { MELI_COMMISSION_RATES } from '@/lib/meli/pricing';
+import { orderAmounts, summarizeOrders } from '@/lib/meli/orderAmounts';
+import { normalizeListingType } from '@/lib/meli/priceModel';
 import type { MeliConfig, MeliOrderRow, MeliStatus } from '../types';
+import FinancialSummary from './FinancialSummary';
+import MeliTable from './MeliTable';
+import { formatOrderProducts } from './MeliSalesTab';
 
-const { Text } = Typography;
-
-interface NetReportRow {
-  key: string;
-  meliOrderId: string;
-  productName: string;
-  status: string;
-  grossAmount: number;
-  basePrice: number;
-  commissionRate: number;
-  meliCommission: number;
-  isCommissionReal: boolean;
-  shippingCost: number;
-  isShippingReal: boolean;
-  extraMargin: number;
-  netAmount: number;
-  marginPercent: number;
-  saleDate: string;
-}
-
-interface MeliNetReportTabProps {
-  status: MeliStatus | null;
+interface Props {
   orders: MeliOrderRow[];
   config: MeliConfig | null;
   loading?: boolean;
+  status: MeliStatus | null;
 }
 
-const STATUS_LABELS: Record<string, { label: string; color: string }> = {
-  paid: { label: 'Pagada', color: 'success' },
-  cancelled: { label: 'Cancelada', color: 'error' },
-  payment_required: { label: 'Pago pendiente', color: 'warning' },
-  partially_refunded: { label: 'Reembolso parcial', color: 'processing' },
-  confirmed: { label: 'Confirmada', color: 'processing' },
-};
-
-function formatOrderProducts(payload: NonNullable<MeliOrderRow['rawPayload']> | null | undefined): string {
-  if (!payload?.order_items?.length) return 'Sin detalle de producto';
-
-  return payload.order_items
-    .map((orderItem) => {
-      const title = orderItem?.item?.title?.trim();
-      if (!title) return null;
-      const quantity = orderItem?.quantity ?? 1;
-      return quantity > 1 ? `${title} (x${quantity})` : title;
-    })
-    .filter(Boolean)
-    .join(', ');
+function reportRow(order: MeliOrderRow, config: MeliConfig | null, type: string) {
+  const amounts = orderAmounts(order, config, type);
+  const base = order.basePrice;
+  const difference = amounts.net != null && base != null && config
+    ? amounts.net - config.fixedCostCOP - base : null;
+  const margin = difference != null && base != null && base > 0 ? difference / base : null;
+  return { ...amounts, id: order.meliOrderId, base, difference, margin,
+    product: formatOrderProducts(order.rawPayload),
+    date: new Date(order.rawPayload?.date_created ?? order.createdAt).toLocaleDateString('es-CO', { timeZone: 'America/Bogota' }) };
 }
+type Row = ReturnType<typeof reportRow>;
+const money = (value: number | null) => value == null ? 'Por confirmar' : formatCurrency(value);
+const source = (value: number | null, estimated: boolean) => value == null ? 'Por confirmar' : estimated ? 'Estimado' : 'Reportado';
 
-export default function MeliNetReportTab({
-  status,
-  orders,
-  config,
-  loading = false,
-}: MeliNetReportTabProps) {
-  const [selectedListingType, setSelectedListingType] = React.useState<string>(
-    config?.defaultListingType ?? 'gold_special',
-  );
-  const [isExporting, setIsExporting] = useState(false);
+const columns: ColumnsType<Row> = [
+  { title: 'Orden', key: 'id', width: 200, render: (_, row) => <div><strong>#{row.id}</strong><p className="meli-note">{row.product}</p></div> },
+  { title: 'Fecha', key: 'date', dataIndex: 'date', width: 104 },
+  { title: 'Bruto', key: 'gross', dataIndex: 'gross', align: 'right', render: money },
+  { title: 'Comisión', key: 'commission', align: 'right', render: (_, r) => <div>{money(r.commission)}<small>{source(r.commission, r.estimatedCommission)}</small></div> },
+  { title: 'Flete', key: 'shipping', align: 'right', render: (_, r) => <div>{money(r.shipping)}<small>{r.pack ? 'Envío agrupado' : source(r.shipping, r.estimatedShipping)}</small></div> },
+  { title: 'Neto', key: 'net', align: 'right', render: (_, r) => <div><strong>{money(r.net)}</strong>{r.net != null && (r.estimatedCommission || r.estimatedShipping) && <small>Estimado</small>}</div> },
+  { title: 'Base de catálogo', key: 'base', dataIndex: 'base', align: 'right', render: money },
+  { title: 'Sobre la base', key: 'difference', align: 'right', render: (_, r) => r.difference == null ? 'Sin referencia' :
+    <div>{formatCurrency(r.difference)}{r.margin != null && <small>{(r.margin * 100).toLocaleString('es-CO', { maximumFractionDigits: 1 })}%</small>}</div> },
+];
 
-  const handleExportExcel = async () => {
-    if (reportData.length === 0) {
-      message.warning('No hay datos para exportar.');
-      return;
-    }
-    setIsExporting(true);
+export default function MeliNetReportTab({ orders, config, loading }: Props) {
+  const [fallbackType, setFallbackType] = useState<string>();
+  const [exporting, setExporting] = useState(false);
+  const type = fallbackType ?? normalizeListingType(config?.defaultListingType ?? 'gold_special');
+  const rows = useMemo(() => orders.map(order => reportRow(order, config, type)).filter(r => r.paid), [orders, config, type]);
+  const totals = useMemo(() => summarizeOrders(rows), [rows]);
+
+  async function exportReport() {
+    setExporting(true);
     try {
-      const ExcelJS = (await import('exceljs')).default;
-      const wb = new ExcelJS.Workbook();
-      wb.creator = 'TALLER DE MOTOS A&R Admin';
-      wb.created = new Date();
-      const ws = wb.addWorksheet('Reporte Neto MeLi');
-
-      ws.columns = [
-        { header: 'Orden ID', key: 'meliOrderId', width: 22 },
-        { header: 'Producto', key: 'productName', width: 50 },
-        { header: 'Estado', key: 'status', width: 20 },
-        { header: 'Precio Base', key: 'basePrice', width: 16 },
-        { header: 'Vendido (Bruto)', key: 'grossAmount', width: 18 },
-        { header: 'Comisión MeLi', key: 'meliCommission', width: 18 },
-        { header: 'Envío', key: 'shippingCost', width: 16 },
-        { header: 'Margen extra', key: 'extraMargin', width: 16 },
-        { header: 'Neto (Liquidado)', key: 'netAmount', width: 18 },
-        { header: 'Margen %', key: 'marginPercent', width: 14 },
-        { header: 'Fecha venta', key: 'saleDate', width: 16 },
-      ];
-
-      const headerRow = ws.getRow(1);
-      headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-      headerRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0A2A66' } };
-      headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
-      headerRow.height = 20;
-
-      reportData.forEach((row) => {
-        ws.addRow({
-          meliOrderId: row.meliOrderId,
-          productName: row.productName,
-          status: row.status,
-          basePrice: row.basePrice,
-          grossAmount: row.grossAmount,
-          meliCommission: row.meliCommission,
-          shippingCost: row.shippingCost,
-          extraMargin: row.extraMargin,
-          netAmount: row.netAmount,
-          marginPercent: row.marginPercent,
-          saleDate: row.saleDate,
-        });
-      });
-
-      const totalBasePrice = reportData.reduce((sum, row) => sum + row.basePrice, 0);
-      const totalsMarginPercent = totalBasePrice > 0
-        ? Number(((totals.netAmount - totalBasePrice) / totalBasePrice * 100).toFixed(1))
-        : 0;
-      const totalsRow = ws.addRow({
-        meliOrderId: 'TOTAL',
-        productName: '',
-        status: '',
-        basePrice: totalBasePrice,
-        grossAmount: totals.grossAmount,
-        meliCommission: totals.meliCommission,
-        shippingCost: totals.shippingCost,
-        extraMargin: totals.extraMargin,
-        netAmount: totals.netAmount,
-        marginPercent: totalsMarginPercent,
-        saleDate: '',
-      });
-      totalsRow.font = { bold: true };
-
-      ws.autoFilter = { from: 'A1', to: 'K1' };
-
-      const buffer = await wb.xlsx.writeBuffer();
-      const blob = new Blob([buffer], {
+      const { default: ExcelJS } = await import('exceljs');
+      const workbook = new ExcelJS.Workbook();
+      const sheet = workbook.addWorksheet('Neto de ventas');
+      const headers = ['Orden', 'Fecha de venta', 'Productos', 'Bruto', 'Comisión', 'Origen comisión', 'Flete', 'Origen flete',
+        'Neto de venta', 'Base de catálogo actual', 'Costo operativo estimado', 'Sobre la base', 'Variación sobre base', 'Origen neto'];
+      sheet.addRow(headers);
+      for (const r of rows) {
+        sheet.addRow([r.id, r.date, r.product, r.gross, r.commission, source(r.commission, r.estimatedCommission),
+          r.shipping, r.pack ? 'Envío agrupado' : source(r.shipping, r.estimatedShipping), r.net, r.base,
+          config?.fixedCostCOP ?? null, r.difference, r.margin,
+          r.net == null ? 'Por confirmar' : r.estimatedCommission || r.estimatedShipping ? 'Estimado' : 'Reportado']);
+      }
+      const sumIfComplete = (field: 'base' | 'difference') => rows.every(r => r[field] != null)
+        ? rows.reduce((sum, r) => sum + r[field]!, 0) : null;
+      const base = sumIfComplete('base'), difference = sumIfComplete('difference');
+      const totalRow = sheet.addRow(['TOTAL', null, null, totals.grossCount ? totals.gross : null,
+        totals.commissionCount ? totals.commission : null, null, totals.shippingCount ? totals.shipping : null, null,
+        totals.included ? totals.net : null, base, config ? config.fixedCostCOP * rows.length : null,
+        difference, base && difference != null ? difference / base : null, totals.included + ' de ' + totals.paid + ' con neto']);
+      totalRow.font = { bold: true };
+      headers.forEach((label, index) => { sheet.getColumn(index + 1).width = index === 2 ? 48 : Math.max(label.length + 4, 18); });
+      for (const column of ['D', 'E', 'G', 'I', 'J', 'K', 'L']) sheet.getColumn(column).numFmt = '"$"#,##0';
+      sheet.getColumn('M').numFmt = '0.0%';
+      sheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF183555' } };
+      sheet.views = [{ state: 'frozen', ySplit: 1 }];
+      sheet.autoFilter = 'A1:N1';
+      const url = URL.createObjectURL(new Blob([await workbook.xlsx.writeBuffer()], {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `reporte_neto_meli_${new Date().toISOString().slice(0, 10)}.xlsx`;
-      a.click();
-      URL.revokeObjectURL(url);
-      message.success(`${reportData.length} órdenes exportadas correctamente.`);
-    } catch (err) {
-      console.error('Error exportando reporte neto:', err);
-      message.error('Error al exportar a Excel.');
+      }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'reporte_neto_meli_' + new Date().toISOString().slice(0, 10) + '.xlsx';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      message.error('No se pudo exportar el reporte.');
     } finally {
-      setIsExporting(false);
+      setExporting(false);
     }
-  };
+  }
 
-  const reportData: NetReportRow[] = useMemo(() => {
-    const extraMargin = config?.extraMarginPercent ?? 0;
-    const fallbackShippingCost = config?.fixedCostCOP ?? 3500;
-
-    // Excluir órdenes canceladas: no generan ingresos netos efectivos
-    const activeOrders = orders.filter((o) => o.status !== 'cancelled');
-
-    return activeOrders.map((order) => {
-      const grossAmount = order.rawPayload?.total_amount || 0;
-
-      // Preferir datos REALES que MeLi ya calculó (payments[].marketplace_fee y
-      // shipment.order_cost) en vez de re-estimar con una comisión/costo fijos que
-      // no reflejan lo que realmente se liquida por pedido.
-      const isCommissionReal = order.realCommission != null;
-      const commissionRate = MELI_COMMISSION_RATES[selectedListingType] ?? 16.5;
-      const meliCommission = isCommissionReal
-        ? (order.realCommission as number)
-        : Math.round((grossAmount * commissionRate) / 100);
-
-      const isShippingReal = order.realShippingCost != null;
-      const shippingCost = isShippingReal ? (order.realShippingCost as number) : fallbackShippingCost;
-
-      const extraMarginAmount = Math.round((grossAmount * extraMargin) / 100);
-      const netAmount = grossAmount - meliCommission - shippingCost - extraMarginAmount;
-      const basePrice = order.basePrice || grossAmount;
-      const marginPercent = basePrice > 0
-        ? Number(((netAmount - basePrice) / basePrice * 100).toFixed(1))
-        : 0;
-      const saleDate = new Date(
-        order.rawPayload?.date_created ?? order.createdAt,
-      ).toLocaleDateString('es-CO');
-
-      return {
-        key: order.meliOrderId,
-        meliOrderId: order.meliOrderId,
-        productName: formatOrderProducts(order.rawPayload),
-        status: order.status,
-        grossAmount,
-        basePrice,
-        commissionRate,
-        meliCommission,
-        isCommissionReal,
-        shippingCost,
-        isShippingReal,
-        extraMargin: extraMarginAmount,
-        netAmount,
-        marginPercent,
-        saleDate,
-      };
-    });
-  }, [orders, config, selectedListingType]);
-
-  const totals = useMemo(() => {
-    return reportData.reduce(
-      (acc, row) => ({
-        grossAmount: acc.grossAmount + row.grossAmount,
-        meliCommission: acc.meliCommission + row.meliCommission,
-        shippingCost: acc.shippingCost + row.shippingCost,
-        extraMargin: acc.extraMargin + row.extraMargin,
-        netAmount: acc.netAmount + row.netAmount,
-      }),
-      {
-        grossAmount: 0,
-        meliCommission: 0,
-        shippingCost: 0,
-        extraMargin: 0,
-        netAmount: 0,
-      },
-    );
-  }, [reportData]);
-
-  const columns: ColumnsType<NetReportRow> = [
-    {
-      title: 'Orden',
-      dataIndex: 'meliOrderId',
-      key: 'meliOrderId',
-      width: 180,
-      render: (id: string, row: NetReportRow) => (
-        <div>
-          <Text strong>#{id.slice(-8)}</Text>
-          <div className="text-xs text-slate-500 mt-0.5">{row.productName}</div>
-        </div>
-      ),
-    },
-    {
-      title: 'Estado',
-      dataIndex: 'status',
-      key: 'status',
-      width: 130,
-      render: (status: string) => {
-        const normalized = status?.toLowerCase?.() ?? '';
-        const mapped = STATUS_LABELS[normalized] ?? {
-          label: normalized ? normalized.replace(/_/g, ' ') : 'Sin estado',
-          color: 'default',
-        };
-        return <Tag color={mapped.color}>{mapped.label.toUpperCase()}</Tag>;
-      },
-    },
-    {
-      title: 'Vendido (Bruto)',
-      dataIndex: 'grossAmount',
-      key: 'grossAmount',
-      width: 140,
-      align: 'right',
-      render: (v: number) => formatCurrency(v),
-    },
-    {
-      title: 'Precio Base',
-      dataIndex: 'basePrice',
-      key: 'basePrice',
-      width: 130,
-      align: 'right',
-      render: (v: number) => formatCurrency(v),
-    },
-    {
-      title: 'Comisión MeLi',
-      dataIndex: 'meliCommission',
-      key: 'meliCommission',
-      width: 130,
-      align: 'right',
-      render: (v: number, row: NetReportRow) =>
-        `${formatCurrency(v)} (${row.commissionRate}%)`,
-    },
-    {
-      title: 'Envío',
-      dataIndex: 'shippingCost',
-      key: 'shippingCost',
-      width: 120,
-      align: 'right',
-      render: (v: number, row: NetReportRow) =>
-        `${formatCurrency(v)}${row.isShippingReal ? '' : ' (fijo)'}`,
-    },
-    {
-      title: 'Margen extra',
-      dataIndex: 'extraMargin',
-      key: 'extraMargin',
-      width: 120,
-      align: 'right',
-      render: (v: number) => formatCurrency(v),
-    },
-    {
-      title: 'Neto (Liquidado)',
-      dataIndex: 'netAmount',
-      key: 'netAmount',
-      width: 140,
-      align: 'right',
-      render: (v: number) => (
-        <Text strong style={{ color: v >= 0 ? '#389e0d' : '#cf1322' }}>
-          {formatCurrency(v)}
-        </Text>
-      ),
-    },
-    {
-      title: 'Margen %',
-      dataIndex: 'marginPercent',
-      key: 'marginPercent',
-      width: 110,
-      align: 'right',
-      render: (v: number) => {
-        const color = v >= 0 ? '#389e0d' : '#cf1322';
-        return <Text style={{ color, fontWeight: 600 }}>{v}%</Text>;
-      },
-    },
-    {
-      title: 'Fecha venta',
-      dataIndex: 'saleDate',
-      key: 'saleDate',
-      width: 120,
-    },
-  ];
-
-  return (
-    <div className="space-y-6">
-      {!status?.connected && (
-        <Text type="warning" className="block mb-2 text-sm">
-          Conecta tu cuenta de MeLi para obtener datos financieros completos.
-        </Text>
-      )}
-
-      {/* ── Resumen financiero ── */}
-      <Row gutter={[16, 16]}>
-        <Col xs={24} sm={12} md={6}>
-          <Card size="small" style={{ borderRadius: 10, background: '#f0f5ff', border: '1px solid #adc6ff' }}>
-            <Statistic
-              title="Total Vendido (Bruto)"
-              value={totals.grossAmount}
-              prefix="$"
-              valueStyle={{ color: '#0A2A66', fontWeight: 700 }}
-              groupSeparator="."
-            />
-          </Card>
-        </Col>
-        <Col xs={24} sm={12} md={6}>
-          <Card size="small" style={{ borderRadius: 10, background: '#fff1f0', border: '1px solid #ffa39e' }}>
-            <Statistic
-              title="Comisión MeLi"
-              value={totals.meliCommission}
-              prefix="$"
-              valueStyle={{ color: '#cf1322', fontWeight: 700 }}
-              groupSeparator="."
-            />
-          </Card>
-        </Col>
-        <Col xs={24} sm={12} md={6}>
-          <Card size="small" style={{ borderRadius: 10, background: '#fff7e6', border: '1px solid #ffd591' }}>
-            <Statistic
-              title="Envíos + Margen extra"
-              value={totals.shippingCost + totals.extraMargin}
-              prefix="$"
-              valueStyle={{ color: '#d46b08', fontWeight: 700 }}
-              groupSeparator="."
-            />
-          </Card>
-        </Col>
-        <Col xs={24} sm={12} md={6}>
-          <Card size="small" style={{ borderRadius: 10, background: '#f6ffed', border: '1px solid #b7eb8f' }}>
-            <Statistic
-              title="Neto (Liquidado)"
-              value={totals.netAmount}
-              prefix="$"
-              valueStyle={{ color: '#389e0d', fontWeight: 700 }}
-              groupSeparator="."
-            />
-          </Card>
-        </Col>
-      </Row>
-
-      {/* ── Tabla de reporte ── */}
-      <Card
-        title={
-          <Space>
-            <span>Detalle por orden</span>
-            <Select
-              size="small"
-              value={selectedListingType}
-              onChange={setSelectedListingType}
-              options={[
-                { value: 'gold_special', label: 'Clásica (16.5%)' },
-                { value: 'gold_premium', label: 'Premium (18.5%)' },
-                { value: 'free', label: 'Gratuita (0%)' },
-              ]}
-              style={{ width: 160 }}
-            />
-          </Space>
-        }
-        extra={
-          <Button
-            icon={<DownloadOutlined />}
-            size="small"
-            loading={isExporting}
-            onClick={handleExportExcel}
-          >
-            Exportar
-          </Button>
-        }
-      >
-        <Table
-          dataSource={reportData}
-          columns={columns}
-          loading={loading}
-          size="small"
-          pagination={{ pageSize: 10, showSizeChanger: true, showTotal: (t) => `${t} órdenes` }}
-          scroll={{ x: 'max-content' }}
-          rowKey="key"
-          sticky
-        />
-      </Card>
-    </div>
-  );
+  return <div className="space-y-5">
+    <FinancialSummary totals={totals} />
+    <Card title="Neto por orden" extra={<Button icon={<DownloadOutlined />} disabled={!rows.length || loading} loading={exporting} onClick={exportReport}>Exportar Excel</Button>}>
+      <div className="meli-report-options">
+        <label>Comisión de respaldo <Select aria-label="Comisión de respaldo" value={type} onChange={setFallbackType}
+          options={[{ value: 'gold_special', label: 'Clásica · 16,5 %' }, { value: 'gold_pro', label: 'Premium · 18,5 %' }, { value: 'free', label: 'Gratuita · 0 %' }]} /></label>
+        <Tag>Pesos colombianos</Tag>
+      </div>
+      <p className="meli-note">Incluye órdenes pagadas sin reembolso. El neto descuenta comisión y flete. La comparación con el catálogo usa sus precios actuales y descuenta el costo operativo configurado.</p>
+      <MeliTable<Row> dataSource={rows} columns={columns} primaryFields={['gross', 'net']} rowKey="id" size="small"
+        loading={loading} scroll={{ x: 1060 }} pagination={{ defaultPageSize: 10, showSizeChanger: true }}
+        locale={{ emptyText: 'No hay órdenes pagadas sin reembolso en la selección.' }} />
+    </Card>
+  </div>;
 }

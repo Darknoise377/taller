@@ -149,6 +149,7 @@ export default function MeliCategoryModal({
       open={open}
       onCancel={onClose}
       footer={null}
+      className="meli-modal"
       width="min(720px, 95vw)"
       title={
         <div className="flex items-center gap-2">
@@ -220,7 +221,7 @@ export default function MeliCategoryModal({
 
         {/* AI Predictor Candidates */}
         <div className="mt-4">
-          <div className="flex items-center justify-between mb-2">
+          <div className="flex flex-wrap gap-2 items-center justify-between mb-2">
             <Text strong className="text-sm text-slate-800 flex items-center gap-1.5">
               <ThunderboltOutlined className="text-amber-500" /> Categorías recomendadas por MeLi (IA Predictor)
             </Text>

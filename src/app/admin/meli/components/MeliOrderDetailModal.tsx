@@ -24,6 +24,8 @@ import {
   UserOutlined,
   EnvironmentOutlined,
 } from '@ant-design/icons';
+import type { MeliConfig } from '../types';
+import { orderAmounts } from '@/lib/meli/orderAmounts';
 import { formatCurrency } from '@/utils/formatCurrency';
 
 const { Text } = Typography;
@@ -34,6 +36,7 @@ interface OrderDetailResponse {
   status: string;
   createdAt: string;
   updatedAt: string;
+  singleOrderPack?: boolean;
   realCommission?: number | null;
   realShippingCost?: number | null;
   rawPayload?: {
@@ -87,12 +90,14 @@ interface OrderDetailResponse {
 
 interface MeliOrderDetailModalProps {
   orderId: string | null;
+  config: MeliConfig | null;
   open: boolean;
   onClose: () => void;
 }
 
 export default function MeliOrderDetailModal({
   orderId,
+  config,
   open,
   onClose,
 }: MeliOrderDetailModalProps) {
@@ -147,10 +152,8 @@ export default function MeliOrderDetailModal({
   const shipment = orderData?.shipment;
   const receiverAddr = shipment?.receiver_address || payload?.shipping?.receiver_address;
   const items = payload?.order_items || [];
-  const totalAmount = payload?.total_amount || 0;
-  const realCommission = orderData?.realCommission ?? 0;
-  const realShipping = orderData?.realShippingCost ?? 0;
-  const netLiquidation = totalAmount - realCommission - realShipping;
+  const amounts = orderData ? orderAmounts(orderData, config) : null;
+  const money = (value: number | null | undefined) => value == null ? 'Por confirmar' : formatCurrency(value);
 
   const statusMap: Record<string, { label: string; color: string }> = {
     paid: { label: 'Pagada', color: 'success' },
@@ -184,6 +187,7 @@ export default function MeliOrderDetailModal({
       open={open}
       onCancel={onClose}
       footer={null}
+      className="meli-modal"
       width="min(860px, 95vw)"
       styles={{
         body: { padding: '20px 24px', maxHeight: '82vh', overflowY: 'auto' },
@@ -233,25 +237,25 @@ export default function MeliOrderDetailModal({
             <div>
               <Text type="secondary" className="text-xs uppercase font-medium">Fecha de Venta</Text>
               <div className="font-semibold text-slate-800 text-sm">
-                {new Date(payload?.date_created || orderData.createdAt).toLocaleString('es-CO')}
+                {new Date(payload?.date_created || orderData.createdAt).toLocaleString('es-CO', { timeZone: 'America/Bogota' })}
               </div>
             </div>
             <div>
               <Text type="secondary" className="text-xs uppercase font-medium">Total Cobrado</Text>
               <div className="font-bold text-slate-900 text-base">
-                {formatCurrency(totalAmount)}
+                {money(amounts?.gross)}
               </div>
             </div>
             <div>
-              <Text type="secondary" className="text-xs uppercase font-medium">Comisión MeLi</Text>
+              <Text type="secondary" className="text-xs uppercase font-medium">Comisión {amounts?.estimatedCommission ? 'estimada' : 'MeLi'}</Text>
               <div className="font-semibold text-red-600 text-sm">
-                -{formatCurrency(realCommission)}
+                {money(amounts?.commission)}
               </div>
             </div>
             <div>
-              <Text type="secondary" className="text-xs uppercase font-medium">Neto Liquidado</Text>
+              <Text type="secondary" className="text-xs uppercase font-medium">Neto de venta</Text>
               <div className="font-bold text-emerald-600 text-base">
-                {formatCurrency(netLiquidation)}
+                {money(amounts?.net)}
               </div>
             </div>
           </div>
@@ -401,7 +405,7 @@ export default function MeliOrderDetailModal({
               {items.map((it, idx) => {
                 const title = it?.item?.title || 'Producto sin título';
                 const qty = it?.quantity ?? 1;
-                const unitPrice = it?.unit_price || it?.full_unit_price || 0;
+                const unitPrice = it?.unit_price ?? it?.full_unit_price ?? 0;
                 const lineTotal = unitPrice * qty;
                 const localProd = it?.localProduct;
                 const localCombo = it?.localCombo;
@@ -449,7 +453,7 @@ export default function MeliOrderDetailModal({
                       <div className="font-bold text-slate-900 text-sm">
                         {formatCurrency(lineTotal)}
                       </div>
-                      {it.sale_fee ? (
+                      {it.sale_fee != null ? (
                         <div className="text-[11px] text-red-500">
                           Comisión: -{formatCurrency(it.sale_fee * qty)}
                         </div>
@@ -466,22 +470,22 @@ export default function MeliOrderDetailModal({
             <div className="space-y-1.5 text-xs sm:text-sm">
               <div className="flex justify-between text-slate-600">
                 <span>Subtotal venta (cobrado al cliente):</span>
-                <span className="font-semibold text-slate-900">{formatCurrency(totalAmount)}</span>
+                <span className="font-semibold text-slate-900">{money(amounts?.gross)}</span>
               </div>
               <div className="flex justify-between text-red-600">
-                <span>Comisión retenida por Mercado Libre:</span>
-                <span className="font-semibold">-{formatCurrency(realCommission)}</span>
+                <span>Comisión {amounts?.estimatedCommission ? 'estimada' : 'reportada'}</span>
+                <span className="font-semibold">{money(amounts?.commission)}</span>
               </div>
-              {realShipping > 0 && (
+              {amounts && (
                 <div className="flex justify-between text-red-600">
-                  <span>Costo de flete asumido por el vendedor (Envío Gratis):</span>
-                  <span className="font-semibold">-{formatCurrency(realShipping)}</span>
+                  <span>Flete del vendedor {amounts.pack ? '(envío agrupado)' : amounts.estimatedShipping ? '(estimado)' : ''}</span>
+                  <span className="font-semibold">{money(amounts.shipping)}</span>
                 </div>
               )}
               <Divider className="!my-2" />
               <div className="flex justify-between text-base font-bold text-emerald-700">
-                <span>Total Neto acreditado en Mercado Pago:</span>
-                <span>{formatCurrency(netLiquidation)}</span>
+                <span>Neto de venta {amounts?.estimatedCommission || amounts?.estimatedShipping ? '(estimado)' : ''}</span>
+                <span>{money(amounts?.net)}</span>
               </div>
             </div>
           </Card>

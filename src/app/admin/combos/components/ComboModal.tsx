@@ -12,7 +12,6 @@ import {
   Trash2,
   UploadCloud,
   Check,
-  Calendar,
   Layers,
   DollarSign,
   AlertCircle,
@@ -22,7 +21,6 @@ import {
   Wand2,
   ShoppingBag,
   Clock,
-  ArrowRight,
   Info,
   ExternalLink,
   RefreshCw,
@@ -30,6 +28,7 @@ import {
   Store,
 } from 'lucide-react';
 import { message } from 'antd';
+import { normalizeListingType, quoteListing, type PriceSettings } from '@/lib/meli/priceModel';
 import { sanitizeComboTitle, hasForbiddenWords } from '@/utils/meliSanitizer';
 import { AdminCombo, ProductOption } from '../types';
 import { formatCurrency } from '@/utils/formatCurrency';
@@ -110,6 +109,18 @@ export default function ComboModal({
   const [meliListingType, setMeliListingType] = useState('gold_special');
   const [isSyncingMeli, setIsSyncingMeli] = useState(false);
 
+  const [settings, setSettings] = useState<PriceSettings | null>(null);
+  useEffect(() => {
+    if (!isOpen) return;
+    const controller = new AbortController();
+    setSettings(null);
+    fetch('/api/meli/config', { signal: controller.signal })
+      .then(res => res.ok ? res.json() : null)
+      .then(data => { if (!controller.signal.aborted) setSettings(data); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [isOpen]);
+
   // AI states
   const [isGeneratingDesc, setIsGeneratingDesc] = useState(false);
   const [isAnalyzingImage, setIsAnalyzingImage] = useState(false);
@@ -153,7 +164,7 @@ export default function ComboModal({
 
       setMeliExport(Boolean(combo.meliExport));
       setMeliTitle(combo.meliTitle || sanitizeComboTitle(combo.name || ''));
-      setMeliListingType(combo.meliListingType || 'gold_special');
+      setMeliListingType(normalizeListingType(combo.meliListingType || 'gold_special'));
 
       if (combo.surpriseGift) {
         setHasGift(true);
@@ -421,19 +432,9 @@ export default function ComboModal({
     }
   };
 
-  // Mercado Libre Financial Simulation
-  const meliCommissionRate = meliListingType === 'gold_premium' ? 18.5 : 16.5;
-  const meliFixedCost = 3500;
-  const meliShippingCost = 10000;
-  // En Mercado Libre Colombia precios >= $60.000 COP tienen envío gratis obligatorio para el comprador
-  const rawBaseEstimate = price > 0 ? (price + meliFixedCost) / (1 - meliCommissionRate / 100) : 0;
-  const hasMeliFreeShipping = rawBaseEstimate >= 60000 || price >= 60000;
-  const appliedShippingCost = hasMeliFreeShipping ? meliShippingCost : 0;
-  const simulatedMeliPrice = price > 0
-    ? Math.ceil((price + meliFixedCost + appliedShippingCost) / (1 - meliCommissionRate / 100) / 100) * 100
-    : 0;
-  const simulatedMeliCommission = Math.round((simulatedMeliPrice * meliCommissionRate) / 100);
-  const simulatedNetToSeller = simulatedMeliPrice - simulatedMeliCommission - meliFixedCost - appliedShippingCost;
+  const quote = settings && price > 0 ? quoteListing(price, settings, meliListingType) : null;
+  const simulatedMeliPrice = quote?.meliPrice ?? 0;
+  const simulatedNetToSeller = quote?.netToSeller ?? 0;
   const netProfitOnMeli = simulatedMeliPrice > 0 ? simulatedNetToSeller - itemsCalculatedCost : 0;
   const netMarginOnMeliPct = simulatedMeliPrice > 0 && itemsCalculatedCost > 0
     ? Math.round((netProfitOnMeli / simulatedMeliPrice) * 100)
@@ -1038,13 +1039,13 @@ export default function ComboModal({
                 <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
                   <span className="text-slate-500 block">Ganancia Neta en MeLi:</span>
                   <strong className={`font-mono text-xs ${netProfitOnMeli <= 0 && itemsCalculatedCost > 0 ? 'text-rose-400' : 'text-amber-300'}`}>
-                    {itemsCalculatedCost > 0 && price > 0 ? `+${formatCurrency(netProfitOnMeli, 'COP')} (${netMarginOnMeliPct}%)` : formatCurrency(simulatedNetToSeller, 'COP')}
+                    {!quote ? 'Sin estimación' : itemsCalculatedCost > 0 && price > 0 ? `${formatCurrency(netProfitOnMeli, 'COP')} (${netMarginOnMeliPct}%)` : formatCurrency(simulatedNetToSeller, 'COP')}
                   </strong>
                 </div>
               </div>
 
               {/* Alerta de Pérdida o Margen Crítico */}
-              {itemsCalculatedCost > 0 && price > 0 && (comboGrossProfit <= 0 || netProfitOnMeli <= 0) && (
+              {itemsCalculatedCost > 0 && price > 0 && (comboGrossProfit <= 0 || (quote && netProfitOnMeli <= 0)) && (
                 <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-500/50 text-rose-200 text-xs flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
                   <span>
@@ -1289,8 +1290,9 @@ export default function ComboModal({
                         onChange={(e) => setMeliListingType(e.target.value)}
                         className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs focus:outline-none focus:ring-2 focus:ring-amber-500/50"
                       >
+                        <option value="free">Gratuita</option>
                         <option value="gold_special">Clásica (16.5% comisión — Alta exposición)</option>
-                        <option value="gold_premium">Premium (18.5% comisión — Cuotas sin interés)</option>
+                        <option value="gold_pro">Premium (18.5% comisión — Cuotas sin interés)</option>
                       </select>
                     </div>
 
@@ -1301,20 +1303,20 @@ export default function ComboModal({
                       <div className="px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 text-xs flex items-center justify-between">
                         <span>Límite por repuestos:</span>
                         <strong className="text-amber-400 font-mono">
-                          {Math.min(stock, suggestedStock || stock)} unidades
+                          {Math.min(stock, suggestedStock)} unidades
                         </strong>
                       </div>
                     </div>
                   </div>
 
-                  {/* Simulador Financiero Mercado Libre */}
+                  {!quote ? <p className="text-xs text-slate-300">Vista previa pendiente del precio y la configuración de MeLi.</p> : (
                   <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
                         <DollarSign className="w-3.5 h-3.5 text-emerald-400" />
-                        Desglose Financiero Blindado (Precio MeLi)
+                        Precio estimado en Mercado Libre
                       </span>
-                      {hasMeliFreeShipping && (
+                      {quote.hasFreeShipping && (
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
                           <Truck className="w-3 h-3" />
                           Envío Gratis Comprador
@@ -1329,26 +1331,26 @@ export default function ComboModal({
                       </div>
 
                       <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
-                        <span className="text-slate-500 block">+ Flete MeLi (10k):</span>
+                        <span className="text-slate-500 block">+ Flete MeLi:</span>
                         <strong className="text-amber-400 font-mono">
-                          {hasMeliFreeShipping ? `+${formatCurrency(meliShippingCost, 'COP')}` : 'Sin flete obligatorio'}
+                          {quote.hasFreeShipping ? `+${formatCurrency(quote.shippingCost, 'COP')}` : 'Sin flete obligatorio'}
                         </strong>
                       </div>
 
                       <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
                         <span className="text-slate-500 block">+ Costo Fijo / Empaque:</span>
-                        <strong className="text-slate-300 font-mono">+{formatCurrency(meliFixedCost, 'COP')}</strong>
+                        <strong className="text-slate-300 font-mono">+{formatCurrency(quote.fixedCostCOP, 'COP')}</strong>
                       </div>
 
                       <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
-                        <span className="text-slate-500 block">+ Comisión ({meliCommissionRate}%):</span>
-                        <strong className="text-amber-300 font-mono">+{formatCurrency(simulatedMeliCommission, 'COP')}</strong>
+                        <span className="text-slate-500 block">+ Comisión ({quote.meliCommissionRate}%):</span>
+                        <strong className="text-amber-300 font-mono">+{formatCurrency(quote.meliCommissionAmount, 'COP')}</strong>
                       </div>
                     </div>
 
                     <div className="pt-2 border-t border-slate-800 flex items-center justify-between flex-wrap gap-2">
                       <div>
-                        <span className="text-[11px] text-slate-400 block">PVP Publicado en Mercado Libre:</span>
+                        <span className="text-[11px] text-slate-400 block">Precio de publicación estimado</span>
                         <div className="flex items-baseline gap-2">
                           <span className="text-xl sm:text-2xl font-black text-amber-400 font-mono">
                             {formatCurrency(simulatedMeliPrice, 'COP')}
@@ -1359,11 +1361,11 @@ export default function ComboModal({
                         </div>
                       </div>
 
-                      <div className="text-[10px] text-slate-400 max-w-xs text-right">
-                        ✓ Recibes el 100% de los <strong>{formatCurrency(price, 'COP')}</strong> del combo limpios.
-                      </div>
+
                     </div>
                   </div>
+
+                  )}
 
                   {/* Publicación activa en MeLi */}
                   {combo?.meliListing && (
