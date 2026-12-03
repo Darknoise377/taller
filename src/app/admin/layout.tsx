@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
-import { useRouter, usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   BadgePercent,
@@ -27,8 +27,6 @@ import {
   Wrench,
   PanelLeftClose,
   PanelLeftOpen,
-  Bell,
-  Sparkles,
 } from "lucide-react";
 import type { AdminRole } from "@/types/auth";
 
@@ -102,6 +100,15 @@ function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const prefetchTimer = useRef<number | undefined>(undefined);
+
+  const cancelPrefetch = () => window.clearTimeout(prefetchTimer.current);
+  const schedulePrefetch = (href: string) => {
+    cancelPrefetch();
+    prefetchTimer.current = window.setTimeout(() => router.prefetch(href), 120);
+  };
+
+  useEffect(() => cancelPrefetch, [pathname]);
 
   // Conteo en vivo de alertas para los badges de navegación
   const [pendingOrdersCount, setPendingOrdersCount] = useState<number | null>(null);
@@ -127,25 +134,25 @@ function AdminShell({ children }: { children: React.ReactNode }) {
 
   // Cargar métricas ligeras para insignias del sidebar
   useEffect(() => {
-    let isMounted = true;
-    fetch("/api/admin/stats")
+    if (!user) return;
+    const controller = new AbortController();
+    fetch("/api/admin/stats?view=badges", { signal: controller.signal })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (!isMounted || !data) return;
+        if (controller.signal.aborted || !data) return;
         if (typeof data.pendingOrders === "number") {
           setPendingOrdersCount(data.pendingOrders);
         }
-        if (typeof data.outOfStockProducts === "number" || typeof data.lowStockProducts === "number") {
-          const totalAlerts = (data.outOfStockProducts ?? 0) + (data.lowStockProducts ?? 0);
-          setCriticalStockCount(totalAlerts);
+        if (typeof data.criticalStock === "number") {
+          setCriticalStockCount(data.criticalStock);
         }
       })
       .catch(() => {});
 
     return () => {
-      isMounted = false;
+      controller.abort();
     };
-  }, [pathname]);
+  }, [pathname, user]);
 
   const userRole = user?.role as AdminRole | undefined;
   const userRank = userRole ? ROLE_RANK[userRole] : 0;
@@ -170,7 +177,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
   };
 
   // Contenido reutilizable del sidebar
-  const SidebarContent = ({ isMobile = false }: { isMobile?: boolean }) => {
+  const renderSidebar = (isMobile = false) => {
     const isCompact = !isMobile && collapsed;
 
     return (
@@ -245,18 +252,21 @@ function AdminShell({ children }: { children: React.ReactNode }) {
                     const badge = getBadgeValue(badgeKey);
 
                     return (
-                      <button
+                      <Link
                         key={href}
-                        onClick={() => {
-                          router.push(href);
-                          if (isMobile) setSidebarOpen(false);
-                        }}
+                        href={href}
+                        prefetch={false}
+                        onMouseEnter={() => { if (!active) schedulePrefetch(href); }}
+                        onMouseLeave={cancelPrefetch}
+                        onFocus={() => { if (!active) router.prefetch(href); }}
+                        aria-current={active ? "page" : undefined}
+                        onClick={isMobile ? () => setSidebarOpen(false) : undefined}
                         title={isCompact ? label : undefined}
-                        className={`group relative w-full flex items-center rounded-xl text-sm font-medium transition-all duration-200 ${
+                        className={`group relative w-full flex items-center rounded-xl text-sm font-medium transition-colors duration-100 ${
                           isCompact ? "justify-center p-2.5" : "gap-3 px-3 py-2.5"
                         } ${
                           active
-                            ? "bg-gradient-to-r from-white/18 to-white/10 text-white font-semibold shadow-sm border border-white/20 backdrop-blur-sm"
+                            ? "bg-gradient-to-r from-white/18 to-white/10 text-white font-semibold shadow-sm border border-white/20"
                             : "text-white/65 hover:text-white hover:bg-white/8"
                         }`}
                       >
@@ -267,7 +277,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
 
                         {/* Icono con contenedor estilizado */}
                         <span
-                          className={`flex-shrink-0 w-8 h-8 flex items-center justify-center rounded-lg transition-all duration-200 ${
+                          className={`flex-shrink-0 w-8 h-8 flex items-center justify-center rounded-lg transition-colors duration-100 ${
                             active
                               ? "bg-white/20 text-white shadow-inner"
                               : "bg-white/5 text-white/80 group-hover:bg-white/10 group-hover:text-white"
@@ -297,7 +307,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
                         {active && !isCompact && (
                           <ChevronRight size={14} className="text-white/40 group-hover:text-white/80 transition-colors" />
                         )}
-                      </button>
+                      </Link>
                     );
                   })}
                 </div>
@@ -383,18 +393,18 @@ function AdminShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen flex bg-[#f8fafc] dark:bg-[#060c18] text-slate-900 dark:text-slate-100 antialiased">
       {/* ── 1. Sidebar Desktop (Collapsible) ───────────────────────────── */}
       <aside
-        className={`hidden lg:flex flex-col flex-shrink-0 fixed inset-y-0 left-0 z-30 transition-all duration-300 ease-in-out border-r border-slate-800/60 shadow-xl bg-[linear-gradient(175deg,#061633_0%,#092350_50%,#0e326e_100%)] ${
+        className={`hidden lg:flex flex-col flex-shrink-0 fixed inset-y-0 left-0 z-30 border-r border-slate-800/60 shadow-xl bg-[linear-gradient(175deg,#061633_0%,#092350_50%,#0e326e_100%)] ${
           collapsed ? "w-20" : "w-64"
         }`}
       >
-        <SidebarContent />
+        {renderSidebar()}
       </aside>
 
       {/* ── 2. Sidebar Mobile Overlay (Drawer suave) ───────────────────── */}
       {sidebarOpen && (
         <div className="lg:hidden fixed inset-0 z-50 flex">
           <div
-            className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm transition-opacity"
+            className="fixed inset-0 bg-slate-950/70 transition-opacity"
             onClick={() => setSidebarOpen(false)}
           />
           <aside className="relative w-72 max-w-[85vw] flex flex-col shadow-2xl z-10 bg-[linear-gradient(175deg,#061633_0%,#092350_50%,#0e326e_100%)]">
@@ -405,19 +415,19 @@ function AdminShell({ children }: { children: React.ReactNode }) {
             >
               <X size={18} />
             </button>
-            <SidebarContent isMobile />
+            {renderSidebar(true)}
           </aside>
         </div>
       )}
 
       {/* ── 3. Main Content Wrapper ────────────────────────────────────── */}
       <div
-        className={`flex-1 flex flex-col min-w-0 transition-all duration-300 ease-in-out ${
+        className={`flex-1 flex flex-col min-w-0 ${
           collapsed ? "lg:ml-20" : "lg:ml-64"
         }`}
       >
         {/* ── Top Navigation Bar ───────────────────────────────────────── */}
-        <header className="sticky top-0 z-20 flex items-center gap-3 sm:gap-4 px-4 sm:px-6 py-3 bg-white/85 dark:bg-[#071328]/85 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80 shadow-xs">
+        <header className="sticky top-0 z-20 flex items-center gap-3 sm:gap-4 px-4 sm:px-6 py-3 bg-white dark:bg-[#071328] border-b border-slate-200/80 dark:border-slate-800/80 shadow-xs">
           {/* Mobile hamburger menu */}
           <button
             onClick={() => setSidebarOpen(true)}
@@ -458,6 +468,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
           {/* Acceso directo a la Tienda Pública */}
           <Link
             href="/"
+            prefetch={false}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700 transition-colors shadow-2xs"
@@ -482,7 +493,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* ── Page Content Container ───────────────────────────────────── */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">
+        <main id="main-content" className="flex-1 p-4 sm:p-6 lg:p-8">
           <div className="w-full max-w-7xl mx-auto">{children}</div>
         </main>
       </div>

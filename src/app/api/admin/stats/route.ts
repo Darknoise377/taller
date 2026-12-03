@@ -12,12 +12,20 @@ import { verifyAdminToken } from "@/lib/auth";
  * - Inventario, productos críticos y stock bajo
  * - Órdenes recientes con canal de pago y datos de despacho
  */
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const cookieStore = await cookies();
     const token = cookieStore.get(COOKIE_NAME)?.value;
     if (!token) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     await verifyAdminToken(token);
+
+    if (new URL(request.url).searchParams.get("view") === "badges") {
+      const [pendingOrders, criticalStock] = await Promise.all([
+        prisma.order.count({ where: { status: "PENDING" } }),
+        prisma.product.count({ where: { stock: { gte: 0, lte: 5 } } }),
+      ]);
+      return NextResponse.json({ pendingOrders, criticalStock });
+    }
 
     const [
       totalOrders,

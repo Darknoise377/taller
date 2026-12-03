@@ -1,0 +1,31 @@
+"use client";
+
+import { CartProvider } from '@/context/CartContext';
+import { CustomerAuthProvider } from '@/context/CustomerAuthContext';
+import CartModal from '@/components/CartModal';
+import ConditionalNavbar from '@/components/ConditionalNavbar';
+import DynamicFooter from '@/components/DynamicFooter';
+import AnnouncementBar from '@/components/AnnouncementBar';
+import SeasonalGlobalTheme from '@/components/SeasonalGlobalTheme';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
+import ClientOnlyWidgets from '@/components/ClientOnlyWidgets';
+import FloatingCombos from '@/components/FloatingCombos';
+
+export default function StorefrontShell({ children }: { children: React.ReactNode }) {
+  return (
+    <CustomerAuthProvider initialUser={null}>
+      <CartProvider>
+        <AnnouncementBar />
+        <ConditionalNavbar />
+        <SeasonalGlobalTheme />
+        <main id="main-content" className="pb-24 md:pb-0">
+          <ErrorBoundary>{children}</ErrorBoundary>
+        </main>
+        <CartModal />
+        <ClientOnlyWidgets />
+        <FloatingCombos />
+        <DynamicFooter />
+      </CartProvider>
+    </CustomerAuthProvider>
+  );
+}
