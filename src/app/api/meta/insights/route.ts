@@ -1,47 +1,15 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { fetchInsightsForPosts } from '@/lib/meta/graphApi';
 
 export async function GET(req: Request) {
-  const url = new URL(req.url);
-  const postId = url.searchParams.get('postId');
-
-  if (!postId) {
-    return NextResponse.json({ error: 'postId requerido' }, { status: 400 });
-  }
-
-  try {
-    const socialPost = await prisma.socialPost.findUnique({
-      where: { id: postId },
-    });
-
-    if (!socialPost?.metaPostId) {
-      return NextResponse.json({ error: 'Publicación no encontrada o sin ID de Meta' }, { status: 404 });
-    }
-
-    // Obtener insights de Facebook
-    const pageToken = process.env.META_PAGE_TOKEN; // Token de página para leer insights
-    if (!pageToken) {
-      return NextResponse.json({ error: 'META_PAGE_TOKEN no configurado' }, { status: 500 });
-    }
-
-    const insightsRes = await fetch(
-      `https://graph.facebook.com/v25.0/${socialPost.metaPostId}?fields=likes.summary(true),comments.summary(true),shares&access_token=${pageToken}`
-    );
-
-    if (!insightsRes.ok) {
-      return NextResponse.json({ error: 'No se pudieron obtener insights' }, { status: 500 });
-    }
-
-    const insights = await insightsRes.json();
-    
-    return NextResponse.json({
-      postId: socialPost.metaPostId,
-      likes: insights.likes?.summary?.total_count || 0,
-      comments: insights.comments?.summary?.total_count || 0,
-      shares: insights.shares?.count || 0,
-    });
-  } catch (error) {
-    console.error('Insights error:', error);
-    return NextResponse.json({ error: 'Error al obtener insights' }, { status: 500 });
-  }
+  const id = new URL(req.url).searchParams.get('postId');
+  if (!id) return NextResponse.json({ error: 'postId requerido' }, { status: 400 });
+  const post = await prisma.socialPost.findUnique({ where: { id } });
+  if (!post?.metaPostId) return NextResponse.json({ error: 'Publicación no encontrada' }, { status: 404 });
+  const token = await prisma.metaToken.findUnique({ where: { storeId: post.storeId } });
+  if (!token?.isValid) return NextResponse.json({ error: 'Reconecta tu cuenta de Meta' }, { status: 401 });
+  const metrics = (await fetchInsightsForPosts(token.pageAccessToken, [post])).get(post.metaPostId);
+  if (!metrics) return NextResponse.json({ error: 'Métricas no disponibles' }, { status: 502 });
+  return NextResponse.json({ postId: post.metaPostId, likes: metrics.like, comments: metrics.comments, shares: metrics.shares });
 }

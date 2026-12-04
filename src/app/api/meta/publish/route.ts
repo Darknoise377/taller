@@ -4,71 +4,10 @@ import {
   publishToFacebook,
   createInstagramMediaContainer,
   publishInstagramContainer,
-  fetchPostInsights,
+  fetchInsightsForPosts,
   editFacebookPost,
 } from '@/lib/meta/graphApi';
 import cloudinary from '@/lib/cloudinary';
-
-async function validateToken(pageAccessToken: string, pageId: string): Promise<boolean> {
-  try {
-    const res = await fetch(`https://graph.facebook.com/v25.0/${pageId}?fields=id&access_token=${pageAccessToken}`);
-    const data = await res.json();
-    return res.ok && !!data.id;
-  } catch {
-    return false;
-  }
-}
-
-async function processPublish(payload: {
-  socialPostId: string;
-  pageAccessToken: string;
-  pageId: string;
-  instagramAccountId?: string;
-  mediaUrls: string | string[];
-  caption: string;
-  platform: string;
-  isVideo?: boolean;
-}) {
-  const { socialPostId, pageAccessToken, pageId, instagramAccountId, mediaUrls, caption, platform, isVideo } = payload;
-
-  console.log('[publish] Starting publish:', {
-    socialPostId,
-    platform,
-    mediaUrlsCount: Array.isArray(mediaUrls) ? mediaUrls.length : 1,
-    isVideo,
-    captionLength: caption.length
-  });
-
-  const results: { facebookId?: string; instagramId?: string } = {};
-
-  if (platform === 'FACEBOOK' || platform === 'BOTH') {
-    const fbPostId = await publishToFacebook(pageAccessToken, pageId, mediaUrls, caption, isVideo);
-    if (fbPostId) {
-      results.facebookId = fbPostId;
-    } else {
-      throw new Error('Error publicando en Facebook');
-    }
-  }
-
-  if ((platform === 'INSTAGRAM' || platform === 'BOTH') && instagramAccountId) {
-    const containerId = await createInstagramMediaContainer(pageAccessToken, instagramAccountId, mediaUrls, caption, isVideo);
-    if (!containerId) {
-      throw new Error('Error creando contenedor de Instagram');
-    }
-    const igPostId = await publishInstagramContainer(pageAccessToken, instagramAccountId, containerId);
-    if (igPostId) {
-      results.instagramId = igPostId;
-    } else {
-      throw new Error('Error publicando en Instagram');
-    }
-  }
-
-  const metaPostId = results.facebookId || results.instagramId || undefined;
-  await prisma.socialPost.update({
-    where: { id: socialPostId },
-    data: { status: 'PUBLISHED', metaPostId },
-  });
-}
 
 const validPlatforms = ['FACEBOOK', 'INSTAGRAM', 'BOTH'];
 
@@ -78,6 +17,7 @@ export async function POST(req: Request) {
 
     let storeId: string, mediaUrls: string | string[] = [], caption: string, platform = 'BOTH', isVideo = false;
 
+    let file: File | null = null;
     if (contentType.includes('multipart/form-data')) {
       const form = await req.formData();
       storeId = form.get('storeId') as string;
@@ -85,35 +25,14 @@ export async function POST(req: Request) {
       platform = (form.get('platform') as string) || 'BOTH';
       isVideo = form.get('isVideo') === 'true';
 
-      const file = form.get('file') as File | null;
-      if (file) {
-        const arrayBuffer = await file.arrayBuffer();
-        const uploaded = await new Promise<{ secure_url: string }>((resolve, reject) => {
-          cloudinary.uploader.upload_stream(
-            { resource_type: isVideo ? 'video' : 'image', folder: 'meta-publish' },
-            (err, result) => {
-              if (err || !result?.secure_url) reject(err || new Error('Upload failed'));
-              else resolve(result);
-            }
-          ).end(Buffer.from(arrayBuffer));
-        });
-        mediaUrls = [uploaded.secure_url];
-      }
+      file = form.get('file') as File | null;
     } else {
       ({ storeId, mediaUrls, caption, platform, isVideo } = await req.json());
     }
 
-if (!storeId || !caption) {
+    if (typeof storeId !== 'string' || typeof caption !== 'string' || !caption.trim()) {
       return NextResponse.json({ error: 'storeId y caption son requeridos' }, { status: 400 });
     }
-
-    // Validate mediaUrls
-    const urlsArray = Array.isArray(mediaUrls) ? mediaUrls.filter(Boolean) : [mediaUrls].filter(Boolean);
-    if (urlsArray.length === 0) {
-      return NextResponse.json({ error: 'Se requiere al menos una URL de imagen válida' }, { status: 400 });
-    }
-
-    console.log('[publish] Received request:', { storeId, captionLength: caption.length, platform, isVideo, mediaUrlsCount: urlsArray.length, sampleUrl: urlsArray[0] });
 
     if (!validPlatforms.includes(platform)) {
       return NextResponse.json({ error: 'platform debe ser FACEBOOK, INSTAGRAM o BOTH' }, { status: 400 });
@@ -125,33 +44,62 @@ if (!storeId || !caption) {
       return NextResponse.json({ error: 'Token de Meta no configurado o inválido' }, { status: 401 });
     }
 
-    if (!(await validateToken(token.pageAccessToken, token.pageId))) {
-      return NextResponse.json({ error: 'Page Access Token inválido. Reconecta.' }, { status: 401 });
+    if (platform !== 'FACEBOOK' && !token.instagramAccountId) {
+      return NextResponse.json({ error: 'Conecta Instagram antes de seleccionar este destino.' }, { status: 400 });
     }
 
-    const socialPost = await prisma.socialPost.create({
-      data: { storeId, platform, status: 'PROCESSING', mediaUrl: urlsArray[0], caption },
-    });
-
-    try {
-      await processPublish({
-        socialPostId: socialPost.id,
-        pageAccessToken: token.pageAccessToken,
-        pageId: token.pageId,
-        instagramAccountId: token.instagramAccountId ?? undefined,
-        mediaUrls: urlsArray,
-        caption,
-        platform,
-        isVideo,
+    if (file) {
+      if (typeof file === 'string' || !file.size || !/^(image|video)\//.test(file.type)) {
+        return NextResponse.json({ error: 'Selecciona una imagen o un video válido.' }, { status: 400 });
+      }
+      isVideo = file.type.startsWith('video/');
+      const arrayBuffer = await file.arrayBuffer();
+      const uploaded = await new Promise<{ secure_url: string }>((resolve, reject) => {
+        cloudinary.uploader.upload_stream(
+          { resource_type: isVideo ? 'video' : 'image', folder: 'meta-publish' },
+          (err, result) => {
+            if (err || !result?.secure_url) reject(err || new Error('Upload failed'));
+            else resolve(result);
+          }
+        ).end(Buffer.from(arrayBuffer));
       });
-      return NextResponse.json({ message: 'Publicado exitosamente', postId: socialPost.id });
-    } catch (err) {
-      await prisma.socialPost.update({
-        where: { id: socialPost.id },
-        data: { status: 'FAILED', errorMessage: err instanceof Error ? err.message : String(err) },
-      });
-      return NextResponse.json({ error: err instanceof Error ? err.message : 'Error al publicar' }, { status: 500 });
+      mediaUrls = [uploaded.secure_url];
     }
+
+    const urls = [...new Set(Array.isArray(mediaUrls) ? mediaUrls : [mediaUrls])];
+    if (!urls.length || urls.length > (isVideo ? 1 : 10) || urls.some(url => typeof url !== 'string' || !/^https?:\/\//i.test(url))) {
+      return NextResponse.json({ error: 'Selecciona de 1 a 10 imágenes o un solo video con URL válida.' }, { status: 400 });
+    }
+
+    const destinations = platform === 'BOTH' ? ['FACEBOOK', 'INSTAGRAM'] : [platform];
+    const results = [];
+    for (const destination of destinations) {
+      const post = await prisma.socialPost.create({
+        data: { storeId, platform: destination, status: 'PROCESSING', mediaUrl: urls[0], caption: caption.trim() },
+      });
+      let metaPostId: string | null = null;
+      let errorMessage: string | null = null;
+      try {
+        if (destination === 'FACEBOOK') {
+          metaPostId = await publishToFacebook(token.pageAccessToken, token.pageId, urls, caption.trim(), isVideo);
+        } else {
+          const account = token.instagramAccountId!;
+          const container = await createInstagramMediaContainer(token.pageAccessToken, account, urls, caption.trim(), isVideo);
+          if (container) metaPostId = await publishInstagramContainer(token.pageAccessToken, account, container, isVideo);
+        }
+        if (!metaPostId) errorMessage = 'Meta no confirmó la publicación.';
+      } catch {
+        errorMessage = 'Se perdió la comunicación con Meta. Verifica la red antes de reintentar.';
+      }
+      await prisma.socialPost.update({ where: { id: post.id }, data: {
+        status: metaPostId ? 'PUBLISHED' : 'FAILED', metaPostId, errorMessage,
+      } });
+      results.push({ platform: destination, postId: post.id, published: !!metaPostId });
+    }
+    const successes = results.filter(r => r.published);
+    const message = results.map(r => r.platform + (r.published ? ' publicado' : ' sin confirmar')).join(' · ');
+    return NextResponse.json({ results, postId: results[0].postId, message, error: successes.length ? undefined : message },
+      { status: successes.length === results.length ? 200 : successes.length ? 207 : 502 });
   } catch (err) {
     console.error('Publish endpoint error:', err);
     return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
@@ -171,8 +119,11 @@ export async function PUT(req: Request) {
       return NextResponse.json({ error: 'Publicación no encontrada' }, { status: 404 });
     }
 
-    const token = await prisma.metaToken.findFirst({ where: { isValid: true } });
-    if (!token) {
+    if (post.platform !== 'FACEBOOK') {
+      return NextResponse.json({ error: 'La edición está disponible para publicaciones individuales de Facebook.' }, { status: 400 });
+    }
+    const token = await prisma.metaToken.findUnique({ where: { storeId: post.storeId } });
+    if (!token?.isValid) {
       return NextResponse.json({ error: 'Token no configurado' }, { status: 401 });
     }
 
@@ -197,38 +148,17 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const postId = searchParams.get('postId');
 
-    const token = await prisma.metaToken.findFirst({ where: { isValid: true } });
-    if (!token?.pageAccessToken) {
-      return NextResponse.json({ error: 'Token no configurado' }, { status: 401 });
+    const storeId = searchParams.get('storeId') || 'default';
+    const posts = postId
+      ? await prisma.socialPost.findMany({ where: { id: postId } })
+      : await prisma.socialPost.findMany({ where: { storeId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 100 });
+    if (postId && !posts[0]?.metaPostId) {
+      return NextResponse.json({ error: 'Publicación no encontrada' }, { status: 404 });
     }
-
-    if (postId) {
-      const post = await prisma.socialPost.findUnique({ where: { id: postId } });
-      if (!post?.metaPostId) {
-        return NextResponse.json({ error: 'Post no encontrado' }, { status: 404 });
-      }
-
-      const insights = await fetchPostInsights(token.pageAccessToken, post.metaPostId);
-      return NextResponse.json({ insights });
-    }
-
-    const posts = await prisma.socialPost.findMany({
-      where: { storeId: 'default' },
-      orderBy: { createdAt: 'desc' },
-      take: 100,
-    });
-
-    const postsWithInsights = await Promise.all(
-      posts.map(async (p) => {
-        let insights = null;
-        if (p.metaPostId) {
-          insights = await fetchPostInsights(token.pageAccessToken, p.metaPostId);
-        }
-        return { ...p, insights };
-      })
-    );
-
-    return NextResponse.json({ posts: postsWithInsights });
+    const token = await prisma.metaToken.findUnique({ where: { storeId: posts[0]?.storeId ?? storeId } });
+    const counts = token?.isValid ? await fetchInsightsForPosts(token.pageAccessToken, posts) : new Map();
+    const rows = posts.map(p => ({ ...p, insights: counts.get(p.metaPostId ?? '') ?? null }));
+    return NextResponse.json(postId ? { insights: rows[0].insights } : { posts: rows });
   } catch {
     return NextResponse.json({ error: 'Error obteniendo datos' }, { status: 500 });
   }

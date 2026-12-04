@@ -5,6 +5,9 @@ const REDIRECT_URI = `${process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL}/
 const SCOPES = [
   'pages_show_list',
   'pages_manage_posts',
+  'pages_read_engagement',
+  'instagram_basic',
+  'instagram_content_publish',
 ].join(',');
 
 export function GET(req: Request) {

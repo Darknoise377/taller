@@ -17,7 +17,7 @@ export async function GET(req: Request) {
   if (error) {
     const errorDesc = url.searchParams.get('error_description') || 'OAuth error';
     return NextResponse.redirect(
-      `${APP_URL}/admin/settings?meta_error=${encodeURIComponent(errorDesc)}`
+      `${APP_URL}/admin/meta?meta_error=${encodeURIComponent(errorDesc)}`
     );
   }
 
@@ -62,7 +62,7 @@ export async function GET(req: Request) {
     const errorText = await tokenRes.text();
     console.error('OAuth token error:', errorText);
     return NextResponse.redirect(
-      `${APP_URL}/admin/settings?meta_error=token_exchange_failed`
+      `${APP_URL}/admin/meta?meta_error=token_exchange_failed`
     );
   }
 
@@ -72,14 +72,14 @@ export async function GET(req: Request) {
   const longLived = await exchangeForLongLivedToken(shortLivedToken);
   if (!longLived) {
     return NextResponse.redirect(
-      `${APP_URL}/admin/settings?meta_error=long_lived_exchange_failed`
+      `${APP_URL}/admin/meta?meta_error=long_lived_exchange_failed`
     );
   }
 
   const pages = await fetchPageTokens(longLived.accessToken);
   if (!pages || pages.length === 0) {
     return NextResponse.redirect(
-      `${APP_URL}/admin/settings?meta_error=no_pages_found`
+      `${APP_URL}/admin/meta?meta_error=no_pages_found`
     );
   }
 
@@ -96,14 +96,14 @@ export async function GET(req: Request) {
       userAccessToken: longLived.accessToken,
       pageAccessToken: page.pageAccessToken,
       pageId: page.pageId,
-      instagramAccountId: instagramAccountId ?? undefined,
+      instagramAccountId,
       expiresAt: longLived.expiresAt,
     },
     update: {
       userAccessToken: longLived.accessToken,
       pageAccessToken: page.pageAccessToken,
       pageId: page.pageId,
-      instagramAccountId: instagramAccountId ?? undefined,
+      instagramAccountId,
       expiresAt: longLived.expiresAt,
       isValid: true,
     },

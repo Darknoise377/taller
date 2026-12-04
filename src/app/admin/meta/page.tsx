@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useEffect, useState, useCallback, Fragment } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
   Share2, CheckCircle, XCircle, Unplug, Send, Sparkles, Upload as UploadIcon,
   Edit3, Facebook, Instagram, Image as ImageIcon, Video, Loader2, AlertCircle,
-  ChevronDown, X, ThumbsUp, MessageCircle, Share, TrendingUp, Eye,
+  X, ThumbsUp, MessageCircle, Share, TrendingUp, Eye,
   RefreshCw, Zap, Package, Gift, Settings, Copy, Check,
 } from 'lucide-react';
 import Image from 'next/image';
@@ -18,6 +18,7 @@ interface MetaStatus {
 }
 
 interface Product {
+  category: string;
   id: string;
   name: string;
   imageUrl?: string;
@@ -54,6 +55,10 @@ interface Combo {
 }
 
 interface FlashSale {
+  appliesTo: string;
+  targetCategories: string[];
+  targetProductIds: string[];
+  products: { productId: string }[];
   id: string;
   name: string;
   description?: string;
@@ -69,7 +74,8 @@ interface SocialPostRow {
   caption: string;
   mediaUrl?: string;
   createdAt: string;
-  insights?: Record<string, number>;
+  insights?: Record<string, number | null> | null;
+  errorMessage?: string;
 }
 
 export default function AdminMetaPage() {
@@ -78,6 +84,12 @@ export default function AdminMetaPage() {
   const [combos, setCombos] = useState<Combo[]>([]);
   const [flashSales, setFlashSales] = useState<FlashSale[]>([]);
   const [posts, setPosts] = useState<SocialPostRow[]>([]);
+  const [channel, setChannel] = useState('ALL');
+  const [days, setDays] = useState(0);
+  const [sortByInteractions, setSortByInteractions] = useState(false);
+  const [historyError, setHistoryError] = useState(false);
+  const [refreshing, setRefreshing] = useState(true);
+  const historyRequest = React.useRef(0);
   const [loading, setLoading] = useState(true);
   const [publishing, setPublishing] = useState(false);
   const [generatingCaption, setGeneratingCaption] = useState(false);
@@ -114,11 +126,8 @@ export default function AdminMetaPage() {
       type === 'error' ? 'bg-red-500 text-white' :
       'bg-blue-500 text-white'
     }`;
-    toast.innerHTML = `
-      ${type === 'success' ? '<svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/></svg>' : ''}
-      ${type === 'error' ? '<svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd"/></svg>' : ''}
-      <span>${message}</span>
-    `;
+    toast.textContent = message;
+    toast.setAttribute("role", "status");
     document.body.appendChild(toast);
     setTimeout(() => {
       toast.classList.add('animate-out', 'fade-out', 'slide-out-to-top-5');
@@ -164,18 +173,30 @@ export default function AdminMetaPage() {
   }, []);
 
   const loadPosts = useCallback(async () => {
+    const request = ++historyRequest.current;
+    setRefreshing(true);
     try {
-      const res = await fetch('/api/meta/publish');
-      if (res.ok) {
-        const data = await res.json();
-        setPosts(data.posts || []);
+      const res = await fetch('/api/meta/publish', { cache: 'no-store' });
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      if (request === historyRequest.current) {
+        setPosts(data.posts);
+        setHistoryError(false);
       }
-    } catch { /* ignore */ }
+    } catch {
+      if (request === historyRequest.current) setHistoryError(true);
+    } finally {
+      if (request === historyRequest.current) setRefreshing(false);
+    }
   }, []);
 
   useEffect(() => {
+    if (new URLSearchParams(window.location.search).has('meta_error')) {
+      showToast('No se pudo conectar con Meta. Revisa los permisos y la página seleccionada.', 'error');
+    }
+    void loadPosts();
     setLoading(true);
-    Promise.all([loadStatus(), loadProducts(), loadCombos(), loadFlashSales(), loadPosts()])
+    Promise.all([loadStatus(), loadProducts(), loadCombos(), loadFlashSales()])
       .finally(() => setLoading(false));
   }, [loadStatus, loadProducts, loadCombos, loadFlashSales, loadPosts]);
 
@@ -267,7 +288,7 @@ export default function AdminMetaPage() {
       });
       const data = await res.json();
       if (res.ok && data.caption) {
-        setFormData(prev => ({ ...prev, caption: data.caption }));
+        setFormData(prev => prev.itemId === itemId && prev.caption === formData.caption ? { ...prev, caption: data.caption } : prev);
         showToast('Descripción generada con IA', 'success');
       } else {
         showToast(data.error || 'Error al generar descripción', 'error');
@@ -279,103 +300,55 @@ export default function AdminMetaPage() {
     }
   };
 
+  const selected = itemType === 'PRODUCT' ? products.find(p => p.id === formData.itemId)
+    : combos.find(c => c.id === formData.itemId);
+  const video = itemType === 'PRODUCT' && formData.useVideo ? (selected as Product)?.videoUrl : null;
+  const sale = itemType === 'FLASH_SALE' && flashSales.find(f => f.id === formData.itemId);
+  const images = sale ? products.filter(p => sale.appliesTo === 'ALL'
+    || (sale.appliesTo === 'CATEGORY' && sale.targetCategories.includes(p.category))
+    || (sale.appliesTo === 'PRODUCT' && (sale.targetProductIds.includes(p.id) || sale.products.some(row => row.productId === p.id))))
+    .map(p => p.imageUrl || p.images?.[0]) : [...(selected?.images || []), selected?.imageUrl];
+  const mediaUrls = video ? [video] : [...new Set(images.filter((url): url is string => !!url))].slice(0, 10);
+  const hasMedia = itemType === 'UPLOAD' ? !!uploadedFile : mediaUrls.length > 0;
+
   const handlePublish = async (e: React.FormEvent) => {
     e.preventDefault();
     setPublishing(true);
     try {
-      let mediaUrls: string | string[] = [];
-      let isVideo = false;
-      
+      let body: FormData | string;
       if (itemType === 'UPLOAD' && uploadedFile) {
-        const fd = new FormData();
-        fd.append('storeId', 'default');
-        fd.append('caption', formData.caption);
-        fd.append('platform', formData.platform);
-        fd.append('file', uploadedFile);
-        isVideo = uploadedFile.type.startsWith('video/');
-        fd.append('isVideo', String(isVideo));
-
-        const res = await fetch('/api/meta/publish', {
-          method: 'POST',
-          body: fd,
-        });
-
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data.error || 'Error al publicar');
-        }
-        showToast('Publicado exitosamente', 'success');
-        setFormData({ itemId: '', caption: '', platform: 'FACEBOOK', useVideo: false });
-        setUploadedFile(null);
-        loadPosts();
-        return;
-      }
-
-      if (itemType === 'FLASH_SALE') {
-        const sale = flashSales.find(f => f.id === formData.itemId);
-        if (!sale) {
-          showToast('Selecciona una oferta válida', 'error');
-          return;
-        }
-        const allImages = products.flatMap(p => p.images || []).filter(Boolean);
-        mediaUrls = allImages.length > 0 ? allImages : [products[0]?.imageUrl || 'https://www.motoservicioayr.com/og-image.jpg'];
+        const form = new FormData();
+        form.set('storeId', 'default');
+        form.set('caption', formData.caption);
+        form.set('platform', formData.platform);
+        form.set('file', uploadedFile);
+        form.set('isVideo', String(uploadedFile.type.startsWith('video/')));
+        body = form;
       } else {
-        const item = itemType === 'PRODUCT'
-          ? products.find(p => p.id === formData.itemId) as Product | undefined
-          : combos.find(c => c.id === formData.itemId) as Combo | undefined;
-
-        if (!item) {
-          showToast('Selecciona un producto o combo', 'error');
-          return;
-        }
-
-        const selectedProduct = item as Product;
-        const selectedCombo = item as Combo;
-        if (formData.useVideo && selectedProduct.videoUrl) {
-          mediaUrls = selectedProduct.videoUrl;
-          isVideo = true;
-        } else {
-          const allImages = itemType === 'PRODUCT'
-            ? [...(selectedProduct.images || []), selectedProduct.imageUrl].filter(Boolean) as string[]
-            : [...(selectedCombo.images || []), selectedCombo.imageUrl].filter(Boolean) as string[];
-          if (allImages.length === 0) {
-            showToast('Selecciona un producto o combo con imagen/video', 'error');
-            return;
-          }
-          mediaUrls = allImages;
-        }
+        body = JSON.stringify({ storeId: 'default', caption: formData.caption, platform: formData.platform, mediaUrls, isVideo: !!video });
       }
-      
-      console.log('[handlePublish] Media URLs:', { 
-        itemType, 
-        mediaUrlsCount: Array.isArray(mediaUrls) ? mediaUrls.length : 1,
-        mediaUrlsSample: Array.isArray(mediaUrls) ? mediaUrls.slice(0, 3) : mediaUrls 
-      });
-
       const res = await fetch('/api/meta/publish', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          storeId: 'default',
-          mediaUrls,
-          caption: formData.caption,
-          platform: formData.platform,
-          isVideo,
-        }),
+        headers: typeof body === 'string' ? { 'Content-Type': 'application/json' } : undefined,
+        body,
       });
-
-      if (res.ok) {
-        showToast(`Publicado exitosamente (${Array.isArray(mediaUrls) ? mediaUrls.length + ' imágenes' : '1 imagen/video'})`, 'success');
-        setFormData({ itemId: '', caption: '', platform: 'FACEBOOK', useVideo: false });
-        loadPosts();
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Error al publicar');
+      if (res.status === 207) {
+        const failed = data.results.find((row: { published: boolean }) => !row.published);
+        setFormData(prev => ({ ...prev, platform: failed.platform }));
+        showToast(data.message, 'info');
       } else {
-        const err = await res.json();
-        showToast(err.error || 'Error al publicar', 'error');
+        showToast(data.message, 'success');
+        setFormData({ itemId: '', caption: '', platform: 'FACEBOOK', useVideo: false });
+        setSearchQuery('');
+        setUploadedFile(null);
       }
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Error inesperado', 'error');
     } finally {
       setPublishing(false);
+      void loadPosts();
     }
   };
 
@@ -414,6 +387,17 @@ export default function AdminMetaPage() {
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2000);
   };
+
+  const since = days ? Date.now() - days * 86400000 : 0;
+  const visiblePosts = posts.filter(p => Date.parse(p.createdAt) >= since &&
+    (channel === 'ALL' || p.platform === channel || p.platform === 'BOTH'));
+  const availableInteractions = (post: SocialPostRow) => {
+    if (!post.insights || (post.platform === 'BOTH' && channel === 'INSTAGRAM')) return null;
+    return Object.values(post.insights).reduce<number>((total, value) => total + (value ?? 0), 0);
+  };
+  const totals = visiblePosts.map(availableInteractions).filter((value): value is number => value !== null);
+  const interactions = totals.reduce((total, value) => total + value, 0);
+  if (sortByInteractions) visiblePosts.sort((a, b) => (availableInteractions(b) ?? -1) - (availableInteractions(a) ?? -1));
 
   if (loading) {
     return (
@@ -546,13 +530,16 @@ export default function AdminMetaPage() {
               const active = itemType === type.value;
               return (
                 <button
+                  aria-label={type.label}
+                  aria-pressed={active}
                   key={type.value}
                   type="button"
                   onClick={() => {
                     setItemType(type.value as typeof itemType);
+                    setSearchQuery('');
                     setFormData(prev => ({ ...prev, itemId: '' }));
                   }}
-                  className={`p-3 rounded-xl border-2 transition-all text-sm font-medium flex items-center justify-center gap-2 ${
+                  className={`disabled:opacity-40 p-3 rounded-xl border-2 transition-all text-sm font-medium flex items-center justify-center gap-2 ${
                     active
                       ? 'border-[#2E5FA7] bg-blue-50 dark:bg-blue-900/20 text-[#0A2A66] dark:text-blue-300'
                       : 'border-gray-200 dark:border-slate-700 hover:border-gray-300 dark:hover:border-slate-600 text-gray-600 dark:text-slate-400'
@@ -588,7 +575,7 @@ export default function AdminMetaPage() {
               ) : (
                 <>
                   <UploadIcon className="text-gray-400 mb-2" size={32} />
-                  <p className="text-sm font-medium text-gray-600 dark:text-slate-400">Click o arrastra para subir</p>
+                  <p className="text-sm font-medium text-gray-600 dark:text-slate-400">Selecciona un archivo</p>
                   <p className="text-xs text-gray-400 dark:text-slate-500 mt-1">Imágenes (PNG, JPG, WebP) o Videos (MP4, WebM, Mov)</p>
                 </>
               )}
@@ -600,6 +587,7 @@ export default function AdminMetaPage() {
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (file) setUploadedFile(file);
+                  e.target.value = "";
                 }}
               />
             </label>
@@ -650,10 +638,10 @@ export default function AdminMetaPage() {
                         key={item.id}
                         type="button"
                         onClick={() => {
-                          setFormData(prev => ({ ...prev, itemId: item.id }));
-                          setSearchQuery('');
+                          setFormData(prev => ({ ...prev, itemId: item.id, useVideo: false }));
+                          setSearchQuery(item.name);
                           setShowDropdown(false);
-                          generateCaptionAI(item.id);
+
                         }}
                         className="w-full px-4 py-2 text-left hover:bg-gray-100 dark:hover:bg-slate-700 flex items-center gap-2"
                       >
@@ -669,33 +657,6 @@ export default function AdminMetaPage() {
             )}
           </div>
         )}
-
-        {/* Preview de imágenes */}
-        {(itemType === 'PRODUCT' || itemType === 'COMBO') && formData.itemId && (() => {
-          let previewImages: string[] = [];
-          if (itemType === 'PRODUCT') {
-            const prod = products.find(p => p.id === formData.itemId);
-            if (prod) previewImages = [...(prod.images || []), prod.imageUrl].filter(Boolean) as string[];
-          } else {
-            const combo = combos.find(c => c.id === formData.itemId);
-            if (combo) previewImages = [...(combo.images || []), combo.imageUrl].filter(Boolean) as string[];
-          }
-          if (previewImages.length === 0) return null;
-          return (
-            <div className="p-4 bg-blue-50 dark:bg-blue-900/10 rounded-xl border border-blue-200 dark:border-blue-800/30">
-              <p className="text-xs text-blue-700 dark:text-blue-300 font-medium mb-3">
-                📷 {previewImages.length} imagen{previewImages.length !== 1 ? 'es' : ''} que se publicarán:
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {previewImages.map((url, i) => (
-                  <div key={i} className="relative w-16 h-16 rounded-lg overflow-hidden border border-blue-200 dark:border-blue-800">
-                    <Image src={url} alt={`${i + 1}`} fill className="object-cover" />
-                  </div>
-                ))}
-              </div>
-            </div>
-          );
-        })()}
 
         {/* Opción de video */}
         {productHasVideo && (
@@ -773,6 +734,9 @@ export default function AdminMetaPage() {
               return (
                 <button
                   key={platform.value}
+                  disabled={platform.value !== 'FACEBOOK' && !status?.hasInstagram}
+                  aria-label={platform.label}
+                  aria-pressed={active}
                   type="button"
                   onClick={() => setFormData(prev => ({ ...prev, platform: platform.value as typeof prev.platform }))}
                   className={`p-3 rounded-xl border-2 transition-all text-sm font-medium flex items-center justify-center gap-2 ${
@@ -789,10 +753,18 @@ export default function AdminMetaPage() {
           </div>
         </div>
 
+        {itemType !== 'UPLOAD' && formData.itemId && (
+          <div className="text-sm text-gray-600 dark:text-slate-300">
+            {video ? '1 video seleccionado' : mediaUrls.length ? mediaUrls.length + ' imágenes seleccionadas' : 'El contenido seleccionado no tiene imágenes disponibles.'}
+            {!video && <div className="mt-2 flex gap-2 overflow-x-auto">
+              {mediaUrls.map((url, i) => <Image key={url} src={url} unoptimized width={56} height={56} alt={"Imagen " + (i + 1)} className="h-14 w-14 rounded-lg object-cover" />)}
+            </div>}
+          </div>
+        )}
         {/* Submit */}
         <button
           type="submit"
-          disabled={!status?.connected || publishing}
+          disabled={!status?.connected || publishing || !hasMedia || !formData.caption.trim() || (formData.platform !== 'FACEBOOK' && !status.hasInstagram)}
           className="w-full px-6 py-3 rounded-xl bg-gradient-to-r from-[#0A2A66] to-[#2E5FA7] text-white hover:opacity-90 transition-opacity text-sm font-semibold flex items-center justify-center gap-2 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {publishing ? (
@@ -817,6 +789,7 @@ export default function AdminMetaPage() {
             <h3 className="text-lg font-bold text-gray-900 dark:text-white">Historial de publicaciones</h3>
           </div>
           <button
+            disabled={refreshing}
             onClick={loadPosts}
             className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors"
             title="Actualizar"
@@ -825,17 +798,43 @@ export default function AdminMetaPage() {
           </button>
         </div>
 
-        {posts.length === 0 ? (
+        <section className="space-y-3 p-5" aria-label="Resumen del historial">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-gray-500">Últimos 100 registros · Interacciones acumuladas disponibles</p>
+            <div className="flex flex-wrap gap-2">
+            <select aria-label="Orden del historial" className="rounded-lg border p-2 text-sm dark:bg-slate-800" value={sortByInteractions ? "interactions" : "date"} onChange={e => setSortByInteractions(e.target.value === "interactions")}>
+              <option value="date">Más recientes</option><option value="interactions">Más interacciones</option>
+            </select>
+            <select aria-label="Fecha de publicación" className="rounded-lg border p-2 text-sm dark:bg-slate-800" value={days} onChange={e => setDays(Number(e.target.value))}>
+              <option value={0}>Todas las fechas</option><option value={7}>Últimos 7 días</option><option value={30}>Últimos 30 días</option>
+            </select>
+            <select aria-label="Filtrar historial por red" className="rounded-lg border p-2 text-sm dark:bg-slate-800" value={channel} onChange={e => setChannel(e.target.value)}>
+              <option value="ALL">Todas las redes</option><option value="FACEBOOK">Facebook</option><option value="INSTAGRAM">Instagram</option>
+            </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[
+              ['Publicadas', visiblePosts.filter(p => p.status === 'PUBLISHED').length],
+              ['Fallidas', visiblePosts.filter(p => p.status === 'FAILED').length],
+              ['Con métricas', totals.length],
+              ['Interacciones', totals.length ? interactions.toLocaleString('es-CO') : '—'],
+            ].map(([label, value]) => <div key={label} className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800"><div className="text-xs text-slate-500">{label}</div><strong className="text-xl">{(refreshing || historyError) && !posts.length ? "—" : value}</strong></div>)}
+          </div>
+          {historyError && <p role="alert">No se pudo actualizar el historial. Intenta actualizar de nuevo.</p>}
+          {refreshing && <p role="status" className="text-sm">Consultando publicaciones y métricas…</p>}
+        </section>
+        {visiblePosts.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-gray-400 dark:text-slate-500">
             <div className="w-16 h-16 rounded-2xl bg-gray-100 dark:bg-slate-800 flex items-center justify-center mb-4">
               <Eye size={28} className="opacity-60" />
             </div>
-            <p className="text-sm font-medium">No hay publicaciones aún</p>
+            <p className="text-sm font-medium">{!refreshing && !historyError ? 'No hay publicaciones para esta selección' : 'Historial pendiente'}</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm min-w-[900px]">
-              <thead>
+            <table className="block w-full text-sm md:table md:min-w-[900px]">
+              <thead className="sr-only md:not-sr-only md:table-header-group">
                 <tr className="text-left bg-gray-50 dark:bg-slate-800/50">
                   <th className="px-5 py-3 text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Media</th>
                   <th className="px-5 py-3 text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Plataforma</th>
@@ -847,8 +846,8 @@ export default function AdminMetaPage() {
                   <th className="px-5 py-3 text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Acciones</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
-                {posts.map((post) => {
+              <tbody className="block divide-y divide-gray-100 dark:divide-slate-800 md:table-row-group">
+                {visiblePosts.map((post) => {
                   const platformConfig = {
                     FACEBOOK: { bg: 'bg-blue-500/15', text: 'text-blue-600 dark:text-blue-400', dot: 'bg-blue-500', icon: Facebook },
                     INSTAGRAM: { bg: 'bg-pink-500/15', text: 'text-pink-600 dark:text-pink-400', dot: 'bg-pink-500', icon: Instagram },
@@ -865,7 +864,7 @@ export default function AdminMetaPage() {
                   const PIcon = pc.icon;
 
                   return (
-                    <tr key={post.id} className="hover:bg-gray-50/80 dark:hover:bg-slate-800/40 transition-colors">
+                    <tr key={post.id} className="grid grid-cols-2 items-center gap-y-1 p-3 md:table-row md:p-0 hover:bg-gray-50/80 dark:hover:bg-slate-800/40 transition-colors">
                       <td className="px-5 py-3">
                         {post.mediaUrl ? (
                           post.mediaUrl.includes('.mp4') || post.mediaUrl.includes('.webm') || post.mediaUrl.includes('.mov') ? (
@@ -874,7 +873,7 @@ export default function AdminMetaPage() {
                             </div>
                           ) : (
                             <div className="relative w-12 h-12 rounded-lg overflow-hidden border border-gray-200 dark:border-slate-700">
-                              <Image src={post.mediaUrl} alt="thumb" fill className="object-cover" />
+                              <Image src={post.mediaUrl} alt="Vista previa de la publicación" fill className="object-cover" />
                             </div>
                           )
                         ) : <span className="text-gray-400">—</span>}
@@ -882,7 +881,7 @@ export default function AdminMetaPage() {
                       <td className="px-5 py-3">
                         <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold ${pc.bg} ${pc.text}`}>
                           <PIcon size={12} />
-                          {post.platform}
+                          {post.platform === 'BOTH' ? 'Ambas · métricas de Facebook' : post.platform}
                         </span>
                       </td>
                       <td className="px-5 py-3">
@@ -890,27 +889,28 @@ export default function AdminMetaPage() {
                           <span className={`w-1.5 h-1.5 rounded-full ${sc.dot}`} />
                           {sc.label}
                         </span>
+                        {post.errorMessage && <p className="mt-1 text-xs text-red-600">{post.errorMessage}</p>}
                       </td>
                       <td className="px-5 py-3">
-                        {post.insights ? (
+                        {post.insights && (post.platform !== 'BOTH' || channel !== 'INSTAGRAM') ? (
                           <div className="flex items-center gap-3 text-xs text-gray-600 dark:text-slate-400">
-                            <span className="flex items-center gap-1">
+                            <span title="Me gusta" className="flex items-center gap-1">
                               <ThumbsUp size={12} />
-                              {post.insights.like || 0}
+                              {post.insights.like ?? '—'}
                             </span>
-                            <span className="flex items-center gap-1">
+                            <span title="Comentarios" className="flex items-center gap-1">
                               <MessageCircle size={12} />
-                              {post.insights.comments || 0}
+                              {post.insights.comments ?? '—'}
                             </span>
-                            <span className="flex items-center gap-1">
+                            <span title="Compartidos" className="flex items-center gap-1">
                               <Share size={12} />
-                              {post.insights.shares || 0}
+                              {post.insights.shares ?? '—'}
                             </span>
                           </div>
                         ) : <span className="text-gray-400">—</span>}
                       </td>
                       <td className="px-5 py-3">
-                        <p className="text-gray-700 dark:text-slate-300 truncate max-w-[200px]">{post.caption}</p>
+                        <p title={post.caption} className="text-gray-700 dark:text-slate-300 line-clamp-2 md:truncate md:max-w-[200px]">{post.caption}</p>
                       </td>
                       <td className="px-5 py-3">
                         {post.metaPostId ? (
@@ -927,7 +927,7 @@ export default function AdminMetaPage() {
                         {new Date(post.createdAt).toLocaleDateString('es-CO', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
                       </td>
                       <td className="px-5 py-3">
-                        {post.status === 'PUBLISHED' && (
+                        {post.status === 'PUBLISHED' && post.platform === 'FACEBOOK' && (
                           <button
                             onClick={() => {
                               setEditModal({ visible: true, post });

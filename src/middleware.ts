@@ -172,6 +172,7 @@ export async function middleware(req: NextRequest) {
   const isPublicCartWrite = pathname === "/api/cart" && req.method === "PUT";
 
   const isProtectedApi = (
+    pathname.startsWith("/api/meta/") ||
     pathname.startsWith("/api/admin/") ||
     pathname.startsWith("/api/codes") ||
     pathname.startsWith("/api/orders") ||
@@ -317,6 +318,7 @@ export const config = {
     "/admin/:path*",
     "/cuenta/:path*",
     "/api/admin/:path*",
+    "/api/meta/:path*",
     "/api/auth/:path*",
     "/api/cuenta/:path*",
     "/api/orders/:path*",

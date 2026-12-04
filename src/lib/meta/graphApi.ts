@@ -16,12 +16,11 @@ interface PageTokenResponse {
 }
 
 interface InstagramAccountResponse {
-  data: Array<{
-    id: string;
-  }>;
+  instagram_business_account?: { id: string };
 }
 
 interface FacebookPostResponse {
+  post_id?: string;
   id: string;
 }
 
@@ -111,7 +110,7 @@ export async function fetchInstagramAccountId(
   }
 
   const data: InstagramAccountResponse = await res.json();
-  return data.data?.[0]?.id ?? null;
+  return data.instagram_business_account?.id ?? null;
 }
 
 export async function publishToFacebook(
@@ -146,83 +145,40 @@ export async function publishToFacebook(
     return (data as FacebookPostResponse).id;
   }
 
-  // Download the image from Cloudinary on the server and upload binary to Facebook.
-  // This avoids silent failures that occur when Facebook's crawler can't fetch
-  // Cloudinary CDN URLs (returning an ID but an empty/broken photo).
-  const uploadAsBinary = async (url: string, published: boolean, message?: string): Promise<string | null> => {
-    try {
-      const imgRes = await fetch(url);
-      if (!imgRes.ok) {
-        console.warn('[fb-photo] Could not download image:', url, imgRes.status);
-        return null;
+  const uploadPhoto = async (url: string, published: boolean, message?: string): Promise<string | null> => {
+    const body = new FormData();
+    body.set('access_token', pageAccessToken);
+    body.set('published', String(published));
+    if (message) body.set('message', message);
+    body.set('url', url);
+    // Cloudinary images can be uploaded directly when Meta cannot retrieve the CDN copy.
+    if (new URL(url).origin === 'https://res.cloudinary.com') {
+      try {
+        const image = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(8000) });
+        if (image.ok && image.headers.get('content-type')?.startsWith('image/')) {
+          body.set('source', await image.blob(), 'photo.jpg');
+          body.delete('url');
+        }
+      } catch {
+        // Meta can still fetch the public URL.
       }
-      const buffer = await imgRes.arrayBuffer();
-      const contentType = imgRes.headers.get('content-type') || 'image/jpeg';
-
-      const fd = new FormData();
-      fd.append('access_token', pageAccessToken);
-      fd.append('published', String(published));
-      fd.append('source', new Blob([buffer], { type: contentType }), 'photo.jpg');
-      if (message) fd.append('message', message);
-
-      const r = await fetch(`${GRAPH_BASE}/${pageId}/photos`, { method: 'POST', body: fd });
-      const d = await r.json();
-      if (isMetaError(d) || !(d as FacebookPostResponse).id) {
-        console.error('[fb-photo] Binary upload failed:', d);
-        return null;
-      }
-      return (d as FacebookPostResponse).id;
-    } catch (err) {
-      console.error('[fb-photo] Error uploading photo:', err);
-      return null;
     }
+    const response = await fetch(GRAPH_BASE + '/' + pageId + '/photos', { method: 'POST', body });
+    const photo = await response.json();
+    if (!response.ok || !photo.id) return null;
+    return published ? photo.post_id ?? photo.id : photo.id;
   };
 
-  if (urls.length === 1) {
-    // Single image — upload binary with caption
-    const id = await uploadAsBinary(urls[0], true, caption);
-    if (id) return id;
-
-    // Fallback: URL-based upload
-    console.warn('[fb-photo] Binary upload failed, trying URL fallback');
-    const params = new URLSearchParams({ access_token: pageAccessToken, message: caption, url: urls[0] });
-    const res = await fetch(`${GRAPH_BASE}/${pageId}/photos`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: params.toString(),
-    });
-    const data = await res.json();
-    if (isMetaError(data)) {
-      console.error('Facebook photo publish error:', data.error);
-      return null;
-    }
-    return (data as FacebookPostResponse).id;
-  }
+  if (urls.length === 1) return uploadPhoto(urls[0], true, caption);
 
   // Multiple images — upload all concurrently as unpublished, then attach to a feed post
   console.log('[carousel] Uploading', urls.length, 'photos as binary');
-  const uploadResults = await Promise.all(urls.map(url => uploadAsBinary(url, false)));
+  const uploadResults = await Promise.all(urls.map(url => uploadPhoto(url, false)));
   const childIds = uploadResults.filter((id): id is string => id !== null);
   console.log('[carousel] Uploaded', childIds.length, '/', urls.length, 'photos successfully');
 
-  if (childIds.length === 0) {
-    // All binary uploads failed — try URL approach for first image
-    console.warn('[carousel] All uploads failed, falling back to URL single-image publish');
-    const params = new URLSearchParams({ access_token: pageAccessToken, message: caption, url: urls[0] });
-    const res = await fetch(`${GRAPH_BASE}/${pageId}/photos`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: params.toString(),
-    });
-    const data = await res.json();
-    if (isMetaError(data)) {
-      console.error('Fallback single image error:', data.error);
-      return null;
-    }
-    return (data as FacebookPostResponse).id;
-  }
+  if (childIds.length !== urls.length) return null;
 
-  // Use attached_media for 1 or more successfully uploaded photos
   const attachedMediaArray = childIds.map(id => ({ media_fbid: id }));
   console.log('[carousel] Creating feed post with', childIds.length, 'attached photos');
 
@@ -241,19 +197,7 @@ export async function publishToFacebook(
 
   if (isMetaError(data) || !(data as FacebookPostResponse).id) {
     console.error('[carousel] Feed post failed:', data);
-    // Final fallback: publish first image via URL
-    const fallbackParams = new URLSearchParams({ access_token: pageAccessToken, message: caption, url: urls[0] });
-    const fallbackRes = await fetch(`${GRAPH_BASE}/${pageId}/photos`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: fallbackParams.toString(),
-    });
-    const fallbackData = await fallbackRes.json();
-    if (isMetaError(fallbackData)) {
-      console.error('Fallback single image error:', fallbackData.error);
-      return null;
-    }
-    return (fallbackData as FacebookPostResponse).id;
+    return null;
   }
 
   return (data as FacebookPostResponse).id;
@@ -269,7 +213,7 @@ export async function createInstagramMediaContainer(
   const urls = Array.isArray(mediaUrls) ? mediaUrls.slice(0, MAX_CAROUSEL_IMAGES) : [mediaUrls];
 
   if (isVideo) {
-    const params = new URLSearchParams({ access_token: pageAccessToken, video_url: urls[0], caption, media_type: 'VIDEO' });
+    const params = new URLSearchParams({ access_token: pageAccessToken, video_url: urls[0], caption, media_type: 'REELS' });
     const res = await fetch(`${GRAPH_BASE}/${instagramAccountId}/media`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -327,7 +271,7 @@ export async function createInstagramMediaContainer(
      caption,
      media_type: 'CAROUSEL',
    });
-   childIds.forEach(id => mainParams.append('children', id));
+   mainParams.set('children', childIds.join(','));
 
    const mainRes = await fetch(`${GRAPH_BASE}/${instagramAccountId}/media`, {
      method: 'POST',
@@ -348,8 +292,22 @@ export async function createInstagramMediaContainer(
 export async function publishInstagramContainer(
   pageAccessToken: string,
   instagramAccountId: string,
-  creationId: string
+  creationId: string,
+  waitForVideo = false
 ): Promise<string | null> {
+  if (waitForVideo) {
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const status = await fetch(GRAPH_BASE + "/" + creationId + "?fields=status_code", {
+        headers: { Authorization: "Bearer " + pageAccessToken }, cache: "no-store", signal: AbortSignal.timeout(5000),
+      });
+      if (!status.ok) return null;
+      const { status_code: code } = await status.json();
+      if (code === "FINISHED") break;
+      if (code !== "IN_PROGRESS" || attempt === 9) return null;
+      await new Promise(resolve => setTimeout(resolve, 2000));
+    }
+  }
+
   const params = new URLSearchParams({
     creation_id: creationId,
     access_token: pageAccessToken,
@@ -380,35 +338,48 @@ export function isTokenInvalidError(errorCode: number): boolean {
   return errorCode === 190;
 }
 
-interface PostFieldsResponse {
-  likes?: { summary?: { total_count?: number } };
-  comments?: { summary?: { total_count?: number } };
-  shares?: { count?: number };
+export interface PostInsights {
+  like: number | null;
+  comments: number | null;
+  shares: number | null;
 }
 
-export async function fetchPostInsights(
-  pageAccessToken: string,
-  postId: string
-): Promise<Record<string, number> | null> {
-  const params = new URLSearchParams({
-    access_token: pageAccessToken,
-    fields: 'likes.summary(true),comments.summary(true),shares',
-  });
+type PostReference = { platform: string; metaPostId: string | null };
 
-  const res = await fetch(`${GRAPH_BASE}/${postId}?${params}`);
-  const data = await res.json();
-
-  if (isMetaError(data)) {
-    // Post may not exist or token lacks permission — fail silently
-    return null;
+export async function fetchInsightsForPosts(token: string, posts: PostReference[]) {
+  const result = new Map<string, PostInsights>();
+  for (const instagram of [false, true]) {
+    const ids = [...new Set(posts.filter(p => (p.platform === 'INSTAGRAM') === instagram)
+      .map(p => p.metaPostId).filter((id): id is string => !!id))];
+    for (let start = 0; start < ids.length; start += 50) {
+      const group = ids.slice(start, start + 50);
+      const fields = instagram ? 'like_count,comments_count' : 'likes.limit(0).summary(true),comments.limit(0).summary(true),shares';
+      const batch = group.map(id => ({ method: 'GET', relative_url: encodeURIComponent(id) + '?fields=' + fields }));
+      try {
+        const response = await fetch(GRAPH_BASE, {
+          method: 'POST', body: new URLSearchParams({ access_token: token, batch: JSON.stringify(batch) }),
+          cache: 'no-store', signal: AbortSignal.timeout(8000),
+        });
+        if (!response.ok) continue;
+        const entries = await response.json();
+        if (!Array.isArray(entries)) continue;
+        for (const [index, id] of group.entries()) {
+          const entry = entries[index];
+          if (entry?.code !== 200) continue;
+          const item = JSON.parse(entry.body);
+          const counts = {
+            like: (instagram ? item.like_count : item.likes?.summary?.total_count) ?? null,
+            comments: (instagram ? item.comments_count : item.comments?.summary?.total_count) ?? null,
+            shares: instagram ? null : item.shares?.count ?? null,
+          };
+          if (Object.values(counts).some(value => typeof value === 'number')) result.set(id, counts);
+        }
+      } catch {
+        // Keep local history available when Meta is offline.
+      }
+    }
   }
-
-  const fields = data as PostFieldsResponse;
-  return {
-    like: fields.likes?.summary?.total_count || 0,
-    comments: fields.comments?.summary?.total_count || 0,
-    shares: fields.shares?.count || 0,
-  };
+  return result;
 }
 
 export async function editFacebookPost(
