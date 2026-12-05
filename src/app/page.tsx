@@ -1,4 +1,5 @@
 ﻿import type { Metadata } from 'next';
+import SearchHero from '@/components/home/SearchHero';
 import HomePageOptimized from '@/components/home/HomePageOptimized';
 import {
   getCategoriesForSeo,
@@ -60,7 +61,7 @@ export default async function HomePage() {
         initialCategories={initialCategories}
         initialFeaturedProducts={initialFeaturedProducts}
         initialFeaturedCombos={initialFeaturedCombos}
-        searchCatalog={searchCatalog}
+        searchHero={<SearchHero searchCatalog={searchCatalog} />}
       />
     </>
   );

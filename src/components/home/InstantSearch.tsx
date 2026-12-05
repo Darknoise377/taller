@@ -28,6 +28,7 @@ const MAX_RECENT = 5;
 
 export default function InstantSearch({ products }: InstantSearchProps) {
   const [query, setQuery] = useState('');
+  const [hasUsedSearch, setHasUsedSearch] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -44,6 +45,7 @@ export default function InstantSearch({ products }: InstantSearchProps) {
 
   // Fuse.js index
   const fuse = useMemo(() => {
+    if (!hasUsedSearch) return null;
     return new Fuse(products, {
       keys: [
         { name: 'name', weight: 0.5 },
@@ -55,12 +57,12 @@ export default function InstantSearch({ products }: InstantSearchProps) {
       includeScore: true,
       minMatchCharLength: 2,
     });
-  }, [products]);
+  }, [products, hasUsedSearch]);
 
   // Search results
   const results: SearchResult[] = useMemo(() => {
-    if (!query.trim() || query.length < 2) return [];
-    return fuse.search(query).slice(0, MAX_RESULTS);
+    if (!fuse || !query.trim() || query.length < 2) return [];
+    return fuse.search(query, { limit: MAX_RESULTS });
   }, [fuse, query]);
 
   // Popular terms (pre-computed)
@@ -134,8 +136,8 @@ export default function InstantSearch({ products }: InstantSearchProps) {
         <input
           ref={inputRef}
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onFocus={() => setIsFocused(true)}
+          onChange={(e) => { setHasUsedSearch(true); setQuery(e.target.value); }}
+          onFocus={() => { setHasUsedSearch(true); setIsFocused(true); }}
           onKeyDown={handleKeyDown}
           placeholder="Busca por modelo (ej. Pulsar, NKD, CR5), marca o repuesto..."
           className={`w-full rounded-2xl pl-12 pr-14 py-4 bg-white dark:bg-white/10 backdrop-blur-md border-2 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-white/40 text-base focus:outline-none transition-all duration-300 ${

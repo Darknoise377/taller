@@ -252,13 +252,14 @@ export default async function ProductPage({ params }: ProductPageProps) {
     brand: productRaw.brand ?? undefined,
   };
 
-  let relatedProductsRaw: Awaited<ReturnType<typeof getRelatedProducts>> = [];
-  try {
-    relatedProductsRaw = await getRelatedProducts(String(productRaw.category), productRaw.id);
-  } catch (err) {
-    console.error("Error consultando relacionados (BD no disponible):", err);
-    relatedProductsRaw = [];
-  }
+  const [relatedProductsRaw, reviewStats, recentReviews] = await Promise.all([
+    getRelatedProducts(String(productRaw.category), productRaw.id).catch((err) => {
+      console.error("Error consultando relacionados (BD no disponible):", err);
+      return [];
+    }),
+    getReviewStats(product.id),
+    getRecentReviews(product.id),
+  ]);
 
   const relatedProducts: Product[] = relatedProductsRaw.map((p) => ({
     ...p,
@@ -277,11 +278,6 @@ export default async function ProductPage({ params }: ProductPageProps) {
   const canonicalSlug = product.slug ?? product.id;
   const productUrl = `${baseUrl}/products/${canonicalSlug}`;
   const imageUrls = imagesToAbsoluteUrls(product.images, product.imageUrl, baseUrl);
-
-  const [reviewStats, recentReviews] = await Promise.all([
-    getReviewStats(product.id),
-    getRecentReviews(product.id),
-  ]);
 
   const productJsonLd = {
     "@context": "https://schema.org",

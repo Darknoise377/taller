@@ -1,5 +1,7 @@
 "use client";
 
+import { loadPublicStoreSettings } from '@/lib/store/publicSettings';
+
 import { useState, useEffect } from "react";
 import { DEFAULT_SHIPPING_CONFIG, SHIPPING_REGIONS } from "@/config/shippingRates";
 import type { ShippingConfig } from "@/config/shippingRates";
@@ -10,8 +12,7 @@ let _promise: Promise<ShippingConfig> | null = null;
 
 function fetchConfig(): Promise<ShippingConfig> {
   if (!_promise) {
-    _promise = fetch("/api/store-settings")
-      .then((r) => (r.ok ? r.json() : null))
+    _promise = loadPublicStoreSettings()
       .then((data) => {
         const cfg = (data?.shippingRules as ShippingConfig) ?? DEFAULT_SHIPPING_CONFIG;
         _cached = cfg;

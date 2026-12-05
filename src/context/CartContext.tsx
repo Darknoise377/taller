@@ -4,6 +4,8 @@ import { track } from '@vercel/analytics';
 import React, {
   createContext,
   useContext,
+  useCallback,
+  useRef,
   useState,
   useEffect,
   useMemo,
@@ -16,6 +18,15 @@ import { toast } from "sonner";
 
 // ✅ Creamos el contexto del carrito
 export const CartContext = createContext<CartContextType | undefined>(undefined);
+
+type CardCartActions = Pick<CartContextType, 'addToCart' | 'openCartModal'>;
+const CardCartContext = createContext<CardCartActions | undefined>(undefined);
+
+export function useCardCartActions() {
+  const actions = useContext(CardCartContext);
+  if (!actions) throw new Error("useCardCartActions debe usarse dentro de un CartProvider");
+  return actions;
+}
 
 // ✅ Hook para usar el carrito
 export const useCart = (): CartContextType => {
@@ -85,36 +96,45 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children }) => {
     [items]
   );
 
-  /** 📥 Cargar carrito desde backend o localStorage */
-  useEffect(() => {
-    const fetchCart = async () => {
-      if (typeof window === "undefined") return;
+  // Replay edits made while the initial read is in flight, including a clear.
+  type CartEdit = (current: CartItem[]) => CartItem[];
+  const pendingEdits = useRef<CartEdit[] | null>([]);
+  const skipInitialWrite = useRef(false);
+  const editItems = useCallback((edit: CartEdit) => {
+    skipInitialWrite.current = false;
+    pendingEdits.current?.push(edit);
+    setItems(edit);
+  }, []);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    const hydrate = async () => {
+      let initial: CartItem[] = [];
       try {
         const stored = localStorage.getItem("cart");
-        if (stored) {
-          const parsed = sanitizeCartItems(JSON.parse(stored));
-          if (parsed.length > 0) {
-            setItems(parsed);
-            return;
-          }
-        }
+        if (stored) initial = sanitizeCartItems(JSON.parse(stored));
       } catch {
         localStorage.removeItem("cart");
-      } finally {
-        setIsCartLoaded(true);
       }
 
-      try {
-        const res = await fetch(`${API_URL}/cart`, { cache: "no-store" });
-        if (!res.ok) throw new Error("Error cargando carrito backend");
-        const data = sanitizeCartItems(await res.json());
-        setItems(data);
-      } catch {
-        setItems([]);
+      const fromStorage = initial.length > 0;
+      if (!fromStorage) {
+        try {
+          const res = await fetch(`${API_URL}/cart`, { cache: "no-store", signal: controller.signal });
+          if (res.ok) initial = sanitizeCartItems(await res.json());
+        } catch {
+          // Pending local edits still apply if the initial read fails.
+        }
       }
+      if (controller.signal.aborted) return;
+      const edits = pendingEdits.current ?? [];
+      pendingEdits.current = null;
+      skipInitialWrite.current = !fromStorage && edits.length === 0;
+      setItems(edits.reduce((cart, edit) => edit(cart), initial));
+      setIsCartLoaded(true);
     };
-    fetchCart();
+    void hydrate();
+    return () => controller.abort();
   }, []);
 
   /** 💾 Guardar carrito en localStorage y backend */
@@ -126,6 +146,11 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children }) => {
       localStorage.setItem("cart", JSON.stringify(sanitizedItems));
     }
 
+    if (skipInitialWrite.current) {
+      skipInitialWrite.current = false;
+      return;
+    }
+
     fetch(`${API_URL}/cart`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -133,13 +158,9 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children }) => {
     }).catch((err) => console.error("Error sincronizando carrito:", err));
   }, [items, isCartLoaded]);
 
-  /** 🔔 Mostrar notificación */
-  const showNotification = (message: string) => {
-    toast.success(message);
-  };
-
   /** 🛒 Funciones de carrito */
-  const addToCart = (
+  const emptyCart = totalItems === 0;
+  const addToCart = useCallback((
     product: Product,
     quantity: number,
     selectedSize?: string,
@@ -147,8 +168,8 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children }) => {
   ) => {
     if (!product || !product.id) return;
 
-    if (totalItems === 0) track('carrito_iniciado');
-    setItems((prev) => {
+    if (emptyCart) track('carrito_iniciado');
+    editItems((prev) => {
       const index = prev.findIndex(
         (item) =>
           item.product.id === product.id &&
@@ -168,15 +189,15 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children }) => {
       return [...prev, { product, quantity, selectedSize, selectedColor }];
     });
 
-    showNotification(`${product.name} añadido al carrito`);
-  };
+    toast.success(`${product.name} añadido al carrito`);
+  }, [editItems, emptyCart]);
 
   const removeItem = (
     productId: string,
     selectedSize?: string,
     selectedColor?: string
   ) => {
-    setItems((prev) =>
+    editItems((prev) =>
       prev.filter(
         (item) =>
           item.product.id !== productId ||
@@ -192,7 +213,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children }) => {
     selectedSize?: string,
     selectedColor?: string
   ) => {
-    setItems((prev) => {
+    editItems((prev) => {
       if (newQuantity <= 0) {
         return prev.filter(
           (item) =>
@@ -213,7 +234,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children }) => {
   };
 
   const clearCart = () => {
-    setItems([]);
+    editItems(() => []);
     setComboItems([]);
     setIsCartModalOpen(false);
   };
@@ -253,7 +274,8 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children }) => {
   };
 
   /** 📦 Control del modal */
-  const openCartModal = () => setIsCartModalOpen(true);
+  const openCartModal = useCallback(() => setIsCartModalOpen(true), []);
+  const cardActions = useMemo(() => ({ addToCart, openCartModal }), [addToCart, openCartModal]);
   const closeCartModal = () => setIsCartModalOpen(false);
 
   /** 🎉 Legacy notification placeholder */
@@ -281,7 +303,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children }) => {
         CartNotification,
       }}
     >
-      {children}
+      <CardCartContext.Provider value={cardActions}>{children}</CardCartContext.Provider>
     </CartContext.Provider>
   );
 };

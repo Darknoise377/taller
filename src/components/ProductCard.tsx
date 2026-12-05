@@ -9,7 +9,7 @@ import { CheckCircleIcon, HeartIcon as HeartSolid } from "@heroicons/react/24/so
 
 import type { Product as ProductType, ProductSize } from "@/types/product";
 import { useProductPrice } from "@/hooks/useProductPrice";
-import { useCart } from "@/hooks/useCart";
+import { useCardCartActions } from "@/context/CartContext";
 import { useWishlist } from "@/hooks/useWishlist";
 import { makeProductPlaceholder, BLUR_DATA_URL } from "@/lib/placeholder";
 import { useShippingConfig } from "@/hooks/useShippingConfig";
@@ -17,10 +17,11 @@ import { useShippingConfig } from "@/hooks/useShippingConfig";
 interface ProductCardProps {
   product: ProductType;
   idx: number;
+  priorityImage?: boolean;
 }
 
-export const ProductCard = React.memo(function ProductCard({ product, idx }: ProductCardProps) {
-  const { addToCart, openCartModal } = useCart();
+export const ProductCard = React.memo(function ProductCard({ product, idx, priorityImage = false }: ProductCardProps) {
+  const { addToCart, openCartModal } = useCardCartActions();
   const [selectedSize, setSelectedSize] = useState<string | undefined>(product.sizes?.[0]);
   const [selectedColor, setSelectedColor] = useState<string | undefined>(product.colors?.[0]);
   const [validationError, setValidationError] = useState<string>("");
@@ -121,6 +122,7 @@ export const ProductCard = React.memo(function ProductCard({ product, idx }: Pro
         <Image
           src={imageSrc}
           alt={product.name}
+          priority={priorityImage && !isDataUri}
           fill
           className="object-cover transition-transform duration-500 ease-out group-hover:scale-105"
           unoptimized={isDataUri}

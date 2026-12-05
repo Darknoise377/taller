@@ -1,3 +1,4 @@
+import { saleAppliesToProduct } from './saleAppliesToProduct';
 import { prisma } from '@/lib/prisma';
 import { calculateDisplayPrices, normalizeAmount } from '@/utils/formatCurrency';
 
@@ -33,16 +34,7 @@ export async function applyFlashSalesToProducts(
     let appliedFlashSaleId: string | null = null;
 
     for (const sale of activeFlashSales) {
-      let applies = false;
-      if (sale.appliesTo === 'ALL') applies = true;
-      else if (sale.appliesTo === 'CATEGORY' && sale.targetCategories.includes(p.category)) applies = true;
-      else if (sale.appliesTo === 'PRODUCT' && sale.targetProductIds.includes(p.id)) applies = true;
-
-      if (sale.mode === 'FIXED_PRICE') {
-        applies = sale.products.some(fp => fp.productId === p.id);
-      }
-
-      if (applies) {
+      if (saleAppliesToProduct(sale, p.id, p.category)) {
         let currentTargetPrice = sale.targetPrice;
         if (sale.mode === 'FIXED_PRICE') {
           const fpInfo = sale.products.find(fp => fp.productId === p.id);

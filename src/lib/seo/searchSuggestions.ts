@@ -1,7 +1,7 @@
 export type HomeSearchCatalogItem = {
   id: string;
   name: string;
-  description: string;
+  description?: string;
   slug?: string;
   image?: string;
   price?: number;

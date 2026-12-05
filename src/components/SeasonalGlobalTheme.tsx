@@ -1,5 +1,7 @@
 "use client";
 
+import { loadPublicStoreSettings } from '@/lib/store/publicSettings';
+
 import { useEffect, useMemo, useState } from "react";
 import {
   DEFAULT_SEASONAL_CAMPAIGN,
@@ -41,8 +43,7 @@ export default function SeasonalGlobalTheme() {
   }, []);
 
   useEffect(() => {
-    fetch("/api/store-settings")
-      .then((res) => (res.ok ? res.json() : null))
+    loadPublicStoreSettings()
       .then((data) => {
         const raw = data?.seasonalCampaign ?? data?.shippingRules?.seasonalCampaign;
         if (!raw || typeof raw !== "object") return;

@@ -47,7 +47,18 @@ export default function FloatingCombos({
   const [filter, setFilter] = useState<ComboFilter>(initialFilter);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => setMounted(true), []);
+  const [desktop, setDesktop] = useState(false);
+  const hiddenRoute = isCheckoutPath(pathname) || pathname?.startsWith("/admin");
+  const needsCombos = !hiddenRoute && (desktop || open);
+
+  useEffect(() => {
+    setMounted(true);
+    const media = window.matchMedia("(min-width: 768px)");
+    const update = () => setDesktop(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
 
   useEffect(() => {
       const handler = (e: Event) => setWaMenuOpen((e as CustomEvent<{ open: boolean }>).detail.open);
@@ -63,6 +74,7 @@ export default function FloatingCombos({
 
 // Debounced chat observer for performance
     useEffect(() => {
+      if (!needsCombos) return;
       let rafId = 0;
       let lastCheck = 0;
 
@@ -98,9 +110,10 @@ export default function FloatingCombos({
         observer.disconnect();
         cancelAnimationFrame(rafId);
       };
-    }, []);
+    }, [needsCombos]);
 
   useEffect(() => {
+    if (!needsCombos) return;
     let cancelled = false;
     async function load() {
       try {
@@ -125,7 +138,7 @@ export default function FloatingCombos({
     return () => {
       cancelled = true;
     };
-  }, [excludeProductId, limit]);
+  }, [excludeProductId, limit, needsCombos]);
 
   const sorted = useMemo(() => {
     const copy = [...combos];
@@ -167,7 +180,7 @@ export default function FloatingCombos({
     s.scrollBy({ left: dir * s.clientWidth * 0.85, behavior: "smooth" });
   };
 
-  if (isCheckoutPath(pathname) || pathname?.startsWith("/admin")) return null;
+  if (hiddenRoute) return null;
 
   const isProductDetail = !!pathname?.match(/^\/products\/[^/]+$/);
   // Desktop: Placed to the left of WhatsApp (right-24) to avoid collision.

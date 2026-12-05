@@ -107,6 +107,7 @@ export default function ProductsClient({
 
   // Skip initial double-fetch when SSR provided fresh products
   const isFirstMount = useRef(true);
+  const [urlReady, setUrlReady] = useState(false);
   // Sentinel element for IntersectionObserver
   const sentinelRef = useRef<HTMLDivElement>(null);
   // Stable ref to avoid stale closures in IO callback
@@ -115,11 +116,7 @@ export default function ProductsClient({
 
   const hasMore = products.length < totalCount;
 
-  // Read URL params on mount
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    setPathname(window.location.pathname);
-    const params = new URLSearchParams(window.location.search);
+  const applyParams = useCallback((params: URLSearchParams) => {
     const q = params.get("q") || params.get("search") || "";
     setSearchTerm(q);
     setSelectedCategory(params.get("category") || initialCategory || "all");
@@ -131,6 +128,17 @@ export default function ProductsClient({
     setMinPrice(params.get("minPrice") || "");
     setMaxPrice(params.get("maxPrice") || "");
   }, [initialCategory]);
+
+  useEffect(() => {
+    const syncFromLocation = () => {
+      setPathname(window.location.pathname);
+      applyParams(new URLSearchParams(window.location.search));
+      setUrlReady(true);
+    };
+    syncFromLocation();
+    window.addEventListener("popstate", syncFromLocation);
+    return () => window.removeEventListener("popstate", syncFromLocation);
+  }, [applyParams]);
 
   // --- Pillar 1: DB pagination fetch ---
   const fetchProductsFromServer = useCallback(
@@ -204,16 +212,19 @@ export default function ProductsClient({
 
   // Trigger fetch when filters change; skip very first mount if SSR data is fresh
   useEffect(() => {
+    if (!urlReady || searchTerm !== debouncedSearchTerm || selectedModel !== debouncedModel) return;
     if (isFirstMount.current) {
       isFirstMount.current = false;
-      const urlHasFilters =
-        typeof window !== "undefined" &&
-        new URLSearchParams(window.location.search).toString().length > 0;
-      if (initialProducts.length > 0 && !urlHasFilters) return;
+      const matchesServerPage = !searchTerm && selectedModel === "all" && !inStock
+        && selectedCategory === (initialCategory || "all") && selectedSize === "all"
+        && selectedColor === "all" && sortBy === "relevance" && !minPrice && !maxPrice;
+      if (initialProducts.length > 0 && matchesServerPage) return;
     }
     fetchProductsFromServer(1, false);
     return () => pendingRequest.current?.abort();
-  }, [fetchProductsFromServer, initialProducts.length]);
+  }, [urlReady, searchTerm, debouncedSearchTerm, selectedModel, debouncedModel, inStock,
+    selectedCategory, initialCategory, selectedSize, selectedColor, sortBy, minPrice, maxPrice,
+    fetchProductsFromServer, initialProducts.length]);
 
   // --- Pillar 2: IntersectionObserver sentinel ---
   useEffect(() => {
@@ -249,21 +260,13 @@ export default function ProductsClient({
         if (value === "" || value === "all") currentParams.delete(key);
         else currentParams.set(key, value);
       });
-      setSearchTerm(currentParams.get("q") || "");
-      setSelectedCategory(currentParams.get("category") || "all");
-      setSelectedSize(currentParams.get("size") || "all");
-      setSelectedColor(currentParams.get("color") || "all");
-      setSelectedModel(currentParams.get("model") || "all");
-      setInStock(currentParams.get("inStock") === "1");
-      setSortBy(currentParams.get("sort") || "relevance");
-      setMinPrice(currentParams.get("minPrice") || "");
-      setMaxPrice(currentParams.get("maxPrice") || "");
+      applyParams(currentParams);
       const newPath = currentParams.toString()
         ? `${pathname}?${currentParams.toString()}`
         : pathname;
       window.history.pushState({ path: newPath }, "", newPath);
     },
-    [pathname]
+    [pathname, applyParams]
   );
 
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => updateURLParams({ q: e.target.value });
@@ -477,10 +480,9 @@ export default function ProductsClient({
               exit={{ opacity: 0 }}
               transition={{ duration: 0.15 }}
             >
-              {/* Pillar 4: lazy-loaded images via Next.js Image (handled in ProductCard) */}
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
                 {visibleProducts.map((p, idx) => (
-                  <ProductCard key={p.id} product={p} idx={idx} />
+                  <ProductCard key={p.id} product={p} idx={idx} priorityImage={idx === 0} />
                 ))}
               </div>
 

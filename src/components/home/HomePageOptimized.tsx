@@ -1,5 +1,7 @@
 "use client";
 
+import { loadPublicStoreSettings } from '@/lib/store/publicSettings';
+
 import { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -16,11 +18,9 @@ import {
 } from "@heroicons/react/24/outline";
 import type { CategoryItem } from "@/types/product";
 import type { Product as ProductType } from "@/types/product";
-import type { HomeSearchCatalogItem } from '@/lib/seo/searchSuggestions';
 import type { Combo } from '@/types/combo';
 import { ProductCard } from '@/components/ProductCard';
 import ComboCard from '@/components/ComboCard';
-import SearchHero from '@/components/home/SearchHero';
 import {
   DEFAULT_SEASONAL_CAMPAIGN,
   type SeasonalCampaignConfig,
@@ -113,7 +113,7 @@ export type HomePageClientProps = {
   initialCategories: CategoryItem[];
   initialFeaturedProducts: ProductType[];
   initialFeaturedCombos: Combo[];
-  searchCatalog: HomeSearchCatalogItem[];
+  searchHero: React.ReactNode;
 };
 
 // ==========================================
@@ -123,7 +123,7 @@ export default function HomePageOptimized({
   initialCategories,
   initialFeaturedProducts,
   initialFeaturedCombos,
-  searchCatalog,
+  searchHero,
 }: HomePageClientProps) {
   const [categories] = useState<CategoryItem[]>(initialCategories);
   const [seasonalCampaign, setSeasonalCampaign] = useState<SeasonalCampaignConfig>(
@@ -155,8 +155,7 @@ export default function HomePageOptimized({
   }, [categories, priorityCategorySlugs]);
 
   useEffect(() => {
-    fetch('/api/store-settings')
-      .then((res) => (res.ok ? res.json() : null))
+    loadPublicStoreSettings()
       .then((data) => {
         const fromApi = data?.seasonalCampaign ?? data?.shippingRules?.seasonalCampaign;
         if (!fromApi || typeof fromApi !== 'object') return;
@@ -174,7 +173,7 @@ export default function HomePageOptimized({
       {/* ════════════════════════════════════════
           SEARCH HERO - Buscador como protagonista
           ════════════════════════════════════════ */}
-      <SearchHero searchCatalog={searchCatalog} />
+      {searchHero}
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-12">
 

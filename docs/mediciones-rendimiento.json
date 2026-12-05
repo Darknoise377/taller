@@ -1,0 +1,1812 @@
+{
+  "base": "86c35ad",
+  "fechaLocal": "2026-12-04",
+  "zona": "America/Bogota",
+  "entorno": "Next 15.5.18, Chrome local, DPR 1, 390/1280 × 860, caché HTTP vacía en cargas directas. El catálogo creció de 128 a 130 productos.",
+  "unidades": {
+    "ttfb": "ms de requestStart a responseStart",
+    "fcp": "ms",
+    "lcp": "ms",
+    "block": "ms de exceso por encima de 50 ms en la ventana CDP",
+    "js": "bytes codificados",
+    "html": "bytes codificados",
+    "images": "bytes codificados",
+    "heap": "bytes de heap JS",
+    "cls": "acumulado de desplazamiento sin entrada reciente dentro de la ventana"
+  },
+  "medicionesBase": {
+    "muestras": [
+      {
+        "route": "/",
+        "width": 390,
+        "status": 200,
+        "ttfb": 307,
+        "fcp": 3016,
+        "lcp": 6060,
+        "cls": 0.0002,
+        "block": 645,
+        "js": 238045,
+        "html": 49375,
+        "images": 82030,
+        "cards": 14,
+        "api": {
+          "GET /api/store-settings": 3,
+          "GET /api/flash-sales/applicable": 12,
+          "GET /api/combos": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1,
+          "PUT /api/cart": 2
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 23
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 1.456798
+          },
+          {
+            "name": "TaskDuration",
+            "value": 4.547031
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 8101568
+          }
+        ],
+        "overflow": false
+      },
+      {
+        "route": "/products",
+        "width": 390,
+        "status": 200,
+        "ttfb": 82,
+        "fcp": 488,
+        "lcp": 1976,
+        "cls": 0.0003,
+        "block": 245,
+        "js": 363571,
+        "html": 35278,
+        "images": 164344,
+        "cards": 20,
+        "api": {
+          "GET /api/store-settings": 2,
+          "GET /api/combos": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1,
+          "PUT /api/cart": 2,
+          "GET /api/flash-sales/applicable": 20
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 33
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 0.656055
+          },
+          {
+            "name": "TaskDuration",
+            "value": 2.914397
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 16037952
+          }
+        ],
+        "overflow": false
+      },
+      {
+        "route": "/products",
+        "width": 1280,
+        "status": 200,
+        "ttfb": 49,
+        "fcp": 1300,
+        "lcp": 4340,
+        "cls": 0.0028,
+        "block": 293,
+        "js": 367013,
+        "html": 35278,
+        "images": 277312,
+        "cards": 20,
+        "api": {
+          "GET /api/store-settings": 2,
+          "GET /api/combos": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1,
+          "PUT /api/cart": 2,
+          "GET /api/flash-sales/applicable": 20
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 22
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 0.604982
+          },
+          {
+            "name": "TaskDuration",
+            "value": 1.900408
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 23902616
+          }
+        ],
+        "overflow": false
+      },
+      {
+        "route": "/products?category=frenos",
+        "width": 390,
+        "status": 200,
+        "ttfb": 125,
+        "fcp": 420,
+        "lcp": 1552,
+        "cls": 0.0018,
+        "block": 118,
+        "js": 363571,
+        "html": 26756,
+        "images": 76596,
+        "cards": 7,
+        "api": {
+          "GET /api/store-settings": 4,
+          "GET /api/combos": 2,
+          "GET /api/cart": 2,
+          "GET /api/auth/me": 2,
+          "PUT /api/cart": 4,
+          "GET /api/flash-sales/applicable": 7
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 16
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 0.402225
+          },
+          {
+            "name": "TaskDuration",
+            "value": 1.642737
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 14213456
+          }
+        ],
+        "overflow": false
+      },
+      {
+        "route": "/combos",
+        "width": 390,
+        "status": 200,
+        "ttfb": 12,
+        "fcp": 672,
+        "lcp": 1760,
+        "cls": 0,
+        "block": 149,
+        "js": 329989,
+        "html": 19042,
+        "images": 109660,
+        "cards": 3,
+        "api": {
+          "GET /api/store-settings": 2,
+          "GET /api/combos": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1,
+          "PUT /api/cart": 2
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 15
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 0.27266
+          },
+          {
+            "name": "TaskDuration",
+            "value": 1.51598
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 19916920
+          }
+        ],
+        "overflow": false
+      },
+      {
+        "route": "/taller",
+        "width": 390,
+        "status": 200,
+        "ttfb": 14,
+        "fcp": 432,
+        "lcp": 432,
+        "cls": 0.0003,
+        "block": 17,
+        "js": 332864,
+        "html": 11592,
+        "images": 8184,
+        "cards": 0,
+        "api": {
+          "GET /api/store-settings": 2,
+          "GET /api/combos": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1,
+          "PUT /api/cart": 2
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 9
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 0.181337
+          },
+          {
+            "name": "TaskDuration",
+            "value": 0.948958
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 20686884
+          }
+        ],
+        "overflow": false
+      },
+      {
+        "route": "/about",
+        "width": 390,
+        "status": 200,
+        "ttfb": 8,
+        "fcp": 460,
+        "lcp": 460,
+        "cls": 0.0002,
+        "block": 8,
+        "js": 325148,
+        "html": 16472,
+        "images": 680,
+        "cards": 0,
+        "api": {
+          "GET /api/store-settings": 2,
+          "GET /api/combos": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1,
+          "PUT /api/cart": 2
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 7
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 0.203718
+          },
+          {
+            "name": "TaskDuration",
+            "value": 1.262529
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 13840316
+          }
+        ],
+        "overflow": false
+      },
+      {
+        "route": "/",
+        "width": 1280,
+        "status": 200,
+        "ttfb": 39,
+        "fcp": 1132,
+        "lcp": 2252,
+        "cls": 0.0001,
+        "block": 209,
+        "js": 340450,
+        "html": 49347,
+        "images": 344238,
+        "cards": 14,
+        "api": {
+          "GET /api/store-settings": 3,
+          "GET /api/flash-sales/applicable": 12,
+          "GET /api/combos": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1,
+          "PUT /api/cart": 2
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 17
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 0.499058
+          },
+          {
+            "name": "TaskDuration",
+            "value": 1.841485
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 12162372
+          }
+        ],
+        "overflow": false
+      }
+    ],
+    "acciones": [
+      {
+        "name": "menu abrir",
+        "ok": false,
+        "ms": 9117
+      },
+      {
+        "name": "menu cerrar",
+        "ok": true,
+        "ms": 30
+      },
+      {
+        "name": "inicio a catálogo",
+        "ok": false,
+        "ms": 9030
+      },
+      {
+        "name": "volver inicio",
+        "ok": false,
+        "ms": 9062
+      },
+      {
+        "name": "abrir filtros",
+        "ok": false,
+        "ms": 9061
+      },
+      {
+        "name": "cerrar filtros",
+        "ok": true,
+        "ms": 407
+      },
+      {
+        "name": "búsqueda freno",
+        "ok": true,
+        "ms": 1481
+      },
+      {
+        "name": "carrito abrir",
+        "ok": false,
+        "ms": 9078
+      },
+      {
+        "name": "carrito cerrar",
+        "ok": false,
+        "ms": 9115,
+        "commits": [
+          [
+            20,
+            20
+          ],
+          [
+            20,
+            20
+          ],
+          [
+            20,
+            20
+          ],
+          [
+            20,
+            20
+          ],
+          [
+            20,
+            20
+          ]
+        ],
+        "eventMax": 440
+      }
+    ]
+  },
+  "medicionesPrimeraCorreccion": {
+    "muestras": [
+      {
+        "route": "/",
+        "width": 390,
+        "status": 200,
+        "ttfb": 6392,
+        "fcp": 7424,
+        "lcp": 9000,
+        "cls": 0.1814,
+        "block": 1237,
+        "js": 333298,
+        "html": 45251,
+        "images": 82030,
+        "cards": 14,
+        "api": {
+          "GET /api/store-settings": 1,
+          "GET /api/flash-sales/applicable": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1,
+          "GET /api/csrf": 1
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 28
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 1.439251
+          },
+          {
+            "name": "TaskDuration",
+            "value": 4.989329
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 10568888
+          }
+        ],
+        "overflow": false
+      },
+      {
+        "route": "/products",
+        "width": 390,
+        "status": 200,
+        "ttfb": 95,
+        "fcp": 604,
+        "lcp": 3496,
+        "cls": 0.0003,
+        "block": 315,
+        "js": 351572,
+        "html": 35578,
+        "images": 164344,
+        "cards": 20,
+        "api": {
+          "GET /api/store-settings": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1,
+          "GET /api/flash-sales/applicable": 1
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 23
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 1.091232
+          },
+          {
+            "name": "TaskDuration",
+            "value": 3.374965
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 11988852
+          }
+        ],
+        "overflow": false
+      },
+      {
+        "route": "/products",
+        "width": 1280,
+        "status": 200,
+        "ttfb": 206,
+        "fcp": 2812,
+        "lcp": 5176,
+        "cls": 0.0028,
+        "block": 579,
+        "js": 355014,
+        "html": 35578,
+        "images": 277312,
+        "cards": 20,
+        "api": {
+          "GET /api/store-settings": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1,
+          "GET /api/combos": 1,
+          "GET /api/flash-sales/applicable": 1
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 13
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 0.501198
+          },
+          {
+            "name": "TaskDuration",
+            "value": 2.230901
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 14803992
+          }
+        ],
+        "overflow": false
+      },
+      {
+        "route": "/products?category=frenos",
+        "width": 390,
+        "status": 200,
+        "ttfb": 189,
+        "fcp": 736,
+        "lcp": 1360,
+        "cls": 0,
+        "block": 69,
+        "js": 351572,
+        "html": 27060,
+        "images": 76596,
+        "cards": 7,
+        "api": {
+          "GET /api/store-settings": 2,
+          "GET /api/cart": 2,
+          "GET /api/auth/me": 2,
+          "GET /api/flash-sales/applicable": 1
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 16
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 0.347032
+          },
+          {
+            "name": "TaskDuration",
+            "value": 1.351095
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 21522940
+          }
+        ],
+        "overflow": false
+      },
+      {
+        "route": "/combos",
+        "width": 390,
+        "status": 200,
+        "ttfb": 15,
+        "fcp": 596,
+        "lcp": 872,
+        "cls": 0.0003,
+        "block": 105,
+        "js": 325656,
+        "html": 19206,
+        "images": 109660,
+        "cards": 3,
+        "api": {
+          "GET /api/store-settings": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 14
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 0.191632
+          },
+          {
+            "name": "TaskDuration",
+            "value": 1.168346
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 27094960
+          }
+        ],
+        "overflow": false
+      },
+      {
+        "route": "/taller",
+        "width": 390,
+        "status": 200,
+        "ttfb": 13,
+        "fcp": 532,
+        "lcp": 532,
+        "cls": 0,
+        "block": 87,
+        "js": 328751,
+        "html": 11744,
+        "images": 8184,
+        "cards": 0,
+        "api": {
+          "GET /api/store-settings": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 7
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 0.196842
+          },
+          {
+            "name": "TaskDuration",
+            "value": 0.86379
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 33166264
+          }
+        ],
+        "overflow": false
+      },
+      {
+        "route": "/about",
+        "width": 390,
+        "status": 200,
+        "ttfb": 19,
+        "fcp": 516,
+        "lcp": 516,
+        "cls": 0.0002,
+        "block": 124,
+        "js": 320649,
+        "html": 16526,
+        "images": 680,
+        "cards": 0,
+        "api": {
+          "GET /api/store-settings": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 6
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 0.436937
+          },
+          {
+            "name": "TaskDuration",
+            "value": 1.755678
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 15401924
+          }
+        ],
+        "overflow": false
+      },
+      {
+        "route": "/",
+        "width": 1280,
+        "status": 200,
+        "ttfb": 19,
+        "fcp": 1340,
+        "lcp": 1340,
+        "cls": 0.0026,
+        "block": 485,
+        "js": 336740,
+        "html": 45251,
+        "images": 344238,
+        "cards": 14,
+        "api": {
+          "GET /api/store-settings": 1,
+          "GET /api/flash-sales/applicable": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1,
+          "GET /api/combos": 1
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 17
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 0.341006
+          },
+          {
+            "name": "TaskDuration",
+            "value": 1.746572
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 24948852
+          }
+        ],
+        "overflow": false
+      }
+    ],
+    "acciones": [
+      {
+        "name": "menu abrir",
+        "ok": false,
+        "ms": 9186
+      },
+      {
+        "name": "menu cerrar",
+        "ok": true,
+        "ms": 71
+      },
+      {
+        "name": "inicio a catálogo",
+        "ok": false,
+        "ms": 9052
+      },
+      {
+        "name": "volver inicio",
+        "ok": false,
+        "ms": 9099
+      },
+      {
+        "name": "abrir filtros",
+        "ok": false,
+        "ms": 9189
+      },
+      {
+        "name": "cerrar filtros",
+        "ok": true,
+        "ms": 432
+      },
+      {
+        "name": "búsqueda freno",
+        "ok": true,
+        "ms": 1752
+      },
+      {
+        "name": "carrito abrir",
+        "ok": false,
+        "ms": 9141
+      },
+      {
+        "name": "carrito cerrar",
+        "ok": false,
+        "ms": 9109,
+        "commits": [
+          [
+            20,
+            0
+          ],
+          [
+            20,
+            0
+          ],
+          [
+            20,
+            0
+          ],
+          [
+            20,
+            0
+          ],
+          [
+            20,
+            0
+          ]
+        ],
+        "eventMax": 800
+      }
+    ]
+  },
+  "navegacionBase": {
+    "muestras": [
+      {
+        "route": "/",
+        "width": 390,
+        "status": 200,
+        "ttfb": 87,
+        "fcp": 2296,
+        "lcp": 2844,
+        "cls": 0.0009,
+        "block": 1176,
+        "js": 337727,
+        "html": 49869,
+        "images": 82030,
+        "cards": 14,
+        "api": {
+          "GET /api/store-settings": 3,
+          "GET /api/flash-sales/applicable": 12,
+          "GET /api/combos": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1,
+          "PUT /api/cart": 2,
+          "GET /api/csrf": 1
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 30
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 1.319599
+          },
+          {
+            "name": "TaskDuration",
+            "value": 5.586078
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 9539816
+          }
+        ],
+        "overflow": false
+      }
+    ],
+    "acciones": [
+      {
+        "name": "navegar 1",
+        "ok": true,
+        "ms": 1261,
+        "routeHeaders": [
+          46
+        ]
+      },
+      {
+        "name": "regresar 1",
+        "ok": true,
+        "ms": 1061
+      },
+      {
+        "name": "navegar 2",
+        "ok": true,
+        "ms": 1911,
+        "routeHeaders": [
+          308
+        ]
+      },
+      {
+        "name": "regresar 2",
+        "ok": true,
+        "ms": 402
+      },
+      {
+        "name": "navegar 3",
+        "ok": true,
+        "ms": 1396,
+        "routeHeaders": [
+          180
+        ]
+      },
+      {
+        "name": "regresar 3",
+        "ok": true,
+        "ms": 352
+      }
+    ]
+  },
+  "navegacionFinal": {
+    "muestras": [
+      {
+        "route": "/",
+        "width": 390,
+        "status": 200,
+        "ttfb": 36,
+        "fcp": 1092,
+        "lcp": 3148,
+        "cls": 0.0002,
+        "block": 1076,
+        "js": 333318,
+        "html": 45690,
+        "images": 82030,
+        "cards": 14,
+        "api": {
+          "GET /api/store-settings": 1,
+          "GET /api/flash-sales/applicable": 2,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1,
+          "GET /api/csrf": 1
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 28
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 0.868159
+          },
+          {
+            "name": "TaskDuration",
+            "value": 3.675261
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 9683276
+          }
+        ],
+        "overflow": false
+      }
+    ],
+    "acciones": [
+      {
+        "name": "navegar 1",
+        "ok": true,
+        "ms": 1314,
+        "routeHeaders": [
+          32
+        ]
+      },
+      {
+        "name": "regresar 1",
+        "ok": true,
+        "ms": 423
+      },
+      {
+        "name": "navegar 2",
+        "ok": true,
+        "ms": 1253,
+        "routeHeaders": [
+          142
+        ]
+      },
+      {
+        "name": "regresar 2",
+        "ok": true,
+        "ms": 337
+      },
+      {
+        "name": "navegar 3",
+        "ok": true,
+        "ms": 869,
+        "routeHeaders": [
+          22
+        ]
+      },
+      {
+        "name": "regresar 3",
+        "ok": true,
+        "ms": 356
+      }
+    ]
+  },
+  "catalogoAlternado": {
+    "muestras": [
+      {
+        "route": "/products",
+        "width": 390,
+        "port": 3481,
+        "status": 200,
+        "ttfb": 297,
+        "fcp": 1100,
+        "lcp": 3044,
+        "cls": 0,
+        "block": 1068,
+        "js": 364409,
+        "html": 35737,
+        "images": 166600,
+        "cards": 20,
+        "api": {
+          "GET /api/store-settings": 2,
+          "GET /api/combos": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1,
+          "GET /api/flash-sales/applicable": 20,
+          "PUT /api/cart": 1,
+          "GET /api/csrf": 1
+        },
+        "image": {
+          "name": "ACEITE DE MOTOR PARA MOTOCICLETA 10W-30 DT-SI",
+          "loading": "lazy",
+          "priority": "auto",
+          "preloads": 1
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 35
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 1.148455
+          },
+          {
+            "name": "TaskDuration",
+            "value": 4.637457
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 10022008
+          }
+        ],
+        "overflow": false
+      },
+      {
+        "route": "/products",
+        "width": 390,
+        "port": 3482,
+        "status": 200,
+        "ttfb": 83,
+        "fcp": 576,
+        "lcp": 2576,
+        "cls": 0,
+        "block": 736,
+        "js": 351606,
+        "html": 36072,
+        "images": 166600,
+        "cards": 20,
+        "api": {
+          "GET /api/store-settings": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1,
+          "GET /api/flash-sales/applicable": 1
+        },
+        "image": {
+          "name": "ACEITE DE MOTOR PARA MOTOCICLETA 10W-30 DT-SI",
+          "loading": null,
+          "priority": "auto",
+          "preloads": 2
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 27
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 1.06025
+          },
+          {
+            "name": "TaskDuration",
+            "value": 3.553716
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 12921124
+          }
+        ],
+        "overflow": false
+      },
+      {
+        "route": "/products",
+        "width": 390,
+        "port": 3482,
+        "status": 200,
+        "ttfb": 61,
+        "fcp": 564,
+        "lcp": 2276,
+        "cls": 0.0001,
+        "block": 134,
+        "js": 351606,
+        "html": 36072,
+        "images": 166600,
+        "cards": 20,
+        "api": {
+          "GET /api/store-settings": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1,
+          "GET /api/flash-sales/applicable": 1
+        },
+        "image": {
+          "name": "ACEITE DE MOTOR PARA MOTOCICLETA 10W-30 DT-SI",
+          "loading": null,
+          "priority": "auto",
+          "preloads": 2
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 23
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 0.537861
+          },
+          {
+            "name": "TaskDuration",
+            "value": 2.914216
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 17311556
+          }
+        ],
+        "overflow": false
+      },
+      {
+        "route": "/products",
+        "width": 390,
+        "port": 3481,
+        "status": 200,
+        "ttfb": 72,
+        "fcp": 512,
+        "lcp": 2436,
+        "cls": 0.0003,
+        "block": 349,
+        "js": 364409,
+        "html": 35737,
+        "images": 166600,
+        "cards": 20,
+        "api": {
+          "GET /api/store-settings": 2,
+          "GET /api/combos": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1,
+          "PUT /api/cart": 2,
+          "GET /api/flash-sales/applicable": 20
+        },
+        "image": {
+          "name": "ACEITE DE MOTOR PARA MOTOCICLETA 10W-30 DT-SI",
+          "loading": "lazy",
+          "priority": "auto",
+          "preloads": 1
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 28
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 0.773386
+          },
+          {
+            "name": "TaskDuration",
+            "value": 3.413178
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 17821164
+          }
+        ],
+        "overflow": false
+      },
+      {
+        "route": "/products",
+        "width": 390,
+        "port": 3481,
+        "status": 200,
+        "ttfb": 61,
+        "fcp": 792,
+        "lcp": 2480,
+        "cls": 0.0001,
+        "block": 489,
+        "js": 364409,
+        "html": 35737,
+        "images": 166600,
+        "cards": 20,
+        "api": {
+          "GET /api/store-settings": 2,
+          "GET /api/combos": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1,
+          "GET /api/flash-sales/applicable": 20,
+          "PUT /api/cart": 2
+        },
+        "image": {
+          "name": "ACEITE DE MOTOR PARA MOTOCICLETA 10W-30 DT-SI",
+          "loading": "lazy",
+          "priority": "auto",
+          "preloads": 1
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 35
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 0.968537
+          },
+          {
+            "name": "TaskDuration",
+            "value": 4.350769
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 25777696
+          }
+        ],
+        "overflow": false
+      },
+      {
+        "route": "/products",
+        "width": 390,
+        "port": 3482,
+        "status": 200,
+        "ttfb": 64,
+        "fcp": 500,
+        "lcp": 2512,
+        "cls": 0.0003,
+        "block": 168,
+        "js": 351606,
+        "html": 36072,
+        "images": 166600,
+        "cards": 20,
+        "api": {
+          "GET /api/store-settings": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1,
+          "GET /api/flash-sales/applicable": 1
+        },
+        "image": {
+          "name": "ACEITE DE MOTOR PARA MOTOCICLETA 10W-30 DT-SI",
+          "loading": null,
+          "priority": "auto",
+          "preloads": 2
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 30
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 0.49647
+          },
+          {
+            "name": "TaskDuration",
+            "value": 2.622076
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 27477596
+          }
+        ],
+        "overflow": false
+      }
+    ],
+    "acciones": []
+  },
+  "carritoBase": {
+    "muestras": [
+      {
+        "route": "/products",
+        "width": 1280,
+        "status": 200,
+        "ttfb": 21153,
+        "fcp": 33572,
+        "lcp": 35948,
+        "cls": 0,
+        "block": 1970,
+        "js": 230628,
+        "html": 35278,
+        "images": 277312,
+        "cards": 20,
+        "api": {
+          "GET /api/store-settings": 2,
+          "GET /api/combos": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1,
+          "GET /api/flash-sales/applicable": 20,
+          "PUT /api/cart": 2
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 17
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 1.246471
+          },
+          {
+            "name": "TaskDuration",
+            "value": 4.585968
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 8669200
+          }
+        ],
+        "overflow": false
+      }
+    ],
+    "acciones": [
+      {
+        "name": "abrir carrito",
+        "ok": true,
+        "ms": 282,
+        "commits": [
+          [
+            20,
+            20
+          ]
+        ]
+      },
+      {
+        "name": "cerrar carrito",
+        "ok": true,
+        "ms": 70,
+        "commits": [
+          [
+            20,
+            20
+          ]
+        ],
+        "eventMax": 824
+      }
+    ]
+  },
+  "carritoCorregido": {
+    "muestras": [
+      {
+        "route": "/products",
+        "width": 1280,
+        "status": 200,
+        "ttfb": 48,
+        "fcp": 1324,
+        "lcp": 3388,
+        "cls": 0,
+        "block": 1130,
+        "js": 355014,
+        "html": 35578,
+        "images": 277312,
+        "cards": 20,
+        "api": {
+          "GET /api/store-settings": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1,
+          "GET /api/combos": 1,
+          "GET /api/flash-sales/applicable": 1,
+          "GET /api/csrf": 1
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 21
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 0.859041
+          },
+          {
+            "name": "TaskDuration",
+            "value": 3.17501
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 8990760
+          }
+        ],
+        "overflow": false
+      }
+    ],
+    "acciones": [
+      {
+        "name": "abrir carrito",
+        "ok": true,
+        "ms": 70,
+        "commits": [
+          [
+            20,
+            0
+          ]
+        ]
+      },
+      {
+        "name": "cerrar carrito",
+        "ok": true,
+        "ms": 35,
+        "commits": [
+          [
+            20,
+            0
+          ]
+        ],
+        "hit": {
+          "x": 1229,
+          "y": 36,
+          "hit": true,
+          "top": "Cerrar carrito",
+          "cx": 1280,
+          "cy": 860
+        }
+      }
+    ]
+  },
+  "carritoConcurrente": {
+    "muestras": [
+      {
+        "route": "/products",
+        "width": 390,
+        "status": 200,
+        "ttfb": 58,
+        "fcp": 816,
+        "lcp": 2704,
+        "cls": 0,
+        "block": 587,
+        "js": 351572,
+        "html": 35578,
+        "images": 164344,
+        "cards": 20,
+        "api": {
+          "GET /api/store-settings": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1,
+          "GET /api/csrf": 1,
+          "GET /api/flash-sales/applicable": 1
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 29
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 0.713584
+          },
+          {
+            "name": "TaskDuration",
+            "value": 3.393162
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 10211340
+          }
+        ],
+        "overflow": false
+      }
+    ],
+    "acciones": [
+      {
+        "name": "hidratación y compra local concurrentes",
+        "clicked": {
+          "ok": true,
+          "ms": 131
+        },
+        "earlyWrites": 0,
+        "ok": true,
+        "items": [
+          {
+            "test": true,
+            "quantity": 2
+          },
+          {
+            "test": false,
+            "quantity": 1
+          }
+        ],
+        "writes": 1
+      },
+      {
+        "name": "persistencia al recargar",
+        "ok": true
+      },
+      {
+        "name": "combos al ampliar pantalla",
+        "ok": true,
+        "ms": 562
+      }
+    ]
+  },
+  "filtroBase": {
+    "muestras": [
+      {
+        "route": "/",
+        "width": 390,
+        "status": 200,
+        "ttfb": 1566,
+        "fcp": 14840,
+        "lcp": 14840,
+        "cls": 0.0002,
+        "block": 1613,
+        "js": 231523,
+        "html": 49869,
+        "images": 82030,
+        "cards": 10,
+        "api": {
+          "GET /api/store-settings": 3,
+          "GET /api/flash-sales/applicable": 8,
+          "GET /api/combos": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1,
+          "PUT /api/cart": 1
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 12
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 5.061157
+          },
+          {
+            "name": "TaskDuration",
+            "value": 9.025164
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 7674332
+          }
+        ],
+        "overflow": false
+      }
+    ],
+    "acciones": [
+      {
+        "name": "categoría desde menú móvil",
+        "ok": true,
+        "ms": 2432
+      },
+      {
+        "name": "filtro de precio y regreso dentro de categoría",
+        "ok": false,
+        "count": 20,
+        "restored": false
+      }
+    ]
+  },
+  "filtroFinal": {
+    "muestras": [
+      {
+        "route": "/",
+        "width": 390,
+        "status": 200,
+        "ttfb": 4737,
+        "fcp": 5808,
+        "lcp": 6840,
+        "cls": 0.0006,
+        "block": 535,
+        "js": 333318,
+        "html": 45690,
+        "images": 82030,
+        "cards": 14,
+        "api": {
+          "GET /api/store-settings": 1,
+          "GET /api/flash-sales/applicable": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1,
+          "GET /api/csrf": 1
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 24
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 0.679559
+          },
+          {
+            "name": "TaskDuration",
+            "value": 2.895587
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 9440532
+          }
+        ],
+        "overflow": false
+      }
+    ],
+    "acciones": [
+      {
+        "name": "categoría desde menú móvil",
+        "ok": true,
+        "ms": 1761
+      },
+      {
+        "name": "filtro de precio y regreso dentro de categoría",
+        "ok": true,
+        "count": 2,
+        "restored": true
+      }
+    ]
+  },
+  "desarrollo": {
+    "muestras": [
+      {
+        "route": "/",
+        "width": 390,
+        "status": 200,
+        "ttfb": 50264,
+        "fcp": 51988,
+        "lcp": 52680,
+        "cls": 0.0007,
+        "block": 1230,
+        "js": 1243302,
+        "html": 66383,
+        "images": 82030,
+        "cards": 14,
+        "api": {
+          "GET /api/store-settings": 1,
+          "GET /api/flash-sales/applicable": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1,
+          "GET /api/csrf": 2
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 29
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 2.177312
+          },
+          {
+            "name": "TaskDuration",
+            "value": 6.258356
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 19511876
+          }
+        ],
+        "overflow": false
+      },
+      {
+        "route": "/products",
+        "width": 390,
+        "status": 200,
+        "ttfb": 17406,
+        "fcp": 20036,
+        "lcp": 23032,
+        "cls": 0,
+        "block": 496,
+        "js": 1042341,
+        "html": 53285,
+        "images": 164344,
+        "cards": 20,
+        "api": {
+          "GET /api/store-settings": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1,
+          "GET /api/flash-sales/applicable": 1
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 26
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 1.976781
+          },
+          {
+            "name": "TaskDuration",
+            "value": 5.762579
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 25643964
+          }
+        ],
+        "overflow": false
+      },
+      {
+        "route": "/taller",
+        "width": 390,
+        "status": 200,
+        "ttfb": 23223,
+        "fcp": 25224,
+        "lcp": 25224,
+        "cls": 0,
+        "block": 517,
+        "js": 1189752,
+        "html": 23827,
+        "images": 8184,
+        "cards": 0,
+        "api": {
+          "GET /api/store-settings": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 11
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 0.813115
+          },
+          {
+            "name": "TaskDuration",
+            "value": 3.330237
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 36848280
+          }
+        ],
+        "overflow": false
+      },
+      {
+        "route": "/about",
+        "width": 390,
+        "status": 200,
+        "ttfb": 19945,
+        "fcp": 21800,
+        "lcp": 21800,
+        "cls": 0,
+        "block": 485,
+        "js": 1189958,
+        "html": 39441,
+        "images": 680,
+        "cards": 0,
+        "api": {
+          "GET /api/store-settings": 1,
+          "GET /api/cart": 1,
+          "GET /api/auth/me": 1
+        },
+        "metrics": [
+          {
+            "name": "LayoutCount",
+            "value": 12
+          },
+          {
+            "name": "ScriptDuration",
+            "value": 0.794062
+          },
+          {
+            "name": "TaskDuration",
+            "value": 3.086365
+          },
+          {
+            "name": "JSHeapUsedSize",
+            "value": 46619244
+          }
+        ],
+        "overflow": false
+      }
+    ],
+    "acciones": []
+  },
+  "lighthouse": {
+    "lhbaseFinal": {
+      "version": "12.8.2",
+      "metodo": "simulate",
+      "advertencias": [
+        "The page loaded too slowly to finish within the time limit. Results may be incomplete.",
+        "The tested device appears to have a slower CPU than  Lighthouse expects. This can negatively affect your performance score. Learn more about [calibrating an appropriate CPU slowdown multiplier](https://github.com/GoogleChrome/lighthouse/blob/main/docs/throttling.md#cpu-throttling)."
+      ],
+      "metricas": {
+        "largest-contentful-paint": 9167.166,
+        "first-contentful-paint": 1638.249,
+        "total-blocking-time": 6861.834000000001,
+        "cumulative-layout-shift": 0.0007787053258252966,
+        "speed-index": 7078.498736216779
+      }
+    },
+    "lhpostFinal": {
+      "version": "12.8.2",
+      "metodo": "simulate",
+      "advertencias": [
+        "The page loaded too slowly to finish within the time limit. Results may be incomplete.",
+        "The tested device appears to have a slower CPU than  Lighthouse expects. This can negatively affect your performance score. Learn more about [calibrating an appropriate CPU slowdown multiplier](https://github.com/GoogleChrome/lighthouse/blob/main/docs/throttling.md#cpu-throttling)."
+      ],
+      "metricas": {
+        "largest-contentful-paint": 6736.41825,
+        "first-contentful-paint": 1687.8645,
+        "total-blocking-time": 7922.256999999998,
+        "cumulative-layout-shift": 0.0007787053258252966,
+        "speed-index": 8521.940982752556
+      }
+    }
+  },
+  "activos": [
+    {
+      "route": "/icon.svg",
+      "status": 200,
+      "type": "image/svg+xml",
+      "bytes": 6022,
+      "identical": true
+    },
+    {
+      "route": "/images/colombia-flag.png",
+      "status": 200,
+      "type": "image/png",
+      "bytes": 150
+    },
+    {
+      "route": "/_next/image?url=%2Fimages%2Fcolombia-flag.png&w=128&q=75",
+      "status": 200,
+      "type": "image/png",
+      "bytes": 179
+    }
+  ]
+}
