@@ -19,7 +19,13 @@ const eslintConfig = [
       "build/**",
       "next-env.d.ts",
       "scripts/**",
+      ".kilo/**",
     ],
+  },
+  {
+    // Integration scripts are CommonJS so they can replace module functions before running.
+    files: ["tests/**/*.cjs"],
+    rules: { "@typescript-eslint/no-require-imports": "off" },
   },
 ];
 
