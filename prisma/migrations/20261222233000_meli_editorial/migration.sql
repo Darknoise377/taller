@@ -1,0 +1,19 @@
+BEGIN;
+CREATE TABLE "MeliSheet" (
+  "key" TEXT PRIMARY KEY,
+  "productId" TEXT UNIQUE REFERENCES "Product"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+  "comboId" TEXT UNIQUE REFERENCES "Combo"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+  "categoryId" TEXT NOT NULL,
+  "title" TEXT NOT NULL,
+  "description" TEXT NOT NULL,
+  "attributes" JSONB NOT NULL,
+  "version" INTEGER NOT NULL DEFAULT 1,
+  "updatedAt" TIMESTAMP(3) NOT NULL,
+  CHECK (num_nonnulls("productId", "comboId") = 1)
+);
+CREATE TABLE "MeliReplyGuard" (
+  "questionId" TEXT PRIMARY KEY,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "sent" BOOLEAN NOT NULL DEFAULT FALSE
+);
+COMMIT;
