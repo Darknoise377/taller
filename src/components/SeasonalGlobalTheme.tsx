@@ -2,15 +2,33 @@
 
 import { loadPublicStoreSettings } from '@/lib/store/publicSettings';
 
-import { useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   DEFAULT_SEASONAL_CAMPAIGN,
+  campaignInSeason,
   type SeasonalCampaignConfig,
   type SeasonalThemeKey,
   type SeasonalVisualIntensity,
 } from "@/config/shippingRates";
 
-export default function SeasonalGlobalTheme() {
+const SeasonContext = createContext({ isNavidad: true, canToggleChristmas: true, active: true });
+export const useStoreSeason = () => useContext(SeasonContext);
+
+export default function SeasonalGlobalTheme({ children }: { children: ReactNode }) {
+  const [today, setToday] = useState("");
+  useEffect(() => {
+    let timer: number;
+    const update = () => {
+      const now = Date.now();
+      const day = new Date(now - 5 * 3600000).toISOString().slice(0, 10);
+      setToday(day);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(update, Date.parse(day + "T05:00:00Z") + 86400000 - now + 50);
+    };
+    update();
+    document.addEventListener("visibilitychange", update);
+    return () => { window.clearTimeout(timer); document.removeEventListener("visibilitychange", update); };
+  }, []);
   const [campaign, setCampaign] = useState<SeasonalCampaignConfig>(DEFAULT_SEASONAL_CAMPAIGN);
   const [userChoice, setUserChoice] = useState<SeasonalThemeKey | null>(null);
   const [showEntrance, setShowEntrance] = useState(true);
@@ -43,33 +61,25 @@ export default function SeasonalGlobalTheme() {
   }, []);
 
   useEffect(() => {
+    let mounted = true;
     loadPublicStoreSettings()
       .then((data) => {
         const raw = data?.seasonalCampaign ?? data?.shippingRules?.seasonalCampaign;
-        if (!raw || typeof raw !== "object") return;
+        if (!mounted || !raw || typeof raw !== "object") return;
         setCampaign((prev) => ({ ...prev, ...raw }));
       })
       .catch(() => {
         // Keep defaults when settings are unavailable.
       });
+    return () => { mounted = false; };
   }, []);
 
-  // Priority: user manual toggle > campaign from server > default (navidad)
-  const activeKey: SeasonalThemeKey =
-    userChoice !== null
-      ? userChoice
-      : campaign.enabled && campaign.key
-      ? campaign.key
-      : "navidad";
-
+  const scheduled = campaignInSeason(campaign, today) ? campaign.key : "none";
+  const canToggleChristmas = scheduled === "navidad";
+  const activeKey = canToggleChristmas && userChoice === "none" ? "none" : scheduled;
+  const season = useMemo(() => ({ isNavidad: activeKey === "navidad", canToggleChristmas, active: activeKey !== "none" }), [activeKey, canToggleChristmas]);
   const intensity: SeasonalVisualIntensity = campaign.intensity ?? "full";
   const multiplier = intensity === "subtle" ? 0.45 : intensity === "medium" ? 0.72 : 1;
-
-  // Gentle holiday stardust & crystalline snow particles (capped to 24 max for silky 60fps)
-  const particles = useMemo(
-    () => Array.from({ length: Math.max(10, Math.round(24 * multiplier)) }, (_, idx) => idx),
-    [multiplier]
-  );
 
   const confetti = useMemo(
     () => Array.from({ length: Math.max(16, Math.round(50 * multiplier)) }, (_, idx) => idx),
@@ -99,64 +109,45 @@ export default function SeasonalGlobalTheme() {
   useEffect(() => {
     document.documentElement.setAttribute("data-season-theme", activeKey);
     document.documentElement.setAttribute("data-season-intensity", intensity);
+    document.documentElement.dataset.seasonMotion = campaign.animationsEnabled === false ? "off" : "on";
     return () => {
+      delete document.documentElement.dataset.seasonMotion;
       document.documentElement.setAttribute("data-season-theme", "none");
       document.documentElement.setAttribute("data-season-intensity", "full");
     };
-  }, [activeKey, intensity]);
-
-  if (activeKey === "none") return null;
+  }, [activeKey, intensity, campaign.animationsEnabled]);
 
   return (
-    <div
-      className={`seasonal-overlay seasonal-overlay-${intensity} ${showEntrance ? "seasonal-overlay-entrance" : ""}`}
-      aria-hidden="true"
-    >
-      {/* Luxurious Liquid Ambient Lighting */}
-      <div className="seasonal-art-blob seasonal-blob-1" />
-      <div className="seasonal-art-blob seasonal-blob-2" />
-      <div className="seasonal-art-blob seasonal-blob-3" />
+    <SeasonContext.Provider value={season}>
+      {children}
+      {activeKey !== "none" && activeKey !== "navidad" && (
+        <div
+          className={`seasonal-overlay seasonal-overlay-${intensity} ${showEntrance ? "seasonal-overlay-entrance" : ""}`}
+          aria-hidden="true"
+        >
+          {/* Luxurious Liquid Ambient Lighting */}
+          <div className="seasonal-art-blob seasonal-blob-1" />
+          <div className="seasonal-art-blob seasonal-blob-2" />
+          <div className="seasonal-art-blob seasonal-blob-3" />
 
-      {/* ── EDICIÓN ESPECIAL NAVIDAD PREMIUM ── */}
-      {activeKey === "navidad" && (
-        <>
-          {/* Subtle Golden Horizon Line at Top */}
-          <div className="seasonal-navidad-glow-line" />
-
-          {/* Elegant Stardust & Micro-Crystalline Snow Dust */}
-          <div className="seasonal-navidad-particles" aria-hidden="true">
-            {particles.map((item) => (
-              <span
-                key={item}
-                className={`seasonal-navidad-particle seasonal-navidad-p-${item % 8}`}
-              />
-            ))}
-          </div>
-
-          {/* Luxury Champagne Corner Accents */}
-          <div className="seasonal-navidad-corner seasonal-navidad-corner-left" />
-          <div className="seasonal-navidad-corner seasonal-navidad-corner-right" />
-        </>
-      )}
-
-      {/* Other seasonal campaigns retained cleanly */}
-      {activeKey === "mundial_2026" && (
-        <>
-          <div className="seasonal-top-wave-banner" />
-          <div className="seasonal-top-banner-glow" />
-          <div className="seasonal-ribbon seasonal-ribbon-left" />
-          <div className="seasonal-ribbon seasonal-ribbon-right" />
-          {showEntrance && intensity !== "subtle" && (
-            <div className="seasonal-confetti-layer">
-              {confetti.map((item) => (
-                <span
-                  key={item}
-                  className={`seasonal-confetti seasonal-confetti-${item % 6}`}
-                />
-              ))}
-            </div>
-          )}
-        </>
+          {/* Other seasonal campaigns retained cleanly */}
+          {activeKey === "mundial_2026" && (
+            <>
+              <div className="seasonal-top-wave-banner" />
+              <div className="seasonal-top-banner-glow" />
+              <div className="seasonal-ribbon seasonal-ribbon-left" />
+              <div className="seasonal-ribbon seasonal-ribbon-right" />
+              {showEntrance && intensity !== "subtle" && (
+                <div className="seasonal-confetti-layer">
+                  {confetti.map((item) => (
+                    <span
+                      key={item}
+                      className={`seasonal-confetti seasonal-confetti-${item % 6}`}
+                    />
+                  ))}
+                </div>
+              )}
+            </>
       )}
 
       {activeKey === "halloween" && (
@@ -225,5 +216,7 @@ export default function SeasonalGlobalTheme() {
         </>
       )}
     </div>
+      )}
+    </SeasonContext.Provider>
   );
 }

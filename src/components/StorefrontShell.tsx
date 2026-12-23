@@ -15,16 +15,17 @@ export default function StorefrontShell({ children }: { children: React.ReactNod
   return (
     <CustomerAuthProvider initialUser={null}>
       <CartProvider>
-        <AnnouncementBar />
-        <ConditionalNavbar />
-        <SeasonalGlobalTheme />
-        <main id="main-content" className="pb-24 md:pb-0">
-          <ErrorBoundary>{children}</ErrorBoundary>
-        </main>
-        <CartModal />
-        <ClientOnlyWidgets />
-        <FloatingCombos />
-        <DynamicFooter />
+        <SeasonalGlobalTheme>
+          <AnnouncementBar />
+          <ConditionalNavbar />
+          <main id="main-content" className="pb-24 md:pb-0">
+            <ErrorBoundary>{children}</ErrorBoundary>
+          </main>
+          <CartModal />
+          <ClientOnlyWidgets />
+          <FloatingCombos />
+          <DynamicFooter />
+        </SeasonalGlobalTheme>
       </CartProvider>
     </CustomerAuthProvider>
   );

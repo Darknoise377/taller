@@ -23,10 +23,31 @@ export interface SeasonalCampaignConfig {
   enabled: boolean;
   key: SeasonalThemeKey;
   intensity: SeasonalVisualIntensity;
+  startsOn?: string;
+  endsOn?: string;
+  animationsEnabled?: boolean;
   title: string;
   subtitle: string;
   ctaLabel: string;
   ctaHref: string;
+}
+
+
+/** Inclusive commercial dates, evaluated in Colombian local time. */
+export function campaignInSeason(campaign: SeasonalCampaignConfig, today: string) {
+  return campaign.enabled && (!campaign.startsOn || today >= campaign.startsOn)
+    && (!campaign.endsOn || today <= campaign.endsOn);
+}
+
+export function validCampaignDates(campaign: SeasonalCampaignConfig) {
+  const valid = (day?: string) => {
+    if (day === undefined || day === '') return true;
+    if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+    const stamp = Date.parse(day + 'T00:00:00Z');
+    return Number.isFinite(stamp) && new Date(stamp).toISOString().slice(0, 10) === day;
+  };
+  return valid(campaign.startsOn) && valid(campaign.endsOn)
+    && !(campaign.startsOn && campaign.endsOn && campaign.endsOn < campaign.startsOn);
 }
 
 /**

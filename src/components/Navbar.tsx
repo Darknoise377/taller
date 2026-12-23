@@ -1,5 +1,6 @@
 ﻿'use client';
 
+import { useStoreSeason } from "./SeasonalGlobalTheme";
 import { useEffect, useState, useRef } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -32,46 +33,22 @@ const Navbar = () => {
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   const [badgeBounce, setBadgeBounce] = useState(false);
-  const [isNavidad, setIsNavidad] = useState(true);
+  const { isNavidad, canToggleChristmas } = useStoreSeason();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const prevTotalRef = useRef(totalItems);
 
-  useEffect(() => {
-    setMounted(true);
-    try {
-      const stored = localStorage.getItem('ar-season-theme');
-      if (stored === 'none') {
-        setIsNavidad(false);
-      } else {
-        setIsNavidad(true);
-      }
-    } catch {
-      // ignore
-    }
-
-    const handler = (e: Event) => {
-      const detail = (e as CustomEvent<{ key: string }>).detail;
-      if (detail && detail.key !== undefined) {
-        setIsNavidad(detail.key === 'navidad');
-      }
-    };
-    window.addEventListener('ar-season-theme-change', handler);
-    return () => window.removeEventListener('ar-season-theme-change', handler);
-  }, []);
-
+  useEffect(() => setMounted(true), []);
   const toggleNavidad = () => {
     const next = !isNavidad;
-    setIsNavidad(next);
     const key = next ? 'navidad' : 'none';
     try {
       localStorage.setItem('ar-season-theme', key);
     } catch {
       // ignore
     }
-    document.documentElement.setAttribute('data-season-theme', key);
     window.dispatchEvent(new CustomEvent('ar-season-theme-change', { detail: { key } }));
     if (next) {
-      toast.success('🎄 Edición Especial de Navidad activada');
+      toast.success('Edición de Navidad activada');
     } else {
       toast('Tema Estándar activado');
     }
@@ -121,9 +98,9 @@ const Navbar = () => {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-base md:text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+                <span className="text-base md:text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
                   Motoservicio A&amp;R
-                </h1>
+                </span>
                 {isNavidad && (
                   <span className="hidden lg:inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-[#173D32] text-[#D6B46A] border border-[#D6B46A]/45 shadow-sm">
                     Navidad Sobre Ruedas
@@ -231,11 +208,10 @@ const Navbar = () => {
             )}
           </button>
 
-          {/* Botón Edición Navidad Sobre Ruedas */}
-          <button
+          {canToggleChristmas && <button
             type="button"
             onClick={toggleNavidad}
-            aria-label={isNavidad ? "Desactivar edición navideña" : "Activar edición especial de Navidad"}
+            aria-label={isNavidad ? "Navidad, desactivar edición navideña" : "Tema clásico, activar edición especial de Navidad"}
             title={isNavidad ? "Campaña Navidad activa (Clic para volver a tema clásico)" : "Activar Edición Especial de Navidad"}
             className={`flex items-center gap-2 px-3 py-1.5 min-h-[38px] rounded-full text-xs font-bold transition-all duration-300 shadow-sm hover:scale-105 focus-visible:outline-none focus-visible:ring-2 ${
               isNavidad
@@ -243,11 +219,11 @@ const Navbar = () => {
                 : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-[#2E5FA7] dark:hover:border-[#5B8DD9] focus-visible:ring-[#2E5FA7]"
             }`}
           >
-            <span className="w-2 h-2 rounded-full bg-[#D6B46A] animate-pulse" />
+            <span className="w-2 h-2 rounded-full bg-[#D6B46A]" />
             <span>
               {isNavidad ? "Navidad" : "Tema Clásico"}
             </span>
-          </button>
+          </button>}
 
           {/* Botón de Tema (Claro / Oscuro) con tamaño accesible */}
           <button
@@ -268,7 +244,7 @@ const Navbar = () => {
       </header>
 
       {/* --- NAV INFERIOR (Solo móvil) --- */}
-      <nav className="md:hidden fixed bottom-0 left-0 w-full bg-white/90 dark:bg-[#070617]/90 backdrop-blur-lg border-t border-slate-200 dark:border-slate-800 flex justify-around items-center pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] z-50 transition-colors duration-300">
+      <nav aria-label="Navegación móvil" className={`md:hidden fixed bottom-0 left-0 w-full bg-white/90 dark:bg-[#070617]/90 backdrop-blur-lg border-t border-slate-200 dark:border-slate-800 flex justify-around items-center pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] z-50 transition-colors duration-300 ${pathname === '/' ? 'pr-14' : ''}`}>
         {links.map(({ href, label, icon: Icon }) => (
           <Link
             key={href}

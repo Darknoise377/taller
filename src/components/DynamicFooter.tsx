@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useState, useEffect } from "react";
+import { useStoreSeason } from "./SeasonalGlobalTheme";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -9,29 +9,8 @@ import { isCheckoutPath } from "@/utils/routeUtils";
 
 export default function DynamicFooter() {
   const pathname = usePathname();
-  const [isNavidad, setIsNavidad] = useState(true);
+  const { isNavidad } = useStoreSeason();
 
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem("ar-season-theme");
-      if (stored === "none") {
-        setIsNavidad(false);
-      } else {
-        setIsNavidad(true);
-      }
-    } catch {
-      // ignore
-    }
-
-    const handler = (e: Event) => {
-      const detail = (e as CustomEvent<{ key: string }>).detail;
-      if (detail && detail.key !== undefined) {
-        setIsNavidad(detail.key === "navidad");
-      }
-    };
-    window.addEventListener("ar-season-theme-change", handler);
-    return () => window.removeEventListener("ar-season-theme-change", handler);
-  }, []);
 
   // En checkout y admin no mostramos footer
   if (isCheckoutPath(pathname) || pathname?.startsWith("/admin")) return null;

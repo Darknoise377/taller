@@ -579,101 +579,93 @@ body {
 .seasonal-ghost-layer .seasonal-ghost:nth-child(4n + 3) { left: 64%; animation-delay: 0.8s; }
 .seasonal-ghost-layer .seasonal-ghost:nth-child(4n + 4) { left: 84%; animation-delay: 1.9s; }
 
-/* ─── EDICIÓN ESPECIAL NAVIDAD PREMIUM AMBIENT LAYER ─── */
-.seasonal-navidad-glow-line {
+/* Navidad sobre ruedas */
+.holiday-storefront {
+  background: radial-gradient(ellipse at 75% 15%, #284737 0, transparent 58%), #102920;
+  border-bottom: 1px solid #b39154;
+}
+.holiday-spread {
+  display: grid;
+  align-items: center;
+  gap: clamp(1.4rem, 4vw, 3.5rem);
+}
+.holiday-copy { min-width: 0; }
+.holiday-title {
+  color: #fff5dd;
+  font: 500 clamp(3rem, 5.8vw, 5rem)/.98 Georgia, "Times New Roman", serif;
+  letter-spacing: -.045em;
+}
+.holiday-title em { display: block; color: #efd098; font-weight: 400; }
+.holiday-photo {
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  border-radius: 1.25rem .35rem 1.25rem .35rem;
+  outline: 1px solid #ddbf8155;
+  outline-offset: -1px;
+}
+.holiday-off { display: none; }
+:root[data-season-theme]:not([data-season-theme="navidad"]) .holiday-storefront { background: #10243b; }
+:root[data-season-theme]:not([data-season-theme="navidad"]) .holiday-on { display: none; }
+:root[data-season-theme]:not([data-season-theme="navidad"]) .holiday-off { display: inline; }
+:root[data-season-theme]:not([data-season-theme="navidad"]) .holiday-photo {
+  background: #182f49 url("/logo-ar.svg") center / 40% auto no-repeat;
+}
+:root[data-season-theme="navidad"] .store-announcement::after {
+  content: "";
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
+  inset: auto 0 0;
   height: 2px;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(207, 158, 51, 0.4) 15%,
-    rgba(243, 207, 101, 0.95) 50%,
-    rgba(207, 158, 51, 0.4) 85%,
-    transparent 100%
-  );
-  box-shadow: 0 0 14px rgba(229, 184, 66, 0.6);
-  z-index: 50;
   pointer-events: none;
+  background: repeating-linear-gradient(120deg, #b49053 0 10px, #803241 10px 20px, #244b3a 20px 30px);
+}
+@media (min-width: 768px) {
+  .holiday-spread { grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); }
+}
+@media (max-width: 767px) {
+  .holiday-photo { grid-row: 1; max-width: 32rem; justify-self: center; }
 }
 
-.seasonal-navidad-particles {
+/* Light pools follow the photographed star and the bulbs on the workshop garland. */
+.holiday-photo { position: relative; background-color: #111318; }
+.holiday-lighting {
   position: absolute;
   inset: 0;
-  overflow: hidden;
   pointer-events: none;
+  opacity: .25;
+  background:
+    radial-gradient(ellipse 4% 6% at 74% 5%, #ffd89b99, transparent),
+    radial-gradient(circle at 52% 18%, #ffd89b77, transparent 2%),
+    radial-gradient(circle at 63% 13%, #ffd89b77, transparent 2%),
+    radial-gradient(circle at 78% 37%, #ffd89b77, transparent 2%),
+    radial-gradient(circle at 73% 65%, #ffd89b88, transparent 2%);
 }
-
-.seasonal-navidad-particle {
-  position: absolute;
-  top: -24px;
-  border-radius: 9999px;
-  background: radial-gradient(
-    circle,
-    rgba(255, 255, 255, 0.95) 0%,
-    rgba(243, 207, 101, 0.7) 45%,
-    rgba(207, 158, 51, 0) 100%
-  );
-  box-shadow: 0 0 10px rgba(243, 207, 101, 0.5);
-  animation-name: seasonal-navidad-drift;
-  animation-timing-function: cubic-bezier(0.25, 0.1, 0.25, 1);
-  animation-iteration-count: infinite;
-  will-change: transform, opacity;
-  pointer-events: none;
-}
-
-@keyframes seasonal-navidad-drift {
-  0% {
-    transform: translate3d(0, -10px, 0) scale(0.7);
-    opacity: 0;
-  }
-  15% {
-    opacity: 0.75;
-  }
-  50% {
-    transform: translate3d(24px, 50vh, 0) scale(1);
-    opacity: 0.65;
-  }
-  85% {
-    opacity: 0.45;
-  }
-  100% {
-    transform: translate3d(-18px, 106vh, 0) scale(0.6);
-    opacity: 0;
+@keyframes workshop-glimmer { to { opacity: .84; } }
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-season-motion="on"]:not([data-season-intensity="subtle"]) .holiday-lighting[data-lit="true"] {
+    animation: workshop-glimmer 5s ease-in-out infinite alternate;
   }
 }
-
-.seasonal-navidad-p-0 { left: 5%; width: 4px; height: 4px; animation-duration: 18s; animation-delay: 0s; }
-.seasonal-navidad-p-1 { left: 16%; width: 6px; height: 6px; animation-duration: 23s; animation-delay: 2.5s; }
-.seasonal-navidad-p-2 { left: 29%; width: 3px; height: 3px; animation-duration: 17s; animation-delay: 5s; }
-.seasonal-navidad-p-3 { left: 44%; width: 5px; height: 5px; animation-duration: 25s; animation-delay: 1.2s; }
-.seasonal-navidad-p-4 { left: 58%; width: 4px; height: 4px; animation-duration: 21s; animation-delay: 7s; }
-.seasonal-navidad-p-5 { left: 72%; width: 6px; height: 6px; animation-duration: 26s; animation-delay: 3.5s; }
-.seasonal-navidad-p-6 { left: 86%; width: 4px; height: 4px; animation-duration: 19s; animation-delay: 6.2s; }
-.seasonal-navidad-p-7 { left: 95%; width: 5px; height: 5px; animation-duration: 24s; animation-delay: 8.5s; }
-
-.seasonal-navidad-corner {
-  position: absolute;
-  top: 0;
-  width: 80px;
-  height: 80px;
-  pointer-events: none;
-  opacity: 0.4;
-  transition: opacity 0.4s ease;
+:root[data-season-intensity="subtle"] .holiday-lighting { opacity: .12; }
+:root[data-season-intensity="medium"] .holiday-lighting { filter: opacity(.58); }
+:root[data-season-motion="off"] .seasonal-overlay *,
+:root[data-season-motion="off"] .seasonal-overlay::after { animation: none !important; }
+:root[data-season-theme="navidad"] .holiday-collection,
+:root[data-season-theme="navidad"] .holiday-service {
+  background: #123d2c;
+  color: #fff5e6;
+  padding: clamp(1.25rem, 3.4vw, 2.75rem);
+  border-radius: 1.25rem;
+  border-inline-start: 4px solid #d4af37;
 }
-.seasonal-navidad-corner-left {
-  left: 0;
-  background: radial-gradient(circle at 0 0, rgba(207, 158, 51, 0.25) 0%, transparent 65%);
-  border-top: 1.5px solid rgba(229, 184, 66, 0.4);
-  border-left: 1.5px solid rgba(229, 184, 66, 0.4);
-}
-.seasonal-navidad-corner-right {
-  right: 0;
-  background: radial-gradient(circle at 100% 0, rgba(207, 158, 51, 0.25) 0%, transparent 65%);
-  border-top: 1.5px solid rgba(229, 184, 66, 0.4);
-  border-right: 1.5px solid rgba(229, 184, 66, 0.4);
+:root[data-season-theme="navidad"] .holiday-collection :is(h2,p,a),
+:root[data-season-theme="navidad"] .holiday-service h1 { color: #fff5e6; }
+:root[data-season-theme="navidad"] .holiday-collection a,
+:root[data-season-theme="navidad"] .holiday-service a { color: #fff5e6; background: #a6192e; border-radius: .5rem; padding: .75rem 1rem; }
+:root[data-season-theme="navidad"] .holiday-load { border-top: 2px solid #d4af37; }
+@media (prefers-reduced-motion: reduce) {
+  .store-announcement span { transition: none; }
+  .holiday-load .animate-pulse { animation: none; }
 }
 
 .seasonal-streamer {
@@ -792,8 +784,7 @@ body {
 :root[data-season-intensity="subtle"] .seasonal-heart-layer .seasonal-heart:nth-child(n + 12),
 :root[data-season-intensity="subtle"] .seasonal-streamer-layer .seasonal-streamer:nth-child(n + 12),
 :root[data-season-intensity="subtle"] .seasonal-offer-layer .seasonal-offer-badge:nth-child(n + 9),
-:root[data-season-intensity="subtle"] .seasonal-ghost-layer .seasonal-ghost:nth-child(n + 6),
-:root[data-season-intensity="subtle"] .seasonal-navidad-particles .seasonal-navidad-particle:nth-child(n + 11) {
+:root[data-season-intensity="subtle"] .seasonal-ghost-layer .seasonal-ghost:nth-child(n + 6) {
   display: none;
 }
 
@@ -803,8 +794,7 @@ body {
 :root[data-season-intensity="medium"] .seasonal-heart-layer .seasonal-heart:nth-child(n + 22),
 :root[data-season-intensity="medium"] .seasonal-streamer-layer .seasonal-streamer:nth-child(n + 26),
 :root[data-season-intensity="medium"] .seasonal-offer-layer .seasonal-offer-badge:nth-child(n + 17),
-:root[data-season-intensity="medium"] .seasonal-ghost-layer .seasonal-ghost:nth-child(n + 10),
-:root[data-season-intensity="medium"] .seasonal-navidad-particles .seasonal-navidad-particle:nth-child(n + 18) {
+:root[data-season-intensity="medium"] .seasonal-ghost-layer .seasonal-ghost:nth-child(n + 10) {
   display: none;
 }
 
@@ -868,10 +858,6 @@ body {
     background-attachment: scroll !important;
   }
 
-  /* Limit mobile navidad particles to max 12 (meets mobile performance budget) */
-  .seasonal-navidad-particles .seasonal-navidad-particle:nth-child(n + 13) {
-    display: none !important;
-  }
 
   /* Deactivate 3rd ambient blob and soften blur on mobile for smooth 60fps */
   .seasonal-blob-3 {
@@ -882,11 +868,6 @@ body {
     opacity: 0.3 !important;
   }
 
-  .seasonal-navidad-corner {
-    width: 48px;
-    height: 48px;
-    opacity: 0.25;
-  }
 
   .seasonal-ribbon { width: 44px; height: 20px; top: 12px; }
   .seasonal-ball { top: 66px; right: 16px; font-size: 34px; }
@@ -906,7 +887,6 @@ body {
   .seasonal-lantern,
   .seasonal-ball,
   .seasonal-cup,
-  .seasonal-navidad-particle,
   .seasonal-overlay-entrance::after {
     animation: none !important;
     transition: none !important;
@@ -1010,17 +990,17 @@ body {
 }
 
 /* Dark mode specific backgrounds */
-:root[data-season-theme="navidad"] .dark\:bg-\[\#070617\],
-:root[data-season-theme="navidad"] .dark\:bg-\[\#060D1F\],
-:root[data-season-theme="navidad"] .dark\:bg-\[\#07122e\],
-:root[data-season-theme="navidad"] .dark\:bg-\[\#0c1222\],
+:root[data-season-theme="navidad"].dark .dark\:bg-\[\#070617\],
+:root[data-season-theme="navidad"].dark .dark\:bg-\[\#060D1F\],
+:root[data-season-theme="navidad"].dark .dark\:bg-\[\#07122e\],
+:root[data-season-theme="navidad"].dark .dark\:bg-\[\#0c1222\],
 :root[data-season-theme="navidad"].dark .bg-\[\#070617\],
 :root[data-season-theme="navidad"].dark .bg-\[\#060D1F\],
 :root[data-season-theme="navidad"].dark .bg-\[\#07122e\] {
   background-color: #07122E !important;
 }
 
-:root[data-season-theme="navidad"] .dark\:bg-\[\#0b0a1f\],
+:root[data-season-theme="navidad"].dark .dark\:bg-\[\#0b0a1f\],
 :root[data-season-theme="navidad"].dark .bg-\[\#0b0a1f\] {
   background-color: #10243B !important;
 }
@@ -1044,15 +1024,15 @@ body {
   color: #F5F1E8 !important;
 }
 
-:root[data-season-theme="navidad"] .dark\:text-\[\#5B9BD5\] {
+:root[data-season-theme="navidad"].dark .dark\:text-\[\#5B9BD5\] {
   color: #D6B46A !important;
 }
 
-:root[data-season-theme="navidad"] .dark\:text-\[\#5B8DD9\] {
+:root[data-season-theme="navidad"].dark .dark\:text-\[\#5B8DD9\] {
   color: #FDF3D7 !important;
 }
 
-:root[data-season-theme="navidad"] .dark\:text-\[\#7AAEFF\],
+:root[data-season-theme="navidad"].dark .dark\:text-\[\#7AAEFF\],
 :root[data-season-theme="navidad"] .text-\[\#7BA4D9\],
 :root[data-season-theme="navidad"] .text-\[\#9DC0E8\],
 :root[data-season-theme="navidad"] .text-\[\#C8DCEF\],

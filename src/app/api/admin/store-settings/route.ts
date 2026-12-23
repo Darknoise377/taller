@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { COOKIE_NAME } from "@/config/admin";
 import { verifyAdminToken } from "@/lib/auth";
-import type { ShippingConfig } from "@/config/shippingRates";
+import { validCampaignDates, type ShippingConfig } from "@/config/shippingRates";
 
 /**
  * PUT /api/admin/store-settings
@@ -21,6 +21,10 @@ export async function PUT(req: Request) {
 
     if (!rules || typeof rules !== "object") {
       return NextResponse.json({ error: "Datos inválidos" }, { status: 400 });
+    }
+
+    if (rules.seasonalCampaign && !validCampaignDates(rules.seasonalCampaign)) {
+      return NextResponse.json({ error: "Fechas de campaña inválidas" }, { status: 400 });
     }
 
     // Basic validation

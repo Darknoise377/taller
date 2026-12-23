@@ -1,5 +1,6 @@
 "use client";
 
+import { useStoreSeason } from "@/components/SeasonalGlobalTheme";
 import { loadPublicStoreSettings } from '@/lib/store/publicSettings';
 
 import { useEffect, useState, useMemo } from "react";
@@ -164,8 +165,9 @@ export default function HomePageOptimized({
       .catch(() => {/* Keep default visual if settings are unavailable */});
   }, []);
 
-  const campaignHref = seasonalCampaign.ctaHref.trim() || '/combos';
-  const campaignCtaLabel = seasonalCampaign.ctaLabel.trim() || 'Ver campaña';
+  const { isNavidad, active: showCampaign } = useStoreSeason();
+  const campaignHref = !showCampaign ? "/combos" : seasonalCampaign.ctaHref.trim() || '/combos';
+  const campaignCtaLabel = !showCampaign ? "Ver combos" : seasonalCampaign.ctaLabel.trim() || 'Ver campaña';
 
   return (
     <div className="min-h-screen bg-white dark:bg-[#060D1F] text-slate-900 dark:text-slate-100">
@@ -282,8 +284,8 @@ export default function HomePageOptimized({
                 ))}
               </div>
           ) : (
-            <div className="text-center py-16">
-              <p className="text-lg font-medium text-slate-500 dark:text-slate-400">
+            <div className="rounded-xl bg-slate-50 px-4 py-12 text-center text-slate-800 dark:bg-slate-900 dark:text-slate-100">
+              <p className="text-lg font-medium">
                 Consulta los repuestos disponibles en el catálogo.
               </p>
               <Link href="/products" className="underline">Ver catálogo completo</Link>
@@ -300,7 +302,7 @@ export default function HomePageOptimized({
               initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: "-80px" }}
-              className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8"
+              className="holiday-collection flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8"
             >
               <div>
                 <div className="inline-flex items-center gap-2 mb-2">
@@ -308,7 +310,7 @@ export default function HomePageOptimized({
                   <p className="text-[10px] font-bold tracking-[0.2em] text-orange-600 dark:text-orange-400 uppercase">Ofertas Especiales</p>
                 </div>
                 <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
-                  Combos y Paquetes
+                  {isNavidad ? "Combos para regalar" : "Combos y paquetes"}
                 </h2>
                 <p className="text-sm text-slate-500 dark:text-slate-400 mt-2">
                   Ahorra comprando kits completos

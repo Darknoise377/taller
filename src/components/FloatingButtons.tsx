@@ -61,6 +61,10 @@ export default function FloatingButtons() {
   if (isCheckoutPath(pathname) || pathname?.startsWith("/admin")) return null;
 
   const isProductDetail = !!pathname?.match(/^\/products\/[^/]+$/);
+  const onHome = pathname === "/";
+  const position = onHome
+    ? "right-1.5 bottom-[max(0.4rem,env(safe-area-inset-bottom))] z-[51] md:right-4 md:z-40"
+    : `right-4 z-40 ${isProductDetail ? "bottom-[calc(8.5rem+env(safe-area-inset-bottom))]" : "bottom-20"}`;
   const whatsappUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(WHATSAPP_MESSAGE)}`;
   const hasWhatsAppAI = WHATSAPP_AI_NUMBER.length > 0;
   const whatsappAIUrl = hasWhatsAppAI
@@ -69,19 +73,17 @@ export default function FloatingButtons() {
 
   return (
     <div
-      className={`fixed ${
-        isProductDetail ? "bottom-[calc(8.5rem+env(safe-area-inset-bottom))]" : "bottom-20"
-      } md:bottom-6 right-4 z-40 flex flex-col items-end gap-3 transition-opacity duration-200 ${
-        isCartModalOpen ? "opacity-0 pointer-events-none" : "opacity-100"
-      }`}
+      hidden={isCartModalOpen}
+      className={`fixed ${position} md:bottom-6 pointer-events-none ${isCartModalOpen ? "hidden" : "flex"} flex-col items-end gap-3`}
     >
       {/* Back to top */}
       <button
         onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
         aria-label="Volver arriba"
+        tabIndex={showBackToTop ? 0 : -1}
         className={`w-11 h-11 rounded-full bg-white/90 dark:bg-slate-800/90 backdrop-blur-sm border border-slate-200 dark:border-slate-700 shadow-lg flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-all duration-300 ${
           showBackToTop
-            ? "opacity-100 translate-y-0"
+            ? "opacity-100 translate-y-0 pointer-events-auto"
             : "opacity-0 translate-y-4 pointer-events-none"
         }`}
       >
@@ -89,7 +91,7 @@ export default function FloatingButtons() {
       </button>
 
       {/* WhatsApp contact group */}
-      <div ref={menuRef} className="relative flex flex-col items-end">
+      <div ref={menuRef} className="relative flex flex-col items-end pointer-events-auto">
 
         {/* Expanded options panel */}
         <AnimatePresence>
@@ -188,7 +190,7 @@ export default function FloatingButtons() {
           aria-expanded={menuOpen}
           whileHover={{ scale: 1.08 }}
           whileTap={{ scale: 0.94 }}
-          className={`w-14 h-14 rounded-full shadow-lg flex items-center justify-center transition-colors duration-300 ${
+          className={`${onHome ? "size-11 md:size-14" : "size-14"} rounded-full shadow-lg flex items-center justify-center transition-colors duration-300 ${
             menuOpen
               ? "bg-slate-700 shadow-slate-700/40"
               : "bg-[#25D366] shadow-[#25D366]/40 hover:shadow-[#25D366]/60"

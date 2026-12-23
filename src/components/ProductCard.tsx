@@ -59,7 +59,7 @@ export const ProductCard = React.memo(function ProductCard({ product, idx, prior
       return { text: `-${discountPercentage}%`, className: "bg-[#8B1E2F] text-white font-black shadow-sm" };
     }
     if (isLowStock) {
-      return { text: `¡Últimas ${product.stock}!`, className: "bg-amber-600 text-white font-bold shadow-sm" };
+      return { text: `¡Últimas ${product.stock}!`, className: "bg-amber-800 text-white font-bold shadow-sm" };
     }
     if (isNew) {
       return { text: "Nuevo", className: "bg-[#173D32] text-[#F5F1E8] font-bold border border-[#D6B46A]/40 shadow-sm" };
@@ -142,23 +142,21 @@ export const ProductCard = React.memo(function ProductCard({ product, idx, prior
           </div>
         )}
 
-        {/* Botón favoritos con target táctil accesible */}
-        <button
-          type="button"
-          aria-label={liked ? "Quitar de favoritos" : "Añadir a favoritos"}
-          onClick={(e) => {
-            e.preventDefault();
-            toggleWishlist(product.id);
-          }}
-          className="absolute top-2 right-2 sm:top-3 sm:right-3 w-9 h-9 sm:w-8 sm:h-8 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full bg-white/95 dark:bg-slate-900/95 shadow border border-slate-200/80 dark:border-slate-700 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-all duration-200 hover:scale-110 z-10 active:scale-95"
-        >
-          {liked ? (
-            <HeartSolid className="w-4 h-4 text-red-500" />
-          ) : (
-            <HeartIcon className="w-4 h-4 text-slate-500 dark:text-slate-400 hover:text-red-400 transition-colors" />
-          )}
-        </button>
       </Link>
+
+      {/* Botón favoritos con target táctil accesible */}
+      <button
+        type="button"
+        aria-label={liked ? "Quitar de favoritos" : "Añadir a favoritos"}
+        onClick={() => toggleWishlist(product.id)}
+        className="absolute top-2 right-2 sm:top-3 sm:right-3 w-9 h-9 sm:w-8 sm:h-8 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full bg-white/95 dark:bg-slate-900/95 shadow border border-slate-200/80 dark:border-slate-700 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-all duration-200 hover:scale-110 z-10 active:scale-95"
+      >
+        {liked ? (
+          <HeartSolid className="w-4 h-4 text-red-500" />
+        ) : (
+          <HeartIcon className="w-4 h-4 text-slate-500 dark:text-slate-400 hover:text-red-400 transition-colors" />
+        )}
+      </button>
 
       {/* ── Contenido ───────────────────────────── */}
       <div className="flex flex-col flex-1 p-3 sm:p-4 gap-2 sm:gap-3">
@@ -183,7 +181,7 @@ export const ProductCard = React.memo(function ProductCard({ product, idx, prior
               ${displayPrice.toLocaleString("es-CO")}
             </span>
             {originalPrice && originalPrice > displayPrice && (
-              <span className="text-xs sm:text-sm text-slate-400 dark:text-slate-500 line-through leading-none">
+              <span className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 line-through leading-none">
                 ${originalPrice.toLocaleString("es-CO")}
               </span>
             )}
@@ -198,7 +196,7 @@ export const ProductCard = React.memo(function ProductCard({ product, idx, prior
               Envío gratis
             </div>
           ) : (
-            <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">
+            <p className="text-[10px] text-slate-600 dark:text-slate-400 mt-1">
               Envío desde ${minShippingRate.toLocaleString("es-CO")}
             </p>
           )}
@@ -207,7 +205,7 @@ export const ProductCard = React.memo(function ProductCard({ product, idx, prior
         {/* Opciones de medida (Solo se muestra si hay información) */}
         {hasSizes && (
           <div className="hidden sm:block">
-            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-600 dark:text-slate-400 mb-1">
               Medida
             </p>
             <div className="flex flex-wrap gap-1">
@@ -241,7 +239,7 @@ export const ProductCard = React.memo(function ProductCard({ product, idx, prior
         {/* Opciones de compatibilidad (Solo se muestra si hay información) */}
         {hasColors && (
           <div className="hidden sm:block">
-            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-600 dark:text-slate-400 mb-1">
               Compatibilidad
             </p>
             <div className="flex flex-wrap gap-1">

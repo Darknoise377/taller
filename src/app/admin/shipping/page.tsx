@@ -15,6 +15,7 @@ import {
 import {
   DEFAULT_SEASONAL_CAMPAIGN,
   DEFAULT_SHIPPING_CONFIG,
+  validCampaignDates,
   type SeasonalVisualIntensity,
   type SeasonalThemeKey,
   type ShippingConfig,
@@ -89,6 +90,10 @@ export default function ShippingSettingsPage() {
 
   // ── Save ──────────────────────────────────────────────────────────────────
   const handleSave = async () => {
+    if (config.seasonalCampaign && !validCampaignDates(config.seasonalCampaign)) {
+      setToast({ ok: false, msg: "Revisa las fechas de inicio y fin de la campaña." });
+      return;
+    }
     setSaving(true);
     setToast(null);
     try {
@@ -400,6 +405,20 @@ export default function ShippingSettingsPage() {
               ))}
             </select>
           </div>
+
+          {(["startsOn", "endsOn"] as const).map(field => (
+            <label key={field} className="grid gap-2 text-sm">
+              {field === "startsOn" ? "Inicio de campaña" : "Último día de campaña"} (hora de Colombia)
+              <input type="date" value={seasonalCampaign[field] ?? ""}
+                onChange={event => updateSeasonal(field, event.target.value)}
+                className="rounded-lg border border-gray-300 bg-transparent p-2 dark:border-gray-600" />
+            </label>
+          ))}
+          <label className="md:col-span-2 flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={seasonalCampaign.animationsEnabled !== false}
+              onChange={event => updateSeasonal("animationsEnabled", event.target.checked)} />
+            Animar la iluminación y la decoración de temporada
+          </label>
 
           <div className="md:col-span-2">
             <label className="block text-xs font-medium text-gray-500 dark:text-slate-400 mb-1.5">
