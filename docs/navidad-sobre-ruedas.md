@@ -18,6 +18,7 @@ La portada anterior cargaba una foto externa de fondo con varias capas de ilumin
 - **Movimiento.** Una capa de luz varía lentamente en opacidad dentro de la fotografía. El navegador la detiene al salir de pantalla, ocultar la pestaña, seleccionar intensidad sutil, desactivar la animación o solicitar movimiento reducido. El área decorativa deja pasar los eventos de puntero.
 - **Componentes.** `SearchHero`, `HolidayLights` y `globals.css` definen la portada. `StorefrontShell` y `SeasonalGlobalTheme` comparten la campaña con `Navbar`, `DynamicFooter`, `AnnouncementBar`, `HomePageOptimized` y `QuickFilters`. `FloatingButtons` ajusta el contacto móvil. Las páginas de taller y carga de productos adoptan los acentos estacionales. Los controles y las reglas de fecha están en `admin/shipping`, `api/admin/store-settings` y `config/shippingRates.ts`.
 - **Catálogo y accesibilidad.** En `ProductCard`, favoritos es un botón independiente del enlace de la foto y se hace visible al recibir foco por teclado. Se oscurecieron los textos secundarios y la etiqueta de pocas unidades en el tema claro. Las reglas navideñas de fondo y precio del modo oscuro ahora requieren que ese modo esté activo.
+- **Botones visibles.** El 23 de diciembre se corrigieron las reglas de color de los degradados navideños. Usaban el formato de Tailwind 3 y, con Tailwind 4, «Comprar», «Añadir al carrito» y los encabezados quedaban transparentes en el tema de Navidad. `tests/seasonalCampaign.test.ts` vigila ese formato.
 
 ## Gestión de la campaña
 

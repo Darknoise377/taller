@@ -932,43 +932,17 @@ body {
 }
 
 /* ── 3. Gradient Brand Mapping ────────────────────────────────────────────── */
-:root[data-season-theme="navidad"] .from-\[\#0A2A66\] {
-  --tw-gradient-from: #0e3d2f var(--tw-gradient-from-position) !important;
-  --tw-gradient-to: rgb(14 61 47 / 0) var(--tw-gradient-to-position) !important;
-  --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position)) !important;
-}
-
-:root[data-season-theme="navidad"] .from-\[\#050F2C\] {
-  --tw-gradient-from: #05140f var(--tw-gradient-from-position) !important;
-  --tw-gradient-to: rgb(5 20 15 / 0) var(--tw-gradient-to-position) !important;
-  --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position)) !important;
-}
-
-:root[data-season-theme="navidad"] .to-\[\#2E5FA7\],
-:root[data-season-theme="navidad"] .to-\[\#0d3580\] {
-  --tw-gradient-to: #721422 var(--tw-gradient-to-position) !important;
-}
-
-:root[data-season-theme="navidad"] .to-\[\#5B9BD5\] {
-  --tw-gradient-to: #cf9e33 var(--tw-gradient-to-position) !important;
-}
-
-:root[data-season-theme="navidad"] .via-\[\#153B82\],
-:root[data-season-theme="navidad"] .via-\[\#0A2A66\] {
-  --tw-gradient-via: #165640 var(--tw-gradient-via-position) !important;
-  --tw-gradient-stops: var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-via) var(--tw-gradient-via-position), var(--tw-gradient-to) var(--tw-gradient-to-position) !important;
-}
-
+/* Tailwind 4 registers these variables as a single <color>: any other value turns the gradient, and every white button on it, transparent. */
+:root[data-season-theme="navidad"] .from-\[\#0A2A66\],
 :root[data-season-theme="navidad"] .from-blue-600,
-:root[data-season-theme="navidad"] .from-blue-700 {
-  --tw-gradient-from: #0e3d2f var(--tw-gradient-from-position) !important;
-  --tw-gradient-to: rgb(14 61 47 / 0) var(--tw-gradient-to-position) !important;
-  --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position)) !important;
-}
-
-:root[data-season-theme="navidad"] .to-purple-600 {
-  --tw-gradient-to: #721422 var(--tw-gradient-to-position) !important;
-}
+:root[data-season-theme="navidad"] .from-blue-700 { --tw-gradient-from: #0e3d2f !important; }
+:root[data-season-theme="navidad"] .from-\[\#050F2C\] { --tw-gradient-from: #05140f !important; }
+:root[data-season-theme="navidad"] .via-\[\#153B82\],
+:root[data-season-theme="navidad"] .via-\[\#0A2A66\] { --tw-gradient-via: #165640 !important; }
+:root[data-season-theme="navidad"] .to-\[\#2E5FA7\],
+:root[data-season-theme="navidad"] .to-\[\#0d3580\],
+:root[data-season-theme="navidad"] .to-purple-600 { --tw-gradient-to: #721422 !important; }
+:root[data-season-theme="navidad"] .to-\[\#5B9BD5\] { --tw-gradient-to: #cf9e33 !important; }
 
 /* ── 4. Solid Brand Backgrounds ──────────────────────────────────────────── */
 :root[data-season-theme="navidad"] .bg-\[\#0A2A66\] {
