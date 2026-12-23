@@ -1,11 +1,11 @@
 "use client";
 
-import { loadPublicStoreSettings } from '@/lib/store/publicSettings';
-
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { useShippingConfig } from "@/hooks/useShippingConfig";
 import {
   DEFAULT_SEASONAL_CAMPAIGN,
   campaignInSeason,
+  colombiaDay,
   type SeasonalCampaignConfig,
   type SeasonalThemeKey,
   type SeasonalVisualIntensity,
@@ -14,13 +14,26 @@ import {
 const SeasonContext = createContext({ isNavidad: true, canToggleChristmas: true, active: true });
 export const useStoreSeason = () => useContext(SeasonContext);
 
-export default function SeasonalGlobalTheme({ children }: { children: ReactNode }) {
-  const [today, setToday] = useState("");
-  useEffect(() => {
+/**
+ * The cover and the colours depend on this attribute, so it is set while the browser reads the page, before painting.
+ * It checks the date again because a saved page can be older than the last day of the campaign.
+ */
+const themeScript = ({ enabled, key, startsOn, endsOn }: SeasonalCampaignConfig) => `(() => {
+const campaign = ${JSON.stringify({ enabled, key, startsOn, endsOn }).replace(/</g, "\\u003c")};
+let theme = (${campaignInSeason})(campaign, (${colombiaDay})()) ? campaign.key : "none";
+try { if (theme === "navidad" && localStorage.getItem("ar-season-theme") === "none") theme = "none"; } catch {}
+document.documentElement.dataset.seasonTheme = theme;
+})()`;
+
+export default function SeasonalGlobalTheme({ children, today: serverDay }: { children: ReactNode; today: string }) {
+  const [today, setToday] = useState(serverDay);
+  // The script above already applied the real day and the visitor's choice. Both are read before painting:
+  // later, the theme of the first render would flash over it.
+  useLayoutEffect(() => {
     let timer: number;
     const update = () => {
       const now = Date.now();
-      const day = new Date(now - 5 * 3600000).toISOString().slice(0, 10);
+      const day = colombiaDay(now);
       setToday(day);
       window.clearTimeout(timer);
       timer = window.setTimeout(update, Date.parse(day + "T05:00:00Z") + 86400000 - now + 50);
@@ -29,12 +42,12 @@ export default function SeasonalGlobalTheme({ children }: { children: ReactNode 
     document.addEventListener("visibilitychange", update);
     return () => { window.clearTimeout(timer); document.removeEventListener("visibilitychange", update); };
   }, []);
-  const [campaign, setCampaign] = useState<SeasonalCampaignConfig>(DEFAULT_SEASONAL_CAMPAIGN);
+  const campaign = useShippingConfig().config.seasonalCampaign ?? DEFAULT_SEASONAL_CAMPAIGN;
   const [userChoice, setUserChoice] = useState<SeasonalThemeKey | null>(null);
   const [showEntrance, setShowEntrance] = useState(true);
 
   // Load user preference from localStorage or listen to theme change event
-  useEffect(() => {
+  useLayoutEffect(() => {
     try {
       const stored = localStorage.getItem("ar-season-theme");
       if (stored === "navidad" || stored === "none") {
@@ -58,20 +71,6 @@ export default function SeasonalGlobalTheme({ children }: { children: ReactNode 
   useEffect(() => {
     const timer = window.setTimeout(() => setShowEntrance(false), 5000);
     return () => window.clearTimeout(timer);
-  }, []);
-
-  useEffect(() => {
-    let mounted = true;
-    loadPublicStoreSettings()
-      .then((data) => {
-        const raw = data?.seasonalCampaign ?? data?.shippingRules?.seasonalCampaign;
-        if (!mounted || !raw || typeof raw !== "object") return;
-        setCampaign((prev) => ({ ...prev, ...raw }));
-      })
-      .catch(() => {
-        // Keep defaults when settings are unavailable.
-      });
-    return () => { mounted = false; };
   }, []);
 
   const scheduled = campaignInSeason(campaign, today) ? campaign.key : "none";
@@ -119,6 +118,7 @@ export default function SeasonalGlobalTheme({ children }: { children: ReactNode 
 
   return (
     <SeasonContext.Provider value={season}>
+      <script suppressHydrationWarning dangerouslySetInnerHTML={{ __html: themeScript(campaign) }} />
       {children}
       {activeKey !== "none" && activeKey !== "navidad" && (
         <div

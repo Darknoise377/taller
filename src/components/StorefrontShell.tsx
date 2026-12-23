@@ -13,12 +13,12 @@ import FloatingCombos from '@/components/FloatingCombos';
 import { ShippingConfigProvider } from '@/hooks/useShippingConfig';
 import type { ShippingConfig } from '@/config/shippingRates';
 
-export default function StorefrontShell({ children, shipping }: { children: React.ReactNode; shipping: ShippingConfig }) {
+export default function StorefrontShell({ children, shipping, today }: { children: React.ReactNode; shipping: ShippingConfig; today: string }) {
   return (
     <CustomerAuthProvider initialUser={null}>
       <ShippingConfigProvider initial={shipping}>
         <CartProvider>
-          <SeasonalGlobalTheme>
+          <SeasonalGlobalTheme today={today}>
             <AnnouncementBar />
             <ConditionalNavbar />
             <main id="main-content" className="pb-24 md:pb-0">

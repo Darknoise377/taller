@@ -33,6 +33,10 @@ export interface SeasonalCampaignConfig {
 }
 
 
+export function colombiaDay(now = Date.now()) {
+  return new Date(now - 5 * 3600000).toISOString().slice(0, 10);
+}
+
 /** Inclusive commercial dates, evaluated in Colombian local time. */
 export function campaignInSeason(campaign: SeasonalCampaignConfig, today: string) {
   return campaign.enabled && (!campaign.startsOn || today >= campaign.startsOn)

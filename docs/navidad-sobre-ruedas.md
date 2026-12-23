@@ -26,7 +26,7 @@ En **Administración → Envíos → Temporada visual del Home**, selecciona Nav
 
 Mientras la campaña está vigente, el visitante puede alternar entre Navidad y el tema clásico desde la cabecera. Su preferencia se conserva en ese navegador. Si se deshabilita la campaña o termina su vigencia, prevalece la configuración de la tienda.
 
-La primera respuesta usa la campaña predeterminada del proyecto. Las preferencias locales y la configuración guardada se aplican al cargar el cliente. Con una configuración distinta a la predeterminada y una conexión lenta puede verse brevemente el tema inicial.
+La primera respuesta ya usa la campaña guardada y el día en Colombia. La portada y los colores se deciden antes de pintar, con la fecha del visitante y su preferencia, aunque la página guardada sea de otro día. Las páginas se renuevan cada hora: justo después de terminar la campaña, la primera visita a una página puede ver por un momento los textos navideños de la barra de avisos y del pie. Quien eligió el tema clásico también puede ver esos textos mientras carga la página.
 
 ## Pruebas del 5 de diciembre de 2026
 

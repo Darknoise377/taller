@@ -1,9 +1,9 @@
 "use client";
 
 import { useStoreSeason } from "@/components/SeasonalGlobalTheme";
-import { loadPublicStoreSettings } from '@/lib/store/publicSettings';
+import { useShippingConfig } from '@/hooks/useShippingConfig';
 
-import { useEffect, useState, useMemo } from "react";
+import { useState, useMemo } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import dynamic from "next/dynamic";
@@ -24,7 +24,6 @@ import { ProductCard } from '@/components/ProductCard';
 import ComboCard from '@/components/ComboCard';
 import {
   DEFAULT_SEASONAL_CAMPAIGN,
-  type SeasonalCampaignConfig,
 } from '@/config/shippingRates';
 import { PRODUCT_CATEGORIES } from "@/constants/productCategories";
 
@@ -127,9 +126,7 @@ export default function HomePageOptimized({
   searchHero,
 }: HomePageClientProps) {
   const [categories] = useState<CategoryItem[]>(initialCategories);
-  const [seasonalCampaign, setSeasonalCampaign] = useState<SeasonalCampaignConfig>(
-    DEFAULT_SEASONAL_CAMPAIGN,
-  );
+  const seasonalCampaign = useShippingConfig().config.seasonalCampaign ?? DEFAULT_SEASONAL_CAMPAIGN;
   const [quickViewProduct, setQuickViewProduct] = useState<ProductType | null>(null);
 
   const priorityCategorySlugs = useMemo(() => [
@@ -154,16 +151,6 @@ export default function HomePageOptimized({
     });
     return list;
   }, [categories, priorityCategorySlugs]);
-
-  useEffect(() => {
-    loadPublicStoreSettings()
-      .then((data) => {
-        const fromApi = data?.seasonalCampaign ?? data?.shippingRules?.seasonalCampaign;
-        if (!fromApi || typeof fromApi !== 'object') return;
-        setSeasonalCampaign((prev) => ({ ...prev, ...fromApi }));
-      })
-      .catch(() => {/* Keep default visual if settings are unavailable */});
-  }, []);
 
   const { isNavidad, active: showCampaign } = useStoreSeason();
   const campaignHref = !showCampaign ? "/combos" : seasonalCampaign.ctaHref.trim() || '/combos';

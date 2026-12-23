@@ -9,8 +9,11 @@ import { Toaster } from 'sonner';
 import { ThemeProvider } from "./theme-provider";
 import { getBaseUrl, getBaseUrlAsUrl } from "@/lib/site";
 import { SITE_NAME, SITE_DESCRIPTION, SITE_KEYWORDS } from "@/lib/seo/brand";
-import { DEFAULT_SHIPPING_CONFIG } from "@/config/shippingRates";
+import { DEFAULT_SHIPPING_CONFIG, colombiaDay } from "@/config/shippingRates";
 import { getShippingConfig } from "@/lib/store/getShippingConfig";
+
+// Every page knows the day it was written: none may keep a finished campaign for long.
+export const revalidate = 3600;
 
 const inter = Inter({ subsets: ["latin"], display: "swap" });
 
@@ -155,7 +158,7 @@ return (
             type="application/ld+json"
             dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }}
           />
-          <RouteShell shipping={shipping}>{children}</RouteShell>
+          <RouteShell shipping={shipping} today={colombiaDay()}>{children}</RouteShell>
           <Toaster position="top-center" richColors closeButton />
           {process.env.NODE_ENV === 'production' && <SpeedInsights />}
           {process.env.NODE_ENV === 'production' && <Analytics />}
