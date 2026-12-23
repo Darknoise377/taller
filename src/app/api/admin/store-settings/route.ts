@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
+import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { COOKIE_NAME } from "@/config/admin";
 import { verifyAdminToken } from "@/lib/auth";
@@ -43,6 +44,8 @@ export async function PUT(req: Request) {
       create: { id: 1, shippingRules: rules as object },
       update: { shippingRules: rules as object },
     });
+    // Every storefront page is saved with these amounts.
+    revalidatePath("/", "layout");
 
     return NextResponse.json({ ok: true });
   } catch (error) {

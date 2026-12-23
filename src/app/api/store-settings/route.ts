@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { getShippingConfig } from "@/lib/store/getShippingConfig";
-import { DEFAULT_SHIPPING_CONFIG } from "@/config/shippingRates";
 
 /**
  * GET /api/store-settings
@@ -17,12 +16,7 @@ export async function GET() {
     );
   } catch (error) {
     console.error("Error loading store settings:", error);
-    return NextResponse.json(
-      {
-        shippingRules: DEFAULT_SHIPPING_CONFIG,
-        seasonalCampaign: DEFAULT_SHIPPING_CONFIG.seasonalCampaign,
-      },
-      { status: 200 },
-    );
+    // Never the defaults: the page would swap the saved amounts for them.
+    return NextResponse.json({ error: "Configuración no disponible" }, { status: 503 });
   }
 }

@@ -9,6 +9,8 @@ import { Toaster } from 'sonner';
 import { ThemeProvider } from "./theme-provider";
 import { getBaseUrl, getBaseUrlAsUrl } from "@/lib/site";
 import { SITE_NAME, SITE_DESCRIPTION, SITE_KEYWORDS } from "@/lib/seo/brand";
+import { DEFAULT_SHIPPING_CONFIG } from "@/config/shippingRates";
+import { getShippingConfig } from "@/lib/store/getShippingConfig";
 
 const inter = Inter({ subsets: ["latin"], display: "swap" });
 
@@ -119,11 +121,16 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const shipping = await getShippingConfig().catch((error) => {
+    console.error("Error loading store settings:", error);
+    return DEFAULT_SHIPPING_CONFIG;
+  });
+
 return (
     <html lang="es" suppressHydrationWarning>
       <head>
@@ -148,7 +155,7 @@ return (
             type="application/ld+json"
             dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }}
           />
-          <RouteShell>{children}</RouteShell>
+          <RouteShell shipping={shipping}>{children}</RouteShell>
           <Toaster position="top-center" richColors closeButton />
           {process.env.NODE_ENV === 'production' && <SpeedInsights />}
           {process.env.NODE_ENV === 'production' && <Analytics />}
