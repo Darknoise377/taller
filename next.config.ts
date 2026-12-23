@@ -3,6 +3,9 @@ import bundleAnalyzer from '@next/bundle-analyzer';
 
 const withBundleAnalyzer = bundleAnalyzer({ enabled: process.env.ANALYZE === 'true' });
 
+// mlstatic.com sirve las fotos publicadas en Mercado Libre, que se comparan en la ficha.
+const IMAGE_SOURCES = "img-src 'self' data: blob: https://res.cloudinary.com https://placehold.co https://picsum.photos https://images.unsplash.com https://*.mlstatic.com";
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
 
@@ -66,7 +69,7 @@ const nextConfig: NextConfig = {
           "default-src 'self'",
           "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
           "style-src 'self' 'unsafe-inline'",
-          "img-src 'self' data: blob: https://res.cloudinary.com https://placehold.co https://picsum.photos https://images.unsplash.com",
+          IMAGE_SOURCES,
           "media-src 'self' https://res.cloudinary.com",
           "font-src 'self' data:",
           "connect-src 'self' https://res.cloudinary.com https://api.cloudinary.com",
@@ -99,7 +102,7 @@ const nextConfig: NextConfig = {
               "default-src 'self'",
               "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
               "style-src 'self' 'unsafe-inline'",
-              "img-src 'self' data: blob: https://res.cloudinary.com https://placehold.co https://picsum.photos https://images.unsplash.com",
+              IMAGE_SOURCES,
               "media-src 'self' https://res.cloudinary.com",
               "font-src 'self' data:",
               "connect-src 'self' https://res.cloudinary.com https://api.cloudinary.com",

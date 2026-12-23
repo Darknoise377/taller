@@ -1,9 +1,10 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import type { Prisma } from '@prisma/client';
 import { createAndStoreEmbedding } from '@/lib/embeddings';
 import { generateProductSlug } from '@/lib/seo/slug';
-import { updateStockAndPrice, syncCombosContainingProduct } from '@/lib/meli/sync';
+import { assertListingClosed, updateStockAndPrice, syncCombosContainingProduct } from '@/lib/meli/sync';
+import { ChannelError } from '@/lib/meli/editorial';
 
 function buildProductText(p: { name: string; description: string; sku?: string | null; tags?: string[]; diagramNumber?: string | null; category: string }): string {
   return [p.name, p.category, p.description, p.sku ? `SKU: ${p.sku}` : '', (p.tags ?? []).join(', '), p.diagramNumber ? `Diagrama: ${p.diagramNumber}` : ''].filter(Boolean).join(' | ');
@@ -123,8 +124,8 @@ export async function PUT(req: Request, context: { params: Promise<{ id: string 
       sourceId: updatedProduct.id,
     }).catch((e) => console.error('[embed] product update:', e));
 
-    // Sincronización omnicanal automática con Mercado Libre (en segundo plano)
-    void (async () => {
+    // Sincronización con Mercado Libre después de responder. Sin after() el servidor puede cortarla.
+    after(async () => {
       try {
         const listing = await prisma.meliListing.findUnique({ where: { productId: id } });
         if (listing || updatedProduct.meliExport) {
@@ -134,7 +135,7 @@ export async function PUT(req: Request, context: { params: Promise<{ id: string 
       } catch (e) {
         console.warn(`[products/update] MeLi auto-sync failed for ${id}:`, e);
       }
-    })();
+    });
 
     return NextResponse.json(updatedProduct);
   } catch (error) {
@@ -169,12 +170,14 @@ export async function DELETE(_: Request, context: { params: Promise<{ id: string
       );
     }
 
+    await assertListingClosed({ productId });
     await prisma.product.delete({ where: { id: productId } });
 
     return NextResponse.json({
       message: `✅ Producto con ID ${id} eliminado correctamente`,
     });
   } catch (error) {
+    if (error instanceof ChannelError) return NextResponse.json({ error: error.message }, { status: 409 });
     console.error('Error al eliminar producto:', error);
     return NextResponse.json({ error: 'Error al eliminar producto' }, { status: 500 });
   }

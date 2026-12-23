@@ -13,8 +13,9 @@ export interface CategoryAuditResult {
 }
 
 const NON_MOTO_DOMAIN_TERMS = /agr[ií]cola|agro|tractor|marin|n[aá]utic|aeron|industrial|electrodom[eé]stico|computaci[oó]n|celular/i;
-const MOTO_TERMS = /moto|cuatriciclo|cuatrimoto|atv|scooter|motocicleta/i;
-const CAR_TERMS = /carros? y camionetas?|autom[oó]vil|veh[ií]culos pesados|camiones/i;
+// Whole words: "Motor" is also a section of car parts.
+const MOTO_TERMS = /\b(?:motos?|motocicletas?|cuatrimotos?|cuatriciclos?|atv|scooters?)\b/i;
+const CAR_TERMS = /carros? y camionetas?|autom[oó]vil|veh[ií]culos pesados|l[ií]nea pesada|camiones/i;
 
 // Keyword mappings for local categories to detect obvious category cross-overs
 const CATEGORY_KEYWORDS: Record<string, RegExp> = {
@@ -68,7 +69,7 @@ export function auditProductCategory(params: {
     return {
       status: 'mismatch',
       label: 'Sección Carros',
-      reason: `Publicado en «${meliCategoryName}» dentro de Carros y Camionetas. Debe trasladarse a Repuestos Motos.`,
+      reason: `Publicado en «${meliCategoryName}», una sección de carros o línea pesada. Debe trasladarse a Repuestos Motos.`,
       isMotoDomain: false,
       needsCorrection: true,
     };

@@ -24,6 +24,8 @@ export function normalizeListingType(value: string) {
 }
 
 export interface PriceSettings {
+  fixedCostMode?: string;
+  logisticType?: string | null;
   extraMarginPercent: number;
   fixedCostCOP: number;
   defaultListingType: string;
@@ -31,7 +33,28 @@ export interface PriceSettings {
   freeShippingThresholdCOP?: number;
 }
 
+export function priceBasis(base: number, cost?: number | null) {
+  return Math.max(base, cost ?? 0);
+}
+
+export function comboBasis(base: number, lines: { quantity: number; product?: { cost?: number | null } }[]) {
+  const known = lines.reduce((total, line) => total + Math.max(0, line.product?.cost ?? 0) * line.quantity, 0);
+  return priceBasis(base, known);
+}
+
+export function pricingKey(settings: PriceSettings) {
+  return JSON.stringify([settings.fixedCostMode, settings.fixedCostCOP, settings.extraMarginPercent,
+    settings.meliShippingCostCOP, settings.freeShippingThresholdCOP, settings.logisticType, settings.defaultListingType]);
+}
+
 export function quoteListing(base: number, settings: PriceSettings, type?: string | null) {
+  if (settings.fixedCostMode === 'shipping') {
+    const low = calculateMeliPriceSync(base, type || settings.defaultListingType, settings.extraMarginPercent,
+      0, settings.fixedCostCOP, settings.freeShippingThresholdCOP, true);
+    if (low.meliPrice < (settings.freeShippingThresholdCOP ?? 60000)) return { ...low, hasFreeShipping: false };
+    return calculateMeliPriceSync(base, type || settings.defaultListingType, settings.extraMarginPercent,
+      0, Math.max(settings.fixedCostCOP, settings.meliShippingCostCOP ?? 10000), settings.freeShippingThresholdCOP, true);
+  }
   return calculateMeliPriceSync(base, type || settings.defaultListingType, settings.extraMarginPercent,
     settings.fixedCostCOP, settings.meliShippingCostCOP, settings.freeShippingThresholdCOP);
 }
@@ -46,6 +69,8 @@ export function calculateMeliPriceSync(
   freeShippingThresholdCOP = 60000,
   forceShipping?: boolean,
 ): MeliPriceResult {
+  if (![productPrice, extraMarginPercent, fixedCostCOP, meliShippingCostCOP, freeShippingThresholdCOP]
+    .every(value => Number.isFinite(value) && value >= 0)) throw new Error('Valores de precio inválidos');
   listingType = normalizeListingType(listingType);
   const meliCommissionRate = MELI_COMMISSION_RATES[listingType] ?? 16.5;
   const totalRate = meliCommissionRate + extraMarginPercent;

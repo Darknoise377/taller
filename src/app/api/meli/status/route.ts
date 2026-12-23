@@ -11,8 +11,9 @@ import { COOKIE_NAME } from '@/config/admin';
 async function requireAdmin() {
   const cookieStore = await cookies();
   const token = cookieStore.get(COOKIE_NAME)?.value;
-  if (!token) throw new Response('No autorizado', { status: 401 });
-  await verifyAdminToken(token);
+  const denied = new Response('No autorizado', { status: 401 });
+  if (!token) throw denied;
+  await verifyAdminToken(token).catch(() => { throw denied; });
 }
 
 export async function GET() {

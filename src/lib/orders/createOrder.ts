@@ -6,7 +6,8 @@ import { buildWompiCheckoutUrl } from '@/lib/payments/wompi';
 import { applyFlashSalesToProducts } from '@/lib/store/productPrices';
 import { getShippingConfig } from '@/lib/store/getShippingConfig';
 import { calculateDiscountedTotal, clampPercentage, normalizeAmount } from '@/utils/formatCurrency';
-import { updateStockAndPrice, syncCombosContainingProduct, updateComboStockAndPrice } from '@/lib/meli/sync';
+import { enqueueStock } from '@/lib/meli/inventory';
+import { drainMeliJobs } from '@/lib/meli/jobs';
 
 export type CreateOrderErrorCode =
   | 'PAYMENT_UNAVAILABLE'
@@ -402,6 +403,7 @@ export async function createOrderWithStock(input: CreateOrderInput): Promise<Cre
       }
     }
 
+    await enqueueStock(tx, Array.from(stockQuantities.keys()), orderComboLines.map(line => line.comboId));
     return tx.order.create({
       data: {
         ...(input.referenceCode ? { referenceCode: input.referenceCode } : {}),
@@ -496,35 +498,8 @@ export async function createOrderWithStock(input: CreateOrderInput): Promise<Cre
         })
       : undefined;
 
-  // Sincronización omnicanal automática de inventario con Mercado Libre (en background)
-  void (async () => {
-    try {
-      const affectedProductIds = Array.from(stockQuantities.keys());
-      for (const pId of affectedProductIds) {
-        try {
-          const pListing = await prisma.meliListing.findUnique({ where: { productId: pId } });
-          if (pListing) {
-            await updateStockAndPrice(pId);
-          }
-          await syncCombosContainingProduct(pId);
-        } catch (e) {
-          console.warn(`[createOrder] MeLi auto-sync failed for product ${pId}:`, e);
-        }
-      }
-      for (const cLine of orderComboLines) {
-        try {
-          const cListing = await prisma.meliListing.findUnique({ where: { comboId: cLine.comboId } });
-          if (cListing) {
-            await updateComboStockAndPrice(cLine.comboId);
-          }
-        } catch (e) {
-          console.warn(`[createOrder] MeLi auto-sync failed for combo ${cLine.comboId}:`, e);
-        }
-      }
-    } catch (err) {
-      console.warn('[createOrder] MeLi omnichannel sync failed:', err);
-    }
-  })();
+  // A serverless shutdown cannot lose work already committed with the sale.
+  void drainMeliJobs(6).catch(err => console.warn('[createOrder] MeLi pendiente de sincronización', err));
 
   return { order, wompiPaymentUrl };
 }

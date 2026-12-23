@@ -28,9 +28,10 @@ import './meli.css';
 import esES from 'antd/locale/es_ES';
 import type { ColumnsType } from 'antd/es/table';
 import { formatCurrency } from '@/utils/formatCurrency';
-import { quoteListing, normalizeListingType } from '@/lib/meli/priceModel';
+import { quoteListing, normalizeListingType, priceBasis } from '@/lib/meli/priceModel';
 import type { MeliSyncFilter } from '@/lib/meli/listingStatus';
 
+import MeliControl from './components/MeliControl';
 import MeliTabBar from './components/MeliTabBar';
 import type { MeliTabId } from './components/MeliTabBar';
 import MeliProductsTab from './components/MeliProductsTab';
@@ -39,6 +40,7 @@ import MeliSalesTab from './components/MeliSalesTab';
 import MeliNetReportTab from './components/MeliNetReportTab';
 import MeliConfigTab from './components/MeliConfigTab';
 import MeliCategoryModal from './components/MeliCategoryModal';
+import { syncedMessage, type SyncFailure } from './components/syncFeedback';
 
 import type {
   MeliStatus,
@@ -48,7 +50,17 @@ import type {
   MeliOrderRow,
 } from './types';
 
+const MeliPlan = React.lazy(() => import('./components/MeliPlan'));
+const MeliSheets = React.lazy(() => import('./components/MeliSheets'));
+const MeliService = React.lazy(() => import('./components/MeliService'));
+const MeliCampaigns = React.lazy(() => import('./components/MeliCampaigns'));
 const { Text } = Typography;
+
+const CONNECTION_ERRORS: Record<string, string> = {
+  access_denied: 'Cancelaste la autorización en Mercado Libre.',
+  unauthorized: 'Tu sesión de administrador venció. Vuelve a iniciar sesión y conecta la cuenta.',
+  missing_code_verifier: 'La solicitud de conexión venció. Pulsa Conectar otra vez.',
+};
 
 function healthIcon(health?: string) {
   if (health === 'ok') return <CheckCircleOutlined className="text-green-600" />;
@@ -68,6 +80,9 @@ export default function AdminMeliPage() {
   const [orders, setOrders] = useState<MeliOrderRow[]>([]);
   const [orderDateRange, setOrderDateRange] = useState<[string, string] | null>(null);
   const [ordersLoading, setOrdersLoading] = useState(true);
+  const [startWithCosts,setStartWithCosts] = useState(false);
+  const [periodDays, setPeriodDays] = useState(30);
+  const [asOf, setAsOf] = useState(() => Date.now());
   const [ordersError, setOrdersError] = useState(false);
   const [configLoading, setConfigLoading] = useState(false);
   const [syncingAll, setSyncingAll] = useState(false);
@@ -76,6 +91,9 @@ export default function AdminMeliPage() {
   const [syncingRow, setSyncingRow] = useState<string | null>(null);
   const [syncingOrders, setSyncingOrders] = useState(false);
   const [syncingAutoNow, setSyncingAutoNow] = useState(false);
+  const [sheetKey, setSheetKey] = useState<string>();
+  const [syncErrors, setSyncErrors] = useState<SyncFailure[]>([]);
+  const [returnId,setReturnId]=useState<string>();
   const [activeTab, setActiveTab] = useState<MeliTabId>('products');
   const [editProductModalOpen, setEditProductModalOpen] = useState(false);
   const [iframeLoaded, setIframeLoaded] = useState(false);
@@ -103,6 +121,8 @@ export default function AdminMeliPage() {
         form.setFieldsValue({
           extraMarginPercent: cfg.extraMarginPercent,
           fixedCostCOP: cfg.fixedCostCOP,
+          fixedCostMode: cfg.fixedCostMode ?? 'unconfirmed',
+          logisticType: cfg.logisticType,
           defaultListingType: normalizeListingType(cfg.defaultListingType),
           meliShippingCostCOP: cfg.meliShippingCostCOP,
           freeShippingThresholdCOP: cfg.freeShippingThresholdCOP,
@@ -138,6 +158,7 @@ export default function AdminMeliPage() {
       const res = await fetch('/api/admin/meli/orders');
       if (!res.ok) throw new Error('No se pudieron cargar las órdenes');
       const data = await res.json();
+      setAsOf(Date.now());
       setOrders(data.orders || []);
     } catch {
       setOrdersError(true);
@@ -156,8 +177,8 @@ export default function AdminMeliPage() {
       const res = await fetch('/api/admin/meli/orders', { method: 'POST' });
       const body = await res.json();
       if (res.ok) {
-        message.success(`Órdenes importadas: ${body.synced} nueva(s)`);
-        if (body.errors?.length) message.warning(`No se pudieron importar ${body.errors.length} órdenes`);
+        message.success(`Órdenes encoladas: ${body.synced} · Tareas procesadas: ${body.completed}`);
+        if (body.errors) message.warning(`${body.errors} tareas pendientes de revisión`);
         await loadOrders();
       } else {
         message.error(body.error ?? 'Error al importar órdenes');
@@ -171,13 +192,14 @@ export default function AdminMeliPage() {
 
   const handleTriggerAutoSync = async () => {
     setSyncingAutoNow(true);
-    message.loading({ content: 'Ejecutando sincronización automática integral...', key: 'auto-sync' });
+    message.loading({ content: 'Sincronizando pedidos e inventario…', key: 'auto-sync' });
     try {
       const res = await fetch('/api/cron/meli-sync', { method: 'POST' });
       const data = await res.json();
       if (res.ok) {
-        message.success({
-          content: `¡Auto-Sync completado! ${data.syncedProducts ?? 0} producto(s), ${data.syncedCombos ?? 0} combo(s) y ${data.newOrders ?? 0} orden(es) sincronizadas. 🚀`,
+        message.open({
+          type: data.ok ? 'success' : 'warning',
+          content: `Inventario actualizado: ${data.syncedProducts} productos y ${data.syncedCombos} combos. ${data.queued} órdenes en cola. ${data.errors.length} incidencias.`,
           key: 'auto-sync',
         });
         await Promise.all([loadListings(false), loadOrders(), loadConfig()]);
@@ -249,6 +271,11 @@ export default function AdminMeliPage() {
     }
   };
 
+  const openSheet = useCallback((key: string) => {
+    setSheetKey(key);
+    setActiveTab('sheets');
+  }, []);
+
   const handleSyncProduct = useCallback(
     async (productId: string) => {
       setSyncingRow(productId);
@@ -256,16 +283,11 @@ export default function AdminMeliPage() {
         const res = await fetch(`/api/meli/sync/${productId}`, { method: 'POST' });
         const body = await res.json();
         if (res.ok) {
-          const actionLabel =
-            body.action === 'published'
-              ? 'publicado'
-              : body.action === 'republished'
-                ? 'republicado'
-                : 'actualizado';
-          message.success(`Producto ${actionLabel} en MeLi`);
+          message.open(syncedMessage(body));
+          setSyncErrors((list) => list.filter((e) => e.productId !== productId));
           await loadListings(status?.connected ?? false);
         } else {
-          message.error(body.error ?? 'Error al sincronizar');
+          message.error(body.error ?? 'Error al sincronizar', 8);
         }
       } catch {
         message.error('No se pudo sincronizar el producto');
@@ -285,17 +307,13 @@ export default function AdminMeliPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ onlyPending }),
       });
-      const body: { synced: number; errors: { productId: string; error: string }[] } = await res.json();
+      const body: { synced: number; errors: SyncFailure[] } = await res.json();
       if (res.ok) {
-        message.success(
-          onlyPending
-            ? `Pendientes sincronizados: ${body.synced}`
-            : `Sincronizados: ${body.synced} producto(s)`,
-        );
-        if (body.errors.length > 0) {
-          message.warning(`${body.errors.length} error(es). Revisa la consola.`);
-          console.warn('[MeLi bulk sync errors]', body.errors);
-        }
+        message.open({
+          type: body.errors.length ? 'warning' : 'success',
+          content: `Sincronizados: ${body.synced} producto(s)${body.errors.length ? `. ${body.errors.length} por revisar en la lista` : ''}`,
+        });
+        setSyncErrors(body.errors);
         await loadListings(status?.connected ?? false);
       } else {
         message.error('Error en la sincronización masiva');
@@ -361,6 +379,11 @@ export default function AdminMeliPage() {
                 }}
               >
                 Stock: {row.stock}
+                {row.priceProtected && <Tooltip title="Precio protegido desde Plan"><span> · Protegido</span></Tooltip>}
+                {(row.meliExport || row.meliItemId) && <button className="mg-link" type="button"
+                  onClick={e=>{e.stopPropagation();openSheet('product:'+row.productId);}}>
+                  Ver ficha
+                </button>}
                 {row.meliItemId && (
                   <>
                     {' · '}
@@ -429,8 +452,9 @@ export default function AdminMeliPage() {
             );
           }
           if (!row.meliItemId || !v) {
+            if (config?.fixedCostMode === 'unconfirmed') return <Tag>Revisar fijo</Tag>;
             if (config) {
-              const preview = quoteListing(row.basePrice, config, row.listingType);
+              const preview = quoteListing(priceBasis(row.basePrice, row.cost), config, row.listingType);
               return (
                 <Tooltip title="Precio estimado (no publicado)">
                   <Text type="secondary">{formatCurrency(preview.meliPrice)}</Text>
@@ -445,31 +469,34 @@ export default function AdminMeliPage() {
         width: 110,
       },
       {
-        title: 'Sobre precio base',
+        title: 'Contribución est.',
         key: 'profit',
         align: 'right',
         width: 125,
         render: (_: unknown, row) => {
           if (!config) return <Text type="secondary">—</Text>;
-          const quote = quoteListing(row.basePrice, config, row.listingType);
+          if (row.cost == null || row.cost <= 0) return <Tag>Falta costo</Tag>;
+          if (config.fixedCostMode === 'unconfirmed') return <Tag>Revisar fijo</Tag>;
+          const quote = quoteListing(priceBasis(row.basePrice, row.cost), config, row.listingType);
           const price = row.live?.livePrice ?? (row.meliItemId && row.meliPrice > 0 ? row.meliPrice : quote.meliPrice);
-          const commissionRate = quote.meliCommissionRate;
-          const commission = Math.round(price * commissionRate / 100);
-          const shipping = price >= (config.freeShippingThresholdCOP ?? 60000) ? (config.meliShippingCostCOP ?? 10000) : 0;
-          const net = price - commission - config.fixedCostCOP - shipping;
-          const profit = net - row.basePrice;
-
+          const exact = row.quote?.meliPrice === price ? row.quote : null;
+          const commission = exact?.fee ?? Math.round(price * quote.meliCommissionRate / 100);
+          const shipping = exact?.shipping ?? (price >= (config.freeShippingThresholdCOP ?? 60000)
+            ? Math.max(config.meliShippingCostCOP ?? 10000, config.fixedCostMode === 'shipping' ? config.fixedCostCOP : 0) : config.fixedCostMode === 'shipping' ? config.fixedCostCOP : 0);
+          const operating = exact?.operating ?? quote.fixedCostCOP;
+          const net = price - commission - operating - shipping;
+          const profit = net - row.cost;
           return (
             <Tooltip
               title={
                 <div className="text-xs min-w-[150px]">
                   <div className="flex justify-between"><span>Venta:</span> <span>{formatCurrency(price)}</span></div>
-                  <div className="flex justify-between text-red-300"><span>Comisión ({commissionRate}%):</span> <span>-{formatCurrency(commission)}</span></div>
-                  <div className="flex justify-between text-red-300"><span>Costo fijo:</span> <span>-{formatCurrency(config.fixedCostCOP)}</span></div>
+                  <div className="flex justify-between text-red-300"><span>Comisión {exact ? "cotizada" : "estimada"}:</span> <span>-{formatCurrency(commission)}</span></div>
+                  <div className="flex justify-between text-red-300"><span>Costo fijo:</span> <span>-{formatCurrency(operating)}</span></div>
                   <div className="flex justify-between"><span>Flete estimado</span><span>-{formatCurrency(shipping)}</span></div>
                   <Divider style={{ margin: '4px 0', borderColor: '#475569' }} />
                   <div className="flex justify-between text-blue-300"><span>Neto operativo:</span> <span>{formatCurrency(net)}</span></div>
-                  <div className="flex justify-between text-slate-300"><span>Precio base:</span> <span>-{formatCurrency(row.basePrice)}</span></div>
+                  <div className="flex justify-between text-slate-300"><span>Costo de compra:</span> <span>-{formatCurrency(row.cost)}</span></div>
                   <Divider style={{ margin: '4px 0', borderColor: '#475569' }} />
                   <div className="flex justify-between text-green-300 font-bold"><span>Diferencia:</span> <span>{formatCurrency(profit)}</span></div>
                 </div>
@@ -616,8 +643,18 @@ export default function AdminMeliPage() {
         ),
       },
     ],
-    [config, syncingRow, syncingAll, syncingPending, handleSyncProduct, status?.connected],
+    [config, syncingRow, syncingAll, syncingPending, handleSyncProduct, openSheet, status?.connected],
   );
+
+  // MeLi sends the browser back with the result of the connection in the address.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const error = params.get('error');
+    if (!error && !params.has('connected')) return;
+    if (error) message.error(CONNECTION_ERRORS[error] ?? 'No se completó la conexión con Mercado Libre. Vuelve a intentarlo desde Ajustes.', 8);
+    else message.success('Cuenta de Mercado Libre conectada.');
+    window.history.replaceState(null, '', window.location.pathname);
+  }, []);
 
   useEffect(() => {
     setLoading(true);
@@ -643,24 +680,12 @@ export default function AdminMeliPage() {
     };
   }, [loadStatus, loadConfig, loadListings]);
 
-  const ordersVisible = activeTab === 'sales' || activeTab === 'net';
+  const ordersVisible = activeTab === 'plan' || activeTab === 'sales' || activeTab === 'net' || activeTab === 'control';
   useEffect(() => {
     if (ordersVisible) void loadOrders();
   }, [ordersVisible, loadOrders]);
 
-  useEffect(() => {
-    if (!status?.connected) return;
-    const interval = setInterval(() => {
-      fetch('/api/cron/meli-sync', { method: 'POST' })
-        .then(res => res.ok ? loadListings(false) : undefined).catch(() => {});
-    }, 600_000);
-    return () => clearInterval(interval);
-  }, [status?.connected, loadListings]);
-
-  // Extract last auto sync metadata
-  const lastAutoSync = (config?.categoryMap as Record<string, unknown> | undefined)?._lastAutoSync as
-    | { timestamp?: string }
-    | undefined;
+  const lastAutoSync = config?.lastRun;
   const lastAutoSyncTime = lastAutoSync?.timestamp
     ? new Date(lastAutoSync.timestamp).toLocaleString('es-CO', {
         timeZone: 'America/Bogota',
@@ -698,19 +723,28 @@ export default function AdminMeliPage() {
           <div className="meli-sync">
             <Button type="primary" icon={<CloudSyncOutlined />} loading={syncingAutoNow} disabled={!status?.connected}
               onClick={handleTriggerAutoSync}>Sincronizar canal</Button>
-            {lastAutoSyncTime && <small>Última sincronización · {lastAutoSyncTime}</small>}
+            {lastAutoSyncTime && <small>Última sincronización · {lastAutoSyncTime}{lastAutoSync?.errorsCount ? ` · ${lastAutoSync.errorsCount} incidencias` : ''}</small>}
           </div>
         </header>
 
         {/* ── Tab Navigation ── */}
         <MeliTabBar
           activeTab={activeTab}
-          onChange={setActiveTab}
+          onChange={tab=>{setReturnId(undefined);setStartWithCosts(false);setActiveTab(tab);}}
           categoryIssuesCount={summary?.categoryIssues || 0}
           outOfSyncCount={outOfSyncCount}
         />
 
         <section className="meli-panel" id={'meli-panel-' + activeTab} role="tabpanel" aria-labelledby={'meli-tab-' + activeTab}>
+        {['sheets','service','campaigns'].includes(activeTab) && (
+          !status?.connected ? <Alert type="info" showIcon message="Conecta tu cuenta de Mercado Libre para consultar el canal."
+            action={<Button onClick={()=>setActiveTab('config')}>Ir a ajustes</Button>}/> :
+          <React.Suspense fallback={<Spin />}>
+            {activeTab==='sheets' && <MeliSheets initialKey={sheetKey} onSelect={setSheetKey}/>}
+            {activeTab==='service' && <MeliService/>}
+            {activeTab==='campaigns' && <MeliCampaigns/>}
+          </React.Suspense>
+        )}
         {activeTab === 'products' && (
           <MeliProductsTab
             status={status}
@@ -727,6 +761,9 @@ export default function AdminMeliPage() {
             syncingAll={syncingAll}
             syncingPending={syncingPending}
             runBulkSync={runBulkSync}
+            syncErrors={syncErrors}
+            clearSyncErrors={() => setSyncErrors([])}
+            openSheet={openSheet}
             onListingClick={(productId) => {
               setIframeLoaded(false);
               setEditProductId(productId);
@@ -736,13 +773,27 @@ export default function AdminMeliPage() {
         )}
 
         {activeTab === 'combos' && (
-          <MeliCombosTab status={status} config={config} />
+          <MeliCombosTab status={status} config={config} openSheet={openSheet} />
         )}
 
         {ordersVisible && ordersError && <Alert type="error" showIcon message="No se pudieron cargar las órdenes"
           action={<Button onClick={loadOrders}>Reintentar</Button>} />}
+        {activeTab==='plan' && !ordersError && (ordersLoading && !orders.length ? <Spin/> :
+          <React.Suspense fallback={<Spin/>}>
+            <MeliPlan startWithCosts={startWithCosts} listings={listings} orders={orders} config={config} now={asOf} connected={!!status?.connected}
+              refresh={async()=>{ await Promise.all([loadOrders(),loadListings(false)]); }}
+              openSettings={()=>setActiveTab('config')} openSheet={openSheet}/>
+          </React.Suspense>)}
+        {activeTab === 'control' && !ordersError && (ordersLoading && !orders.length ? <Spin /> :
+          <MeliControl inspect={id=>{setReturnId(id);setActiveTab('sales');}} openCosts={()=>{setStartWithCosts(true);setActiveTab('plan');}} days={periodDays} setDays={setPeriodDays} now={asOf} report={()=>setActiveTab('net')}
+            refreshVisits={handleRefreshLiveStatus} refreshing={refreshingStatus} listings={listings} orders={orders} config={config}
+            settings={() => setActiveTab('config')}
+            refresh={async () => { await Promise.all([loadListings(false), loadOrders()]); }} />)}
         {activeTab === 'sales' && !ordersError && (
           <MeliSalesTab
+            initialReturn={returnId}
+            refreshStock={async()=>{await Promise.all([loadOrders(),loadListings(false)]);}}
+            control={()=>setActiveTab('control')}
             status={status}
             orders={orders}
             config={config}
@@ -755,7 +806,7 @@ export default function AdminMeliPage() {
         )}
 
         {activeTab === 'net' && !ordersError && (
-          <MeliNetReportTab
+          <MeliNetReportTab days={periodDays} setDays={setPeriodDays} now={asOf} listings={listings}
             status={status}
             orders={orders}
             config={config}

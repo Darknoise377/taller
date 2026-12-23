@@ -44,7 +44,7 @@ export const productService = {
     const res = await fetch(`${API_URL}/products/${id}`, {
       method: 'DELETE',
     });
-    if (!res.ok) throw new Error('Error al eliminar producto');
+    if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? 'Error al eliminar producto');
   },
 };
 

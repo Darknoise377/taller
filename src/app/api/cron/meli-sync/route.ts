@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
+import { reconcileOrders } from '@/lib/meli/reconcile';
+import { drainMeliJobs } from '@/lib/meli/jobs';
+import { prisma } from '@/lib/prisma';
+import { updateDispatchQueue } from '@/lib/meli/dispatchService';
+import { captureStock } from '@/lib/meli/stockCapture';
 import { bulkSyncAutoSchedule } from '@/lib/meli/sync';
 import { verifyAdminToken } from '@/lib/auth';
 import { COOKIE_NAME } from '@/config/admin';
@@ -23,17 +28,14 @@ async function isAuthorized(req: NextRequest): Promise<boolean> {
     // not valid admin cookie
   }
 
-  // Development environment fallback
-  return process.env.NODE_ENV !== 'production';
+  return false;
 }
+
+export const maxDuration = 120;
 
 /**
  * GET or POST /api/cron/meli-sync
- * Vercel Cron or Admin trigger:
- * - Syncs pending & out-of-sync products with Mercado Libre
- * - Syncs pending combos with Mercado Libre
- * - Automatically pulls and processes recent MeLi orders, deducting local stock
- * - Records execution metrics and timestamp
+ * Reconciles orders, drains durable jobs and updates linked inventory only.
  */
 export async function GET(req: NextRequest) {
   if (!(await isAuthorized(req))) {
@@ -41,14 +43,33 @@ export async function GET(req: NextRequest) {
   }
 
   try {
+    const started=Date.now();
+    const token = await prisma.meliToken.findUnique({where:{id:1},select:{meliUserId:true,siteId:true}});
+    if (!token) return NextResponse.json({ message: 'Conecta Mercado Libre' }, { status: 409 });
+    const issues: string[] = [];
+    let inventory;
+    if (token.siteId==='MCO') {
+      try { inventory=await captureStock(token.meliUserId); }
+      catch { issues.push('La lectura de inventario quedó pendiente para el siguiente intento.'); }
+    }
+    let queued = 0;
+    try { queued = await reconcileOrders(); }
+    catch { issues.push('Revisa la conexión. La conciliación quedó pendiente.'); }
+    const jobs = await drainMeliJobs(30);
+    if (jobs.errors) issues.push(jobs.errors + ' tareas con errores');
     const result = await bulkSyncAutoSchedule();
-    return NextResponse.json(
-      {
-        ok: true,
-        ...result,
-      },
-      { status: 200 },
-    );
+    issues.push(...result.errors);
+    let dispatch;
+    if (token.siteId==='MCO' && Date.now()-started<80000) {
+      try {
+        dispatch=await updateDispatchQueue(token.meliUserId);
+        if (dispatch.failed) issues.push(dispatch.failed+' envíos sin verificar');
+      } catch { issues.push('Seguimiento de envíos pendiente.'); }
+    }
+    const lastRun = { ...(dispatch && {dispatch}), timestamp: new Date().toISOString(), queued, ...(inventory && {inventory}), ...jobs,
+      syncedProducts: result.syncedProducts, syncedCombos: result.syncedCombos, errorsCount: issues.length };
+    await prisma.meliConfig.update({ where: { id: 1 }, data: { lastRun } });
+    return NextResponse.json({ ...lastRun, ok: !issues.length, errors: issues });
   } catch (error) {
     console.error('[cron/meli-sync]', error);
     return NextResponse.json(

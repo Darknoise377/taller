@@ -4,6 +4,7 @@ export interface AdminComboItemProduct {
   id: string;
   name: string;
   price: number;
+  cost?: number | null;
   imageUrl?: string | null;
   images?: string[];
   stock: number;

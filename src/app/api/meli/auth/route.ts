@@ -12,7 +12,11 @@ export async function GET() {
   const cookieStore = await cookies();
   const token = cookieStore.get(COOKIE_NAME)?.value;
   if (!token) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
-  await verifyAdminToken(token);
+  try {
+    await verifyAdminToken(token);
+  } catch {
+    return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+  }
 
   try {
     const codeVerifier = generateCodeVerifier();

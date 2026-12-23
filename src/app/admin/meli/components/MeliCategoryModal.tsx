@@ -60,9 +60,10 @@ export default function MeliCategoryModal({
   const [fixing, setFixing] = useState(false);
   const [predictData, setPredictData] = useState<CategoryPredictResponse | null>(null);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
-  const [saveAsDefault, setSaveAsDefault] = useState(true);
+  const [saveAsDefault, setSaveAsDefault] = useState(false);
 
   useEffect(() => {
+    setSaveAsDefault(false);
     if (!open || !listing) {
       setPredictData(null);
       setSelectedCategoryId('');
@@ -127,11 +128,11 @@ export default function MeliCategoryModal({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'No se pudo actualizar la categoría');
 
-      message.success(data.notice || 'Categoría corregida con éxito 🚀');
+      message.success(data.notice || 'Categoría actualizada');
       onCategoryFixed();
       onClose();
     } catch (err) {
-      message.error((err as Error).message);
+      message.error((err as Error).message, 8);
     } finally {
       setFixing(false);
     }
@@ -290,8 +291,13 @@ export default function MeliCategoryModal({
             onChange={(e) => setSaveAsDefault(e.target.checked)}
             className="text-xs text-slate-600"
           >
-            Guardar también esta categoría como predeterminada para todos los productos de <strong>«{listing.productCategory || 'este tipo'}»</strong>
+            Usar también esta categoría para las próximas publicaciones de <strong>«{listing.productCategory || 'este tipo'}»</strong>
           </Checkbox>
+          <Text type="secondary" className="block text-xs">
+            {listing.meliItemId
+              ? 'El cambio se envía primero a Mercado Libre. Si la publicación ya tiene ventas, MeLi puede rechazarlo y aquí no se modifica nada.'
+              : 'Este producto todavía no está publicado. Marca la opción anterior para que use esta categoría al publicarse.'}
+          </Text>
 
           <div className="flex justify-end gap-2 pt-2">
             <Button onClick={onClose}>Cancelar</Button>
@@ -299,7 +305,7 @@ export default function MeliCategoryModal({
               type="primary"
               icon={<SwapOutlined />}
               loading={fixing}
-              disabled={!selectedCategoryId || loading}
+              disabled={!selectedCategoryId || loading || (!listing.meliItemId && !saveAsDefault)}
               onClick={handleFixCategory}
               className="bg-blue-600 hover:bg-blue-700"
             >

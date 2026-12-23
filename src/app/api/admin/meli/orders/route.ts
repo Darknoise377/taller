@@ -3,11 +3,13 @@ import { cookies } from 'next/headers';
 import { verifyAdminToken } from '@/lib/auth';
 import { COOKIE_NAME } from '@/config/admin';
 import { prisma } from '@/lib/prisma';
-import { meliApi } from '@/lib/meli/client';
 import type { MeliOrderRow } from '@/app/admin/meli/types';
-import { singleOrderPacks } from '@/lib/meli/packOrders';
+import { allocateShipping } from '@/lib/meli/shippingAllocation';
+import { packOrders } from '@/lib/meli/packOrders';
 import { orderCatalogBase } from '@/lib/meli/orderAmounts';
-import { processMeliOrder, refreshMeliOrderCosts } from '@/lib/meli/sync';
+import { reconcileOrders } from '@/lib/meli/reconcile';
+import { drainMeliJobs } from '@/lib/meli/jobs';
+import { refreshMeliOrderCosts } from '@/lib/meli/sync';
 
 async function requireAdmin() {
   const cookieStore = await cookies();
@@ -29,7 +31,7 @@ export async function GET() {
   try {
     const orders = await prisma.meliOrder.findMany({
       orderBy: { createdAt: 'desc' },
-      take: 50,
+
       select: {
         id: true,
         meliOrderId: true,
@@ -37,6 +39,7 @@ export async function GET() {
         rawPayload: true,
         createdAt: true,
         realCommission: true,
+        shipmentId: true, stockState: true, stockSnapshot: true, operatingCost: true, purchaseCost: true,
         realShippingCost: true,
       },
     });
@@ -70,10 +73,9 @@ export async function GET() {
     }
 
     const typedOrders = orders.map(order => ({ ...order, rawPayload: order.rawPayload as MeliOrderRow['rawPayload'] }));
-    const packMembers = await singleOrderPacks(typedOrders);
+
     const ordersWithBasePrice = typedOrders.map(order => ({
       ...order,
-      singleOrderPack: packMembers.get(String(order.rawPayload?.pack_id)) === order.meliOrderId,
       basePrice: orderCatalogBase(order.rawPayload?.order_items, basePriceMap),
     }));
 
@@ -82,7 +84,7 @@ export async function GET() {
     // Se espera (no fire-and-forget) porque en serverless (Vercel) el proceso puede
     // terminar apenas se responde, matando cualquier promesa en segundo plano.
     const pending = ordersWithBasePrice.filter(
-      (o) => o.realCommission == null || o.realShippingCost == null,
+      (o) => o.status === 'paid' && (o.realCommission == null || (o.shipmentId && o.realShippingCost == null)),
     ).slice(0, 10);
     if (pending.length > 0) {
       await Promise.all(
@@ -107,7 +109,10 @@ export async function GET() {
       }
     }
 
-    return NextResponse.json({ orders: ordersWithBasePrice });
+    const allocated = allocateShipping(ordersWithBasePrice, await packOrders(ordersWithBasePrice));
+    return NextResponse.json({ orders: ordersWithBasePrice.map(row => ({
+      ...row, allocatedShipping: allocated.get(row.meliOrderId),
+    })) });
   } catch (err) {
     console.error('[meli/orders]', err);
     return NextResponse.json({ error: 'Error al cargar órdenes' }, { status: 500 });
@@ -121,30 +126,9 @@ export async function POST() {
   }
 
   try {
-    // Identify the connected seller account
-    const me = await meliApi.getMe();
-
-    // Fetch up to 50 most recent orders from MeLi
-    const result = await meliApi.searchOrders(me.id, 50);
-
-    let synced = 0;
-    const errors: string[] = [];
-
-    for (const order of result.results) {
-      const orderId = String(order.id);
-      try {
-        const exists = await prisma.meliOrder.findUnique({ where: { meliOrderId: orderId } });
-        if (!exists) {
-          await processMeliOrder(orderId);
-          synced++;
-        }
-      } catch (err) {
-        console.error(`[meli/orders/sync] Failed to process order ${orderId}:`, err);
-        errors.push(orderId);
-      }
-    }
-
-    return NextResponse.json({ synced, errors });
+    const synced = await reconcileOrders();
+    const jobs = await drainMeliJobs(50);
+    return NextResponse.json({ synced, completed: jobs.completed, errors: jobs.errors });
   } catch (err) {
     console.error('[meli/orders/sync]', err);
     return NextResponse.json({ error: 'Error al sincronizar órdenes desde MeLi' }, { status: 500 });

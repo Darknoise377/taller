@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/prisma';
@@ -102,6 +102,7 @@ export async function GET(request: Request) {
                 id: true,
                 name: true,
                 price: true,
+                cost: true,
                 imageUrl: true,
                 slug: true,
                 images: true,
@@ -306,9 +307,9 @@ export async function POST(req: Request) {
 
     // Auto-sincronizar con Mercado Libre si meliExport está activo
     if (combo.meliExport) {
-      syncCombo(combo.id).catch((err) => {
+      after(() => syncCombo(combo.id).catch((err) => {
         console.error(`[POST /api/admin/combos] Error al sincronizar con MeLi:`, err);
-      });
+      }));
     }
 
     return NextResponse.json(combo, { status: 201 });

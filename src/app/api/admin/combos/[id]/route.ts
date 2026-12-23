@@ -1,10 +1,11 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { verifyAdminToken } from '@/lib/auth';
 import { COOKIE_NAME } from '@/config/admin';
-import { syncCombo, unpublishCombo } from '@/lib/meli/sync';
+import { assertListingClosed, syncCombo, unpublishCombo } from '@/lib/meli/sync';
+import { ChannelError } from '@/lib/meli/editorial';
 
 async function requireAdmin() {
   const cookieStore = await cookies();
@@ -295,13 +296,13 @@ export async function PUT(
 
     // Sincronización inteligente con Mercado Libre
     if (combo.meliExport) {
-      syncCombo(combo.id).catch((err) => {
+      after(() => syncCombo(combo.id).catch((err) => {
         console.error(`[PUT /api/admin/combos/[id]] Error al sincronizar con MeLi:`, err);
-      });
+      }));
     } else if (existing.meliExport && !combo.meliExport) {
-      unpublishCombo(combo.id).catch((err) => {
+      after(() => unpublishCombo(combo.id).catch((err) => {
         console.error(`[PUT /api/admin/combos/[id]] Error al despublicar de MeLi:`, err);
-      });
+      }));
     }
 
     return NextResponse.json(combo);
@@ -327,12 +328,14 @@ export async function DELETE(
       return NextResponse.json({ error: 'Combo no encontrado' }, { status: 404 });
     }
 
+    await assertListingClosed({ comboId: id });
     await prisma.combo.delete({ where: { id } });
     revalidatePath('/combos');
     revalidatePath(`/combos/${existing.slug}`);
     revalidatePath('/');
     return NextResponse.json({ success: true });
   } catch (err) {
+    if (err instanceof ChannelError) return NextResponse.json({ error: err.message }, { status: 409 });
     console.error('[DELETE /api/admin/combos/[id]]', err);
     return NextResponse.json({ error: 'Error al eliminar combo' }, { status: 500 });
   }

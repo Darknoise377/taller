@@ -8,6 +8,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { syncCombo, unpublishCombo } from '@/lib/meli/sync';
+import { explainError } from '@/lib/meli/errors';
 import { verifyAdminToken } from '@/lib/auth';
 import { COOKIE_NAME } from '@/config/admin';
 
@@ -37,8 +38,8 @@ export async function POST(_req: Request, { params }: Params) {
     const result = await syncCombo(comboId);
     return NextResponse.json(result);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Error interno';
-    return NextResponse.json({ error: msg }, { status: 400 });
+    console.warn('[meli/sync]', err);
+    return NextResponse.json({ error: explainError(err) }, { status: 400 });
   }
 }
 
@@ -52,7 +53,7 @@ export async function DELETE(_req: Request, { params }: Params) {
     await unpublishCombo(comboId);
     return NextResponse.json({ ok: true });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Error interno';
-    return NextResponse.json({ error: msg }, { status: 400 });
+    console.warn('[meli/sync]', err);
+    return NextResponse.json({ error: explainError(err) }, { status: 400 });
   }
 }

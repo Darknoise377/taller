@@ -9,6 +9,9 @@ export interface MeliConfig {
   id: number;
   extraMarginPercent: number;
   fixedCostCOP: number;
+  fixedCostMode?: 'unconfirmed' | 'operating' | 'shipping';
+  logisticType?: string | null;
+  lastRun?: { timestamp: string; errorsCount: number };
   defaultListingType: string;
   freeInstallments: number;
   meliShippingCostCOP?: number;
@@ -27,12 +30,15 @@ export interface CategoryAuditInfo {
 export interface ListingRow {
   productId: string;
   productName: string;
+  cost?: number | null;
+  quote?: { meliPrice: number; shipping: number; operating: number; fee: number; freightSource: string } | null;
   productCategory?: string;
   basePrice: number;
   listingType?: string;
   meliPrice: number;
   meliItemId?: string;
   localStatus?: string;
+  priceProtected?: boolean;
   lastSyncAt?: string;
   meliExport: boolean;
   stock: number;
@@ -114,6 +120,11 @@ export interface MeliOrderRow {
   status: string;
   basePrice: number | null;
   singleOrderPack?: boolean;
+  allocatedShipping?: number | null;
+  purchaseCost?: number | null;
+  operatingCost?: number | null;
+  stockState?: string;
+  stockSnapshot?: unknown;
   rawPayload?: {
     total_amount?: number;
     pack_id?: number | string | null;
@@ -154,4 +165,4 @@ export interface MeliOrderRow {
   shippingLabelUrl?: string | null;
 }
 
-export type MeliTab = 'products' | 'combos' | 'sales' | 'net' | 'config';
+export type MeliTab = 'control' | 'products' | 'combos' | 'sales' | 'net' | 'config' | 'sheets' | 'service' | 'campaigns' | 'plan';

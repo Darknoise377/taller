@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
+import { z } from 'zod';
 import { verifyAdminToken } from '@/lib/auth';
 import { COOKIE_NAME } from '@/config/admin';
 import { prisma } from '@/lib/prisma';
-import { meliApi, type MeliItemPayload } from '@/lib/meli/client';
+import { meliApi, MeliApiError } from '@/lib/meli/client';
+import { explainError } from '@/lib/meli/errors';
 import { getMeliConfig } from '@/lib/meli/pricing';
 
 async function requireAdmin() {
@@ -18,93 +20,75 @@ async function requireAdmin() {
   }
 }
 
+const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
+
+const schema = z.object({
+  productId: z.string().min(1).max(100),
+  newCategoryId: z.string().regex(/^MCO\d+$/),
+  saveAsDefaultMapping: z.boolean().default(false),
+});
+
 export async function POST(req: Request) {
-  if (!(await requireAdmin())) {
-    return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
-  }
+  if (!(await requireAdmin())) return fail('No autorizado', 401);
+
+  const parsed = schema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return fail('Selecciona un producto y una categoría válida de Colombia.', 400);
+  const { productId, newCategoryId, saveAsDefaultMapping } = parsed.data;
 
   try {
-    const body = await req.json();
-    const { productId, newCategoryId, saveAsDefaultMapping } = body;
-
-    if (!productId || !newCategoryId) {
-      return NextResponse.json(
-        { error: 'productId y newCategoryId son requeridos' },
-        { status: 400 },
-      );
-    }
-
     const product = await prisma.product.findUnique({
       where: { id: productId },
       include: { meliListing: true },
     });
+    if (!product) return fail('Producto no encontrado', 404);
 
-    if (!product) {
-      return NextResponse.json({ error: 'Producto no encontrado' }, { status: 404 });
+    const listing = product.meliListing;
+    if (!listing && !(saveAsDefaultMapping && product.category)) {
+      return fail('El producto todavía no está publicado. Guarda la categoría como predeterminada para usarla cuando se publique.', 409);
     }
 
-    // Fetch details of the new category
-    const catDetail = await meliApi.getCategory(newCategoryId);
-    const categoryName = catDetail.name ?? null;
-    const categoryPath =
-      catDetail.path_from_root?.map((c) => c.name).join(' > ') ?? categoryName;
+    const category = await meliApi.getCategory(newCategoryId);
+    if (category.children_categories?.length || category.settings?.listing_allowed === false) {
+      return fail(`MeLi no permite publicar en «${category.name}». Elige una categoría más específica.`, 422);
+    }
 
-    // Update listing in local database
-    if (product.meliListing) {
+    // MeLi decides first. A category saved only here would hide the real one and block the sheet.
+    if (listing) {
+      const live = await meliApi.getItem(listing.meliItemId);
+      if (live.category_id !== newCategoryId) {
+        await meliApi.updateItem(listing.meliItemId, { category_id: newCategoryId });
+        const after = await meliApi.getItem(listing.meliItemId);
+        if (after.category_id !== newCategoryId) {
+          return fail('MeLi recibió la solicitud, pero la publicación sigue en su categoría anterior. Consulta MeLi en unos minutos antes de repetir.', 409);
+        }
+      }
       await prisma.meliListing.update({
         where: { productId },
         data: {
           meliCategoryId: newCategoryId,
-          meliCategoryName: categoryName,
-          meliCategoryPath: categoryPath,
-          updatedAt: new Date(),
+          meliCategoryName: category.name,
+          meliCategoryPath: category.path_from_root?.map((c) => c.name).join(' > ') ?? category.name,
         },
       });
     }
 
-    // If requested, also save this category as the default for this local product category
     if (saveAsDefaultMapping && product.category) {
-      const config = await getMeliConfig();
-      const updatedMap = {
-        ...config.categoryMap,
-        [String(product.category).toLowerCase()]: newCategoryId,
-      };
-
-      await prisma.meliConfig.update({
-        where: { id: 1 },
-        data: {
-          categoryMap: updatedMap,
-        },
-      });
-    }
-
-    // If item is published in MeLi, attempt to update category_id in MeLi API (allowed if 0 bids/sales)
-    let apiUpdateNotice: string | null = null;
-    if (product.meliListing?.meliItemId) {
-      try {
-        await meliApi.updateItem(
-          product.meliListing.meliItemId,
-          { category_id: newCategoryId } as Partial<MeliItemPayload>,
-        );
-        apiUpdateNotice = 'Categoría actualizada exitosamente en Mercado Libre.';
-      } catch {
-        apiUpdateNotice =
-          'Se actualizó en la base de datos local. En Mercado Libre la categoría no se puede modificar directamente si la publicación ya tiene visitas o ventas. Se aplicará al republicar.';
-      }
+      const { categoryMap } = await getMeliConfig();
+      const updated = { ...categoryMap, [String(product.category).toLowerCase()]: newCategoryId };
+      await prisma.meliConfig.upsert({ where: { id: 1 }, create: { id: 1, categoryMap: updated }, update: { categoryMap: updated } });
     }
 
     return NextResponse.json({
       success: true,
       categoryId: newCategoryId,
-      categoryName,
-      categoryPath,
-      notice: apiUpdateNotice,
+      categoryName: category.name,
+      notice: [
+        listing && 'Categoría actualizada en Mercado Libre. Revisa la ficha: los datos técnicos pueden ser distintos.',
+        saveAsDefaultMapping && product.category && 'Las próximas publicaciones de este tipo usarán esta categoría.',
+      ].filter(Boolean).join(' '),
     });
   } catch (err) {
     console.error('[meli/categories/fix] Error:', err);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Error al actualizar categoría' },
-      { status: 500 },
-    );
+    return fail('No se cambió la categoría guardada. ' + explainError(err), err instanceof MeliApiError ? 422 : 500);
   }
 }

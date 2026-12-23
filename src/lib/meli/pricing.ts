@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma';
-import { calculateMeliPriceSync, type MeliPriceResult } from './priceModel';
+import { calculateMeliPriceSync, quoteListing, type MeliPriceResult } from './priceModel';
 
 export { calculateMeliPriceSync, MELI_COMMISSION_RATES, previewPrices, type MeliPriceResult } from './priceModel';
 
@@ -7,6 +7,8 @@ export { calculateMeliPriceSync, MELI_COMMISSION_RATES, previewPrices, type Meli
 export async function getMeliConfig() {
   const config = await prisma.meliConfig.findUnique({ where: { id: 1 } });
   return {
+    fixedCostMode: config?.fixedCostMode ?? 'unconfirmed',
+    logisticType: config?.logisticType,
     extraMarginPercent: config?.extraMarginPercent ?? 0,
     fixedCostCOP: config?.fixedCostCOP ?? 3500,
     defaultListingType: config?.defaultListingType ?? 'gold_special',
@@ -27,14 +29,13 @@ export async function calculateMeliPrice(
   forceShipping?: boolean,
 ): Promise<MeliPriceResult> {
   const config = await getMeliConfig();
-  const lt = listingType ?? config.defaultListingType;
-  return calculateMeliPriceSync(
-    productPrice,
-    lt,
-    config.extraMarginPercent,
-    config.fixedCostCOP,
-    config.meliShippingCostCOP,
-    config.freeShippingThresholdCOP,
-    forceShipping,
+  if (forceShipping === undefined) return quoteListing(productPrice, config, listingType);
+  const provision = config.fixedCostMode === 'shipping' ? config.fixedCostCOP : 0;
+  const estimatedFreight = forceShipping ? Math.max(provision, config.meliShippingCostCOP) : provision;
+  const result = calculateMeliPriceSync(
+    productPrice, listingType ?? config.defaultListingType, config.extraMarginPercent,
+    config.fixedCostMode === 'shipping' ? 0 : config.fixedCostCOP,
+    estimatedFreight, config.freeShippingThresholdCOP, true,
   );
+  return { ...result, hasFreeShipping: forceShipping };
 }

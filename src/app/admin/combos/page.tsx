@@ -222,14 +222,14 @@ export default function AdminCombosPage() {
       const res = await fetch(`/api/admin/combos/${comboToDelete.id}`, {
         method: 'DELETE',
       });
-      if (!res.ok) throw new Error();
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? 'Error al eliminar combo');
 
       message.success('Combo eliminado correctamente');
       setCombos((prev) => prev.filter((c) => c.id !== comboToDelete.id));
       setDeleteModalOpen(false);
       setComboToDelete(null);
-    } catch {
-      message.error('Error al eliminar combo');
+    } catch (err) {
+      message.error((err as Error).message, 8);
     } finally {
       setIsDeleting(false);
     }

@@ -29,7 +29,7 @@ import {
 } from 'lucide-react';
 import { message } from 'antd';
 import { normalizeListingType, quoteListing, type PriceSettings } from '@/lib/meli/priceModel';
-import { sanitizeComboTitle, hasForbiddenWords } from '@/utils/meliSanitizer';
+import { sanitizeComboTitle, hasForbiddenWords, MAX_TITLE_LIMIT } from '@/utils/meliSanitizer';
 import { AdminCombo, ProductOption } from '../types';
 import { formatCurrency } from '@/utils/formatCurrency';
 import { uploadImage } from '@/services/productService';
@@ -163,7 +163,7 @@ export default function ComboModal({
       );
 
       setMeliExport(Boolean(combo.meliExport));
-      setMeliTitle(combo.meliTitle || sanitizeComboTitle(combo.name || ''));
+      setMeliTitle(combo.meliTitle || sanitizeComboTitle(combo.name || '', MAX_TITLE_LIMIT));
       setMeliListingType(normalizeListingType(combo.meliListingType || 'gold_special'));
 
       if (combo.surpriseGift) {
@@ -213,7 +213,7 @@ export default function ComboModal({
     }
     // Si aún no se ha personalizado el título de MeLi manualmente, sincronizarlo con el formato de MeLi
     if (!combo || !combo.meliTitle) {
-      setMeliTitle(sanitizeComboTitle(val));
+      setMeliTitle(sanitizeComboTitle(val, MAX_TITLE_LIMIT));
     }
   };
 
@@ -1245,29 +1245,29 @@ export default function ComboModal({
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => setMeliTitle(sanitizeComboTitle(name))}
+                          onClick={() => setMeliTitle(sanitizeComboTitle(name, MAX_TITLE_LIMIT))}
                           className="text-[10px] text-amber-400 hover:text-amber-300 font-semibold"
                         >
                           ✨ Sugerir título conforme MeLi
                         </button>
-                        <span
-                          className={`text-[10px] font-mono font-bold ${
-                            meliTitle.length > 60 ? 'text-rose-400' : 'text-slate-400'
-                          }`}
-                        >
-                          {meliTitle.length}/60
+                        <span className="text-[10px] font-mono font-bold text-slate-400">
+                          {meliTitle.length}/{MAX_TITLE_LIMIT}
                         </span>
                       </div>
                     </div>
 
                     <input
                       type="text"
-                      maxLength={60}
+                      maxLength={MAX_TITLE_LIMIT}
                       value={meliTitle}
                       onChange={(e) => setMeliTitle(e.target.value)}
                       placeholder="Ej: Kit Mantenimiento Bajaj Pulsar 200 Ns Filtro Y Bujias"
                       className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs focus:outline-none focus:ring-2 focus:ring-amber-500/50"
                     />
+
+                    <p className="mt-1.5 text-[11px] text-slate-400">
+                      Empieza por el producto, la marca y el modelo: es lo primero que lee el comprador.
+                    </p>
 
                     {hasForbiddenWords(meliTitle) && (
                       <div className="mt-2 p-2.5 rounded-xl bg-rose-950/50 border border-rose-500/40 text-rose-300 text-[11px] flex items-center gap-2">

@@ -17,7 +17,6 @@ import {
   CarOutlined,
   CopyOutlined,
   ExportOutlined,
-  FilePdfOutlined,
   MailOutlined,
   PhoneOutlined,
   ShopOutlined,
@@ -25,6 +24,8 @@ import {
   EnvironmentOutlined,
 } from '@ant-design/icons';
 import type { MeliConfig } from '../types';
+import { LabelButton } from './LabelButton';
+import { inTransit } from '@/lib/meli/dispatch';
 import { orderAmounts } from '@/lib/meli/orderAmounts';
 import { formatCurrency } from '@/utils/formatCurrency';
 
@@ -37,6 +38,7 @@ interface OrderDetailResponse {
   createdAt: string;
   updatedAt: string;
   singleOrderPack?: boolean;
+  allocatedShipping?: number | null;
   realCommission?: number | null;
   realShippingCost?: number | null;
   rawPayload?: {
@@ -51,6 +53,7 @@ interface OrderDetailResponse {
       billing_info?: { doc_type?: string; doc_number?: string };
     };
     shipping?: {
+      id?: string | number;
       status?: string;
       receiver_address?: {
         street_name?: string;
@@ -74,6 +77,8 @@ interface OrderDetailResponse {
   };
   shipment?: {
     status?: string;
+    substatus?: string;
+    logistic_type?: string;
     tracking_number?: string;
     receiver_address?: {
       street_name?: string;
@@ -85,7 +90,7 @@ interface OrderDetailResponse {
       receiver_phone?: string;
     };
   };
-  labelUrl?: string | null;
+  labelShipmentId?: string | null;
 }
 
 interface MeliOrderDetailModalProps {
@@ -111,6 +116,7 @@ export default function MeliOrderDetailModal({
     }
 
     let isMounted = true;
+    setOrderData(null);
     setLoading(true);
 
     fetch(`/api/admin/meli/orders/${orderId}`)
@@ -156,7 +162,8 @@ export default function MeliOrderDetailModal({
   const money = (value: number | null | undefined) => value == null ? 'Por confirmar' : formatCurrency(value);
 
   const statusMap: Record<string, { label: string; color: string }> = {
-    paid: { label: 'Pagada', color: 'success' },
+    paid: amounts?.paid ? { label: 'Pagada', color: 'success' } : { label: 'Con reembolso', color: 'orange' },
+    refunded: { label: 'Reembolsada', color: 'orange' },
     cancelled: { label: 'Cancelada', color: 'error' },
     payment_required: { label: 'Pago pendiente', color: 'warning' },
     partially_refunded: { label: 'Reembolso parcial', color: 'processing' },
@@ -164,6 +171,8 @@ export default function MeliOrderDetailModal({
   };
 
   const shippingStatusMap: Record<string, { label: string; color: string }> = {
+    unknown: { label:'Sin verificar', color:'default' },
+    handling: { label:'En preparación', color:'warning' },
     to_be_agreed: { label: 'Acordar con comprador', color: 'default' },
     pending: { label: 'Pendiente de despacho', color: 'warning' },
     ready_to_ship: { label: 'Listo para despachar', color: 'blue' },
@@ -176,7 +185,8 @@ export default function MeliOrderDetailModal({
   const rawStatus = orderData?.status?.toLowerCase() || '';
   const currentStatus = statusMap[rawStatus] || { label: rawStatus || 'Sin estado', color: 'default' };
 
-  const rawShipStatus = shipment?.status || payload?.shipping?.status || 'to_be_agreed';
+  const rawShipStatus = shipment?.status && inTransit({...shipment,status:shipment.status})?'shipped':
+    shipment?.status || (payload?.shipping?.id ? 'unknown' : payload?.shipping?.status) || 'unknown';
   const currentShipStatus = shippingStatusMap[rawShipStatus] || {
     label: rawShipStatus.replace(/_/g, ' ').toUpperCase(),
     color: 'default',
@@ -359,35 +369,13 @@ export default function MeliOrderDetailModal({
                     </span>
                   </div>
 
-                  {shipment?.tracking_number && (
-                    <div className="flex justify-between items-center py-1 border-b border-slate-100">
-                      <span className="text-slate-500 text-xs">Número de Guía:</span>
-                      <span className="font-mono font-bold text-slate-900 bg-slate-100 px-2 py-0.5 rounded">
-                        {shipment.tracking_number}
-                      </span>
-                    </div>
-                  )}
-
-                  {orderData.labelUrl && (
-                    <div className="pt-2">
-                      <Button
-                        type="primary"
-                        icon={<FilePdfOutlined />}
-                        href={orderData.labelUrl}
-                        target="_blank"
-                        size="small"
-                        className="bg-emerald-600 hover:bg-emerald-700 w-full"
-                      >
-                        Imprimir Etiqueta de Envío
-                      </Button>
-                    </div>
-                  )}
                 </div>
               ) : (
-                <div className="py-4 text-center text-slate-400 text-xs">
-                  Sin información de despacho registrada (puede ser entrega a convenir o retiro en persona).
-                </div>
+                <div className="py-2 text-slate-500 text-xs">Sin dirección disponible para este envío.</div>
               )}
+              {shipment?.tracking_number && <div className="md-guide">Guía <b>{shipment.tracking_number}</b></div>}
+              {shipment?.logistic_type==='fulfillment' && <p>Mercado Libre gestiona el envío Full.</p>}
+              {orderData.labelShipmentId && <LabelButton ids={[orderData.labelShipmentId]}/>}
             </Card>
           </div>
 

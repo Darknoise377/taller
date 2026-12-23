@@ -2,10 +2,15 @@
  * GET /api/meli/callback
  * MeLi redirects here with ?code=... after the user authorizes the app.
  * Exchanges the code for tokens and saves them, then redirects to the admin panel.
+ *
+ * Only an administrator can finish the connection: the code and its verifier can come from any
+ * browser, and saving them would replace the store's account with another one.
  */
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { exchangeCode } from '@/lib/meli/auth';
+import { verifyAdminToken } from '@/lib/auth';
+import { COOKIE_NAME } from '@/config/admin';
 
 const ADMIN_MELI_PAGE = '/admin/meli';
 
@@ -22,6 +27,12 @@ export async function GET(req: Request) {
   }
 
   const cookieStore = await cookies();
+  const admin = await verifyAdminToken(cookieStore.get(COOKIE_NAME)?.value ?? '').catch(() => null);
+  if (!admin) {
+    return NextResponse.redirect(
+      new URL(`${ADMIN_MELI_PAGE}?error=unauthorized`, url.origin),
+    );
+  }
   const codeVerifier = cookieStore.get('meli_pkce_verifier')?.value;
 
   if (!codeVerifier) {

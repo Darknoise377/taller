@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import MeliTable from './MeliTable';
+import { SyncErrors, syncedMessage, type SyncFailure } from './syncFeedback';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -28,22 +29,24 @@ import {
 import type { ColumnsType } from 'antd/es/table';
 import { formatCurrency } from '@/utils/formatCurrency';
 import type { AdminCombo } from '@/app/admin/combos/types';
-import { quoteListing } from '@/lib/meli/priceModel';
+import { comboBasis, quoteListing } from '@/lib/meli/priceModel';
 import type { MeliConfig, MeliStatus } from '../types';
 import { hasForbiddenWords } from '@/utils/meliSanitizer';
 
 interface MeliCombosTabProps {
   status: MeliStatus | null;
   config: MeliConfig | null;
+  openSheet: (key: string) => void;
 }
 
-export default function MeliCombosTab({ status, config }: MeliCombosTabProps) {
+export default function MeliCombosTab({ status, config, openSheet }: MeliCombosTabProps) {
   const [combos, setCombos] = useState<AdminCombo[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterState, setFilterState] = useState<'all' | 'synced' | 'pending' | 'unconfigured'>('all');
   const [syncingAll, setSyncingAll] = useState(false);
+  const [syncErrors, setSyncErrors] = useState<SyncFailure[]>([]);
 
   const handleBulkSyncCombos = async (onlyPending = false) => {
     setSyncingAll(true);
@@ -56,13 +59,13 @@ export default function MeliCombosTab({ status, config }: MeliCombosTabProps) {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Error en la sincronización masiva');
-      message.success({
-        content: `¡Sincronización completada! ${data.synced} combo(s) sincronizados con éxito. 🚀`,
+      const errors: SyncFailure[] = data.errors ?? [];
+      message.open({
+        type: errors.length ? 'warning' : 'success',
+        content: `Sincronizados: ${data.synced} combo(s)${errors.length ? `. ${errors.length} por revisar en la lista` : ''}`,
         key: 'bulk-combo-sync',
       });
-      if (data.errors?.length > 0) {
-        message.warning(`${data.errors.length} combo(s) tuvieron advertencias al publicar.`);
-      }
+      setSyncErrors(errors);
       await loadCombos();
     } catch (err) {
       message.error({ content: (err as Error).message || 'Error en sincronización masiva', key: 'bulk-combo-sync' });
@@ -96,10 +99,11 @@ export default function MeliCombosTab({ status, config }: MeliCombosTabProps) {
       const res = await fetch(`/api/meli/sync/combo/${comboId}`, { method: 'POST' });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Error al sincronizar con Mercado Libre');
-      message.success('¡Combo sincronizado con éxito en Mercado Libre! 🚀');
+      message.open(syncedMessage(data));
+      setSyncErrors((list) => list.filter((e) => e.comboId !== comboId));
       await loadCombos();
     } catch (err) {
-      message.error((err as Error).message);
+      message.error((err as Error).message, 8);
     } finally {
       setSyncingId(null);
     }
@@ -181,28 +185,21 @@ export default function MeliCombosTab({ status, config }: MeliCombosTabProps) {
     {
       title: 'Título MeLi',
       key: 'meliTitle',
+      width: 210,
       render: (_, combo) => {
         const title = combo.meliTitle || combo.name;
-        const hasWarning = hasForbiddenWords(title);
-        const isTooLong = title.length > 60;
-
         return (
           <div className="max-w-[280px]">
             <div className="text-xs text-slate-800 line-clamp-2 font-medium">
               {title}
             </div>
-            <div className="flex items-center gap-2 mt-1">
-              <span className={`text-[10px] ${isTooLong ? 'text-red-500 font-bold' : 'text-slate-400'}`}>
-                {title.length}/60 car.
-              </span>
-              {hasWarning && (
-                <Tooltip title="Contiene palabras promocionales restringidas por MeLi (oferta, descuento, gratis)">
-                  <Tag color="red" className="text-[10px] mr-0">
-                    Palabra prohibida
-                  </Tag>
-                </Tooltip>
-              )}
-            </div>
+            {hasForbiddenWords(title) && (
+              <Tooltip title="Contiene palabras promocionales restringidas por MeLi (oferta, descuento, gratis)">
+                <Tag color="red" className="text-[10px] mr-0 mt-1">
+                  Palabra prohibida
+                </Tag>
+              </Tooltip>
+            )}
           </div>
         );
       },
@@ -210,6 +207,7 @@ export default function MeliCombosTab({ status, config }: MeliCombosTabProps) {
     {
       title: 'Stock Compuesto',
       key: 'stock',
+      width: 120,
       align: 'center',
       render: (_, combo) => {
         const compoundStock = getCompoundStock(combo);
@@ -226,9 +224,12 @@ export default function MeliCombosTab({ status, config }: MeliCombosTabProps) {
     {
       title: 'Precios',
       key: 'pricing',
+      width: 220,
       render: (_, combo) => {
         if (!config) return 'Configuración pendiente';
-        const quote = quoteListing(combo.price, config, combo.meliListingType);
+        if (config.fixedCostMode === 'unconfirmed') return <Tag>Revisar costo fijo</Tag>;
+        const basis = comboBasis(combo.price, combo.items);
+        const quote = quoteListing(basis, config, combo.meliListingType);
         return (
           <div>
             <div className="text-xs text-slate-500">
@@ -247,6 +248,7 @@ export default function MeliCombosTab({ status, config }: MeliCombosTabProps) {
     {
       title: 'Estado MeLi',
       key: 'status',
+      width: 160,
       render: (_, combo) => {
         if (combo.meliListing?.meliItemId) {
           return (
@@ -288,7 +290,7 @@ export default function MeliCombosTab({ status, config }: MeliCombosTabProps) {
       title: 'Acciones',
       key: 'actions',
       fixed: 'right',
-      width: 154,
+      width: 232,
       align: 'right',
       render: (_, combo) => {
         const isConnected = Boolean(status?.connected);
@@ -321,8 +323,11 @@ export default function MeliCombosTab({ status, config }: MeliCombosTabProps) {
               </Button>
             </Popconfirm>
 
+            {(combo.meliExport || combo.meliListing?.meliItemId) && (
+              <Button size="small" disabled={!isConnected} onClick={() => openSheet('combo:' + combo.id)}>Ver ficha</Button>
+            )}
             <Link href="/admin/combos">
-              <Button size="small" icon={<EditOutlined />} title="Editar combo y configuración MeLi" />
+              <Button size="small" icon={<EditOutlined />} title="Editar combo y configuración MeLi" aria-label="Editar combo" />
             </Link>
           </div>
         );
@@ -331,7 +336,7 @@ export default function MeliCombosTab({ status, config }: MeliCombosTabProps) {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-6">
       {/* ── Summary Cards ── */}
       <Row gutter={[16, 16]}>
         <Col xs={12} sm={6}>
@@ -365,6 +370,8 @@ export default function MeliCombosTab({ status, config }: MeliCombosTabProps) {
           </Card>
         </Col>
       </Row>
+
+      <SyncErrors errors={syncErrors} clear={() => setSyncErrors([])} openSheet={openSheet} />
 
       {/* ── Main Combos Table Card ── */}
       <Card
@@ -442,7 +449,7 @@ export default function MeliCombosTab({ status, config }: MeliCombosTabProps) {
           rowKey="id"
           size="small"
           loading={loading}
-          scroll={{ x: 950 }}
+          scroll={{ x: 1200 }}
           pagination={{ defaultPageSize: 10, showSizeChanger: true }}
           locale={{
             emptyText: (

@@ -2,7 +2,7 @@ import type { MeliOrderItem, MeliOrderRow } from '../../app/admin/meli/types';
 import { MELI_COMMISSION_RATES, normalizeListingType, type PriceSettings } from './priceModel';
 
 type Payload = NonNullable<MeliOrderRow['rawPayload']>;
-type OrderAmountsInput = Pick<MeliOrderRow, 'status' | 'rawPayload' | 'realCommission' | 'realShippingCost' | 'singleOrderPack'>;
+type OrderAmountsInput = Pick<MeliOrderRow, 'status' | 'rawPayload' | 'realCommission' |  'realShippingCost' | 'singleOrderPack' | 'allocatedShipping' | 'purchaseCost' | 'operatingCost'>;
 
 function isAmount(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0;
@@ -42,25 +42,33 @@ export function orderAmounts(order: OrderAmountsInput, config: PriceSettings | n
   const completeLines = items.length > 0 && items.every(i => quantity(i) != null && isAmount(i.unit_price));
   const lineGross = completeLines ? items.reduce((sum, i) => sum + i.unit_price! * i.quantity!, 0) : null;
   const gross = isAmount(payload?.total_amount) ? payload.total_amount : lineGross;
-  const reported = reportedCommission(payload ?? {}) ?? order.realCommission;
+  const reported = isAmount(order.realCommission) ? order.realCommission : reportedCommission(payload ?? {});
   let commission = reported ?? null;
   if (commission == null && config && gross != null) {
     const rate = (type?: string) => MELI_COMMISSION_RATES[normalizeListingType(type || fallbackType || config.defaultListingType)] ?? 16.5;
     commission = completeLines && lineGross === gross
-      ? Math.round(items.reduce((sum, i) => sum + (i.sale_fee ?? i.unit_price! * rate(i.listing_type_id) / 100) * i.quantity!, 0))
+      ? Math.round(items.reduce((sum, i) => sum + (isAmount(i.sale_fee) ? i.sale_fee : i.unit_price! * rate(i.listing_type_id) / 100) * i.quantity!, 0))
       : Math.round(gross * rate(items.length === 1 ? items[0].listing_type_id : undefined) / 100);
   }
 
   // A pack can cover several orders. Shipment-level charges cannot be attributed to one of them.
-  const pack = payload?.pack_id != null && !order.singleOrderPack && order.realShippingCost !== 0;
-  const shipping = pack ? null : order.realShippingCost ?? (config && gross != null
-    ? (gross >= (config.freeShippingThresholdCOP ?? 60000) ? config.meliShippingCostCOP ?? 10000 : 0)
+  const allocation = order.allocatedShipping;
+  const pack = allocation === null || (allocation === undefined && payload?.pack_id != null
+    && !order.singleOrderPack && order.realShippingCost !== 0);
+  const threshold = config?.freeShippingThresholdCOP ?? 60000;
+  const provision = config?.fixedCostMode === 'shipping' ? config.fixedCostCOP : 0;
+  const confirmedShipping = isAmount(allocation) ? allocation : isAmount(order.realShippingCost) ? order.realShippingCost : null;
+  const shipping = pack ? null : confirmedShipping ?? (config && gross != null
+    ? (gross >= threshold ? Math.max(provision, config.meliShippingCostCOP ?? 10000) : provision)
     : null);
   const refunded = payload?.payments?.some(p => (p.transaction_amount_refunded ?? 0) > 0 || p.status === 'refunded');
   const paid = order.status.toLowerCase() === 'paid' && !refunded;
   const net = paid && gross != null && commission != null && shipping != null ? gross - commission - shipping : null;
-  return { gross, commission, shipping, net, paid, estimatedCommission: reported == null,
-    estimatedShipping: order.realShippingCost == null, pack };
+  const contribution = net != null && reported != null && confirmedShipping != null
+    && isAmount(order.purchaseCost) && order.purchaseCost > 0 && isAmount(order.operatingCost)
+    ? net - order.purchaseCost - order.operatingCost : null;
+  return { gross, commission, shipping, net, paid, contribution, estimatedCommission: reported == null,
+    estimatedShipping: confirmedShipping == null, pack };
 }
 
 export function summarizeOrders(amounts: ReturnType<typeof orderAmounts>[]) {

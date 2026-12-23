@@ -41,7 +41,7 @@ async function sendWhatsAppText(to: string, text: string) {
 }
 
 async function processOne() {
-  const job = await prisma.job.findFirst({ where: { status: 'PENDING' }, orderBy: { createdAt: 'asc' } });
+  const job = await prisma.job.findFirst({ where: { status: 'PENDING', type: { in: ['whatsapp_message', 'social_publish'] } }, orderBy: { createdAt: 'asc' } });
   if (!job) return false;
 
   await prisma.job.update({ where: { id: job.id }, data: { status: 'PROCESSING', attempts: job.attempts + 1 } });

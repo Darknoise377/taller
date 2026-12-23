@@ -15,6 +15,8 @@ import {
 } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { formatCurrency } from '@/utils/formatCurrency';
+import MeliReturns from './MeliReturns';
+import MeliDispatch from './MeliDispatch';
 import FinancialSummary from './FinancialSummary';
 import MeliTable from './MeliTable';
 import { orderAmounts, summarizeOrders } from '@/lib/meli/orderAmounts';
@@ -25,6 +27,9 @@ import MeliOrderDetailModal from './MeliOrderDetailModal';
 type RawPayload = NonNullable<MeliOrderRow['rawPayload']>;
 
 interface MeliSalesTabProps {
+  initialReturn?:string;
+  refreshStock:()=>Promise<void>;
+  control:()=>void;
   status: MeliStatus | null;
   config: MeliConfig | null;
   orders: MeliOrderRow[];
@@ -83,7 +88,8 @@ const renderOrderStatus = (status: string): React.ReactNode => {
     paid: { label: 'Pagada', color: 'success' },
     cancelled: { label: 'Cancelada', color: 'error' },
     payment_required: { label: 'Pendiente', color: 'warning' },
-    partially_refunded: { label: 'Reembolso', color: 'processing' },
+    refunded: {label:'Reembolsada',color:'orange'},
+    partially_refunded: { label: 'Reembolso parcial', color: 'processing' },
     confirmed: { label: 'Confirmada', color: 'processing' },
   };
 
@@ -96,6 +102,7 @@ const renderOrderStatus = (status: string): React.ReactNode => {
 };
 
 export default function MeliSalesTab({
+  initialReturn,refreshStock,control,
   status,
   config,
   orders,
@@ -105,9 +112,11 @@ export default function MeliSalesTab({
   syncingOrders,
   handleSyncOrdersFromMeli,
 }: MeliSalesTabProps) {
+  const [view,setView]=useState(initialReturn?'returns':'orders');
+  const [returnId,focusReturn]=useState(initialReturn);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<'all' | 'paid' | 'pending' | 'cancelled'>('all');
+  const [statusFilter, setStatusFilter] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
 
   // Filtering
@@ -127,11 +136,14 @@ export default function MeliSalesTab({
 
     // Status
     if (statusFilter === 'paid') {
-      result = result.filter((o) => o.status.toLowerCase() === 'paid');
+      result = result.filter((o) => orderAmounts(o,null).paid);
     } else if (statusFilter === 'pending') {
       result = result.filter((o) =>
         ['payment_required', 'pending', 'confirmed'].includes(o.status.toLowerCase()),
       );
+    } else if (statusFilter === 'refund') {
+      result=result.filter(o=>['refunded','partially_refunded'].includes(o.status) ||
+        o.rawPayload?.payments?.some(p=>p.status==='refunded' || (p.transaction_amount_refunded??0)>0));
     } else if (statusFilter === 'cancelled') {
       result = result.filter((o) => o.status.toLowerCase() === 'cancelled');
     }
@@ -178,7 +190,8 @@ export default function MeliSalesTab({
         dataIndex: 'status',
         key: 'status',
         width: 100,
-        render: (status: string) => renderOrderStatus(status),
+        render: (status: string,order) => status==='paid' && !orderAmounts(order,null).paid
+          ? <Tag color="orange">Con reembolso</Tag> : renderOrderStatus(status),
       },
       {
         title: 'Comprador',
@@ -283,6 +296,15 @@ export default function MeliSalesTab({
 
   return (
     <div className="space-y-5">
+      <div className="md-switch" role="group" aria-label="Vista de ventas">
+        <button type="button" aria-pressed={view==='orders'} onClick={()=>setView('orders')}>Órdenes</button>
+        <button type="button" aria-pressed={view==='dispatch'} disabled={!status?.connected} onClick={()=>setView('dispatch')}>Despachos</button>
+        <button type="button" aria-pressed={view==='returns'} onClick={()=>{focusReturn(undefined);setView('returns');}}>Devoluciones</button>
+      </div>
+      {view==='returns'?<MeliReturns initial={returnId} open={handleOpenDetail} refreshStock={refreshStock}/>:
+        view==='dispatch' && status?.connected?<MeliDispatch open={handleOpenDetail} syncing={syncingOrders}
+        inspect={id=>{focusReturn(id);setView('returns');}}
+        sync={handleSyncOrdersFromMeli} control={control}/>:<>
       <FinancialSummary totals={metrics} />
 
       {/* Main Table Card */}
@@ -308,12 +330,13 @@ export default function MeliSalesTab({
           <div className="flex flex-wrap gap-2 items-center w-full md:w-auto">
             <Segmented
               value={statusFilter}
-              onChange={(v) => setStatusFilter(v as 'all' | 'paid' | 'pending' | 'cancelled')}
+              onChange={(v) => setStatusFilter(String(v))}
               options={[
                 { label: 'Todas', value: 'all' },
                 { label: 'Pagadas', value: 'paid' },
                 { label: 'Pendientes', value: 'pending' },
                 { label: 'Canceladas', value: 'cancelled' },
+                { label: 'Reembolsos', value: 'refund' },
               ]}
             />
             <div className="meli-dates">
@@ -362,6 +385,7 @@ export default function MeliSalesTab({
         />
       </Card>
 
+      </>}
       {/* Order Detail Modal */}
       <MeliOrderDetailModal
         config={config}

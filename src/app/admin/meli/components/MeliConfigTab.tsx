@@ -50,7 +50,7 @@ export default function MeliConfigTab({
   const [base, setBase] = useState<number | null>(50000);
   const values = Form.useWatch([], form) as MeliConfig | undefined;
   const settings = values ?? config;
-  const ready = settings && [settings.extraMarginPercent, settings.fixedCostCOP, settings.meliShippingCostCOP,
+  const ready = settings && settings.fixedCostMode !== 'unconfirmed' && [settings.extraMarginPercent, settings.fixedCostCOP, settings.meliShippingCostCOP,
     settings.freeShippingThresholdCOP].every(value => typeof value === 'number' && value >= 0) && settings.extraMarginPercent < 80;
   const preview = base != null && base > 0 && ready ? quoteListing(base, settings) : null;
   return (
@@ -156,12 +156,27 @@ export default function MeliConfigTab({
               </Form.Item>
             </Col>
             <Col xs={24} md={12}>
-              <Form.Item name="extraMarginPercent" label="Margen de seguridad adicional (%)" tooltip="Agrega un porcentaje extra al precio final calculado para cubrir variaciones." rules={[{ required: true }]}>
+              <Form.Item name="extraMarginPercent" label="Margen de seguridad adicional (%)" tooltip="Parte del precio de venta que se quiere conservar además del ingreso base." rules={[{ required: true }]}>
                 <InputNumber size="large" min={0} max={79} step={0.5} suffix="%" className="w-full" />
               </Form.Item>
             </Col>
             <Col xs={24} md={12}>
-              <Form.Item name="fixedCostCOP" label="Costo fijo por venta (COP)" tooltip="Costo operativo por venta que se añade al precio de publicación." rules={[{ required: true }]}>
+              <Form.Item name="fixedCostMode" label="¿Qué cubre el costo fijo?" rules={[{ required: true }]}>
+                <Select options={[
+                  { value: 'unconfirmed', label: 'Pendiente de clasificar' },
+                  { value: 'operating', label: 'Preparación por pedido, adicional al flete' },
+                  { value: 'shipping', label: 'Provisión de envío, se sustituye por el flete' },
+                ]} />
+              </Form.Item>
+              <Form.Item name="logisticType" label="Logística para publicaciones nuevas">
+                <Select allowClear placeholder="Seleccionar modalidad de la cuenta" options={[
+                  { value: 'drop_off', label: 'Entrega en punto' },
+                  { value: 'cross_docking', label: 'Colecta' },
+                  { value: 'self_service', label: 'Flex' },
+                  { value: 'fulfillment', label: 'Full' },
+                ]} />
+              </Form.Item>
+              <Form.Item name="fixedCostCOP" label="Importe fijo (COP)" tooltip="Clasifícalo para evitar descontar dos veces el flete." rules={[{ required: true }]}>
                 <InputNumber size="large" min={0} step={500} prefix="$" className="w-full" />
               </Form.Item>
             </Col>
@@ -181,7 +196,8 @@ export default function MeliConfigTab({
               <InputNumber id="meli-example-price" prefix="$" min={1} value={base} onChange={setBase} /></div>
             <div aria-live="polite"><span>Precio de publicación estimado</span>
               <strong>{preview ? formatCurrency(preview.meliPrice) : 'Completa los importes'}</strong>
-              {preview && <small>Comisión {formatCurrency(preview.meliCommissionAmount)} · Flete {formatCurrency(preview.shippingCost)} · Costo fijo {formatCurrency(preview.fixedCostCOP)}</small>}
+              {settings?.fixedCostMode === "unconfirmed" && <p>Clasifica el importe fijo para habilitar la vista previa y los cambios de precio.</p>}
+              {preview && <small>Simulación local · Comisión {formatCurrency(preview.meliCommissionAmount)} · Flete {formatCurrency(preview.shippingCost)} · Costo fijo {formatCurrency(preview.fixedCostCOP)}</small>}
             </div>
           </section>
           <div className="flex justify-end mt-4">

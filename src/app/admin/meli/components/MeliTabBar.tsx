@@ -7,9 +7,13 @@ import {
   DollarCircleOutlined,
   LineChartOutlined,
   SettingOutlined,
+  FormOutlined,
+  CustomerServiceOutlined,
+  NotificationOutlined,
+  FundOutlined,
 } from '@ant-design/icons';
 
-export type MeliTabId = 'products' | 'combos' | 'sales' | 'net' | 'config';
+export type MeliTabId = 'control' | 'products' | 'combos' | 'sales' | 'net' | 'config' | 'sheets' | 'service' | 'campaigns' | 'plan';
 
 export interface MeliTabItem {
   id: MeliTabId;
@@ -26,10 +30,15 @@ interface MeliTabBarProps {
 }
 
 const MELI_TABS: MeliTabItem[] = [
+  { id: 'control', label: 'Control', icon: <LineChartOutlined /> },
+  { id:'plan', label:'Plan', icon:<FundOutlined /> },
   { id: 'products', label: 'Productos', icon: <AppstoreOutlined /> },
   { id: 'combos', label: 'Combos', icon: <TagsOutlined /> },
   { id: 'sales', label: 'Ventas', icon: <DollarCircleOutlined /> },
   { id: 'net', label: 'Reporte', icon: <LineChartOutlined /> },
+  { id: 'sheets', label: 'Fichas', icon: <FormOutlined /> },
+  { id: 'service', label: 'Atención', icon: <CustomerServiceOutlined /> },
+  { id: 'campaigns', label: 'Campañas', icon: <NotificationOutlined /> },
   { id: 'config', label: 'Ajustes', icon: <SettingOutlined /> },
 ];
 

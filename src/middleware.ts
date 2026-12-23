@@ -173,6 +173,7 @@ export async function middleware(req: NextRequest) {
 
   const isProtectedApi = (
     pathname.startsWith("/api/admin/") ||
+    pathname.startsWith("/api/meli/") ||
     pathname.startsWith("/api/codes") ||
     pathname.startsWith("/api/orders") ||
     pathname.startsWith("/api/users") ||
@@ -181,6 +182,8 @@ export async function middleware(req: NextRequest) {
     pathname === "/api/cart"
   ) && !(
     pathname === "/api/admin/login" ||
+    // It redirects instead of answering, and checks the administrator itself.
+    pathname === "/api/meli/callback" ||
     isPublicOrdersCreate ||
     isPublicOrderStatus ||
     isCodesValidate ||
@@ -317,6 +320,7 @@ export const config = {
     "/admin/:path*",
     "/cuenta/:path*",
     "/api/admin/:path*",
+    "/api/meli/:path*",
     "/api/auth/:path*",
     "/api/cuenta/:path*",
     "/api/orders/:path*",

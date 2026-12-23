@@ -4,7 +4,10 @@ import { verifyAdminToken } from '@/lib/auth';
 import { COOKIE_NAME } from '@/config/admin';
 import { prisma } from '@/lib/prisma';
 import { meliApi, type MeliShipmentResponse } from '@/lib/meli/client';
-import { singleOrderPacks } from '@/lib/meli/packOrders';
+import { printableShipment } from '@/lib/meli/dispatch';
+import { validateShipment } from '@/lib/meli/dispatchService';
+import { allocateShipping } from '@/lib/meli/shippingAllocation';
+import { packOrders } from '@/lib/meli/packOrders';
 import type { MeliOrderRow, MeliOrderItem } from '@/app/admin/meli/types';
 
 async function requireAdmin() {
@@ -58,26 +61,22 @@ export async function GET(_req: Request, { params }: RouteParams) {
     }
 
     const payload = (order.rawPayload || {}) as Record<string, unknown>;
+    const account=await prisma.meliToken.findUnique({where:{id:1},select:{meliUserId:true,siteId:true}});
+    const seller=(payload.seller as {id?:number|string}|undefined)?.id;
+    const own=account?.siteId==='MCO' && String(seller)===account.meliUserId && payload.currency_id==='COP';
+    if (account && seller!=null && String(seller)!==account.meliUserId)
+      return NextResponse.json({error:'La orden pertenece a otra cuenta.'},{status:403});
     const shippingObj = payload?.shipping as { id?: number | string; receiver_address?: unknown } | undefined;
     const shipmentId = order.shipmentId || shippingObj?.id;
 
     let shipmentDetails: MeliShipmentResponse | null = null;
-    let labelUrl: string | null = null;
-
-    if (shipmentId) {
+    if (own && shipmentId && /^\d+$/.test(String(shipmentId)) && String(shippingObj?.id)===String(shipmentId)) {
       try {
-        shipmentDetails = await meliApi.getShipment(String(shipmentId));
-      } catch (err) {
-        console.warn(`[meli/orders/${orderId}] No se pudo obtener shipment ${shipmentId}:`, err);
-      }
-
-      try {
-        const labelRes = await meliApi.getShipmentLabel(String(shipmentId));
-        if (labelRes?.label_url) {
-          labelUrl = labelRes.label_url;
-        }
+        const live=await meliApi.getShipment(String(shipmentId));
+        validateShipment(live,String(shipmentId),account.meliUserId);
+        shipmentDetails=live;
       } catch {
-        // Label may not be available yet or not supported for this shipment type
+        // Keep the local order available if MeLi cannot confirm its shipment.
       }
     }
 
@@ -131,10 +130,20 @@ export async function GET(_req: Request, { params }: RouteParams) {
       });
     }
 
-    const packMembers = await singleOrderPacks([{ status: order.status, rawPayload: payload as MeliOrderRow['rawPayload'] }]);
+    const group = order.shipmentId ? await prisma.meliOrder.findMany({
+      where: { shipmentId: order.shipmentId },
+      select: { meliOrderId: true, status: true, stockState: true, shipmentId: true, realShippingCost: true, rawPayload: true, createdAt: true },
+    }) : [order];
+    const printableGroup=group.every(row=>{
+      const info=row.rawPayload as MeliOrderRow['rawPayload'];
+      return row.status==='paid' && !info?.payments?.some(p=>p.status==='refunded' || (p.transaction_amount_refunded??0)>0)
+        && ['debited','counted','historical'].includes(row.stockState);
+    });
+    const rows = group.map(row => ({ ...row, basePrice: null, rawPayload: row.rawPayload as MeliOrderRow['rawPayload'] }));
+    const allocated = allocateShipping(rows, await packOrders(rows));
     return NextResponse.json({
       order: {
-        singleOrderPack: packMembers.get(String(payload.pack_id)) === order.meliOrderId,
+        allocatedShipping: allocated.get(order.meliOrderId),
         id: order.id,
         meliOrderId: order.meliOrderId,
         status: order.status,
@@ -147,7 +156,8 @@ export async function GET(_req: Request, { params }: RouteParams) {
           order_items: enrichedItems,
         },
         shipment: shipmentDetails,
-        labelUrl,
+        labelShipmentId:shipmentDetails && printableShipment(shipmentDetails) && printableGroup && order.shipmentId
+          ? String(shipmentId):null,
         linkedStoreOrder: order.order,
       },
     });

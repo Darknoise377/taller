@@ -2,13 +2,16 @@ import { prisma } from '@/lib/prisma';
 import { meliApi, type MeliVisitsEntry } from './client';
 import { parseMeliLiveStatus, getSyncState, type MeliSyncFilter } from './listingStatus';
 import { getMeliConfig } from './pricing';
-import { quoteListing } from './priceModel';
+import { quoteListing, priceBasis, pricingKey } from './priceModel';
 import { detectResyncReasons, needsResync } from './outOfSync';
 import { auditProductCategory, type CategoryAuditResult } from './categoryAudit';
 
 export type AdminMeliListingRow = {
   productId: string;
   productName: string;
+  cost?: number | null;
+  priceProtected?: boolean;
+  quote?: unknown;
   productCategory?: string;
   basePrice: number;
   listingType: string;
@@ -30,8 +33,7 @@ export type AdminMeliListingRow = {
   categoryAudit?: CategoryAuditResult;
 };
 
-function visitsDateRange(days = 30): { from: string; to: string } {
-  const to = new Date();
+function visitsDateRange(to: Date, days = 30): { from: string; to: string } {
   const from = new Date(to.getTime() - days * 24 * 60 * 60 * 1000);
   return {
     from: from.toISOString().slice(0, 10),
@@ -63,11 +65,11 @@ async function fetchLiveItemsMap(meliItemIds: string[]) {
   return { statusMap: map, categoryIdMap };
 }
 
-async function fetchVisitsMap(meliItemIds: string[]) {
+async function fetchVisitsMap(meliItemIds: string[], checkedAt: Date) {
   const map = new Map<string, number>();
   if (meliItemIds.length === 0) return map;
 
-  const { from, to } = visitsDateRange(30);
+  const { from, to } = visitsDateRange(checkedAt);
 
   // MeLi Colombia (MCO) visits endpoint only accepts 1 item per request
   for (let i = 0; i < meliItemIds.length; i++) {
@@ -137,6 +139,7 @@ export async function loadAdminMeliListings(options: {
       id: true,
       name: true,
       price: true,
+      cost: true,
       stock: true,
       category: true,
       updatedAt: true,
@@ -147,6 +150,8 @@ export async function loadAdminMeliListings(options: {
           meliItemId: true,
           status: true,
           meliPrice: true,
+          priceGuard:true,
+          quote: true,
           lastSyncAt: true,
           syncedProductPrice: true,
           syncedProductStock: true,
@@ -168,13 +173,14 @@ export async function loadAdminMeliListings(options: {
 
   let liveMap = new Map<string, ReturnType<typeof parseMeliLiveStatus>>();
   let visitsMap = new Map<string, number>();
+  const checkedAt = new Date();
   let categoryIdMap = new Map<string, string>();
   const categoryLabelMap = new Map<string, { name: string | null; path: string | null }>();
 
   if (options.refreshLive && meliItemIds.length > 0) {
     const [{ statusMap, categoryIdMap: liveCategoryIdMap }, visits] = await Promise.all([
       fetchLiveItemsMap(meliItemIds),
-      fetchVisitsMap(meliItemIds),
+      fetchVisitsMap(meliItemIds, checkedAt),
     ]);
     liveMap = statusMap;
     visitsMap = visits;
@@ -201,7 +207,6 @@ export async function loadAdminMeliListings(options: {
       }
     }
 
-    const checkedAt = new Date();
 
     await Promise.all(
       products.map(async (p) => {
@@ -242,9 +247,12 @@ export async function loadAdminMeliListings(options: {
     const localStatus = p.meliListing?.status;
 
     let expectedMeliPrice: number | undefined;
-    if (p.meliListing) {
+    const basis = priceBasis(p.price, p.cost);
+    const quote = p.meliListing?.quote as { pricingKey?: string; base?: number } | null;
+    const currentQuote = quote && quote.pricingKey === pricingKey(meliConfig) && quote.base === basis ? quote : null;
+    if (p.meliListing && !currentQuote && !p.meliListing.priceGuard) {
       try {
-        expectedMeliPrice = quoteListing(p.price, meliConfig, p.meliListingType).meliPrice;
+        expectedMeliPrice = quoteListing(basis, meliConfig, p.meliListingType).meliPrice;
       } catch {
         expectedMeliPrice = undefined;
       }
@@ -311,6 +319,9 @@ export async function loadAdminMeliListings(options: {
     rows.push({
       productId: p.id,
       productName: p.name,
+      cost: p.cost,
+      priceProtected:!!p.meliListing?.priceGuard,
+      quote: currentQuote,
       productCategory: p.category,
       basePrice: p.price,
       listingType: p.meliListingType || meliConfig.defaultListingType,
@@ -328,7 +339,7 @@ export async function loadAdminMeliListings(options: {
         visitsFromRefresh ?? p.meliListing?.meliVisitsTotal ?? null,
       meliVisitsCheckedAt:
         visitsFromRefresh !== undefined
-          ? new Date().toISOString()
+          ? checkedAt.toISOString()
           : p.meliListing?.meliVisitsCheckedAt?.toISOString() ?? null,
       meliCategoryId,
       meliCategoryName,

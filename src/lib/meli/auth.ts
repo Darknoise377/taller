@@ -5,6 +5,7 @@
  */
 import { randomBytes, createHash } from 'crypto';
 import { prisma } from '@/lib/prisma';
+import { MeliApiError } from './errors';
 
 const MELI_AUTH_URL = 'https://auth.mercadolibre.com.co/authorization';
 const MELI_TOKEN_URL = 'https://api.mercadolibre.com/oauth/token';
@@ -109,6 +110,24 @@ export async function exchangeCode(code: string, codeVerifier: string): Promise<
 }
 
 // ─── Silently refresh if the token is near expiry ────────────────────────────
+// MeLi accepts each refresh token once, so parallel requests must share one renewal.
+let renewal: Promise<MeliTokenRow> | undefined;
+function renew(token: MeliTokenRow): Promise<MeliTokenRow> {
+  renewal ??= refreshAccessToken(token).finally(() => { renewal = undefined; });
+  return renewal;
+}
+
+/** The token another instance saved while this one was trying to renew it. */
+async function renewedElsewhere(used: string, tries = 4): Promise<MeliTokenRow | null> {
+  for (let n = 0; n < tries; n++) {
+    if (n) await new Promise(resolve => setTimeout(resolve, 500));
+    const stored = await prisma.meliToken.findUnique({ where: { id: 1 } });
+    if (!stored) return null;
+    if (stored.refreshToken !== used && stored.expiresAt.getTime() > Date.now()) return stored;
+  }
+  return null;
+}
+
 async function refreshAccessToken(token: MeliTokenRow): Promise<MeliTokenRow> {
   const appId = process.env.MELI_APP_ID;
   const secret = process.env.MELI_SECRET_KEY;
@@ -123,11 +142,15 @@ async function refreshAccessToken(token: MeliTokenRow): Promise<MeliTokenRow> {
       client_secret: secret,
       refresh_token: token.refreshToken,
     }),
+    // Generous: MeLi may use up the refresh token even if this side stops waiting.
+    signal: AbortSignal.timeout(20000),
   });
 
   if (!res.ok) {
-    const err = await res.text();
-    throw new Error(`MeLi token refresh failed: ${err}`);
+    const other = await renewedElsewhere(token.refreshToken);
+    if (other) return other;
+    // A rejected refresh token means the seller has to authorize the app again.
+    throw new MeliApiError(res.status < 500 && res.status !== 429 ? 401 : res.status, 'MeLi no renovó la conexión → ' + res.status);
   }
 
   const data = await res.json() as {
@@ -138,26 +161,23 @@ async function refreshAccessToken(token: MeliTokenRow): Promise<MeliTokenRow> {
 
   const expiresAt = new Date(Date.now() + data.expires_in * 1000);
 
-  const updated = await prisma.meliToken.update({
-    where: { id: 1 },
-    data: {
-      accessToken: data.access_token,
-      refreshToken: data.refresh_token,
-      expiresAt,
-    },
-  });
-
-  return updated;
+  const fresh = { accessToken: data.access_token, refreshToken: data.refresh_token, expiresAt };
+  // If the account was connected again in the meantime, that newer token wins.
+  const saved = await prisma.meliToken.updateMany({ where: { id: 1, refreshToken: token.refreshToken }, data: fresh });
+  if (saved.count) return { ...token, ...fresh };
+  const other = await renewedElsewhere(token.refreshToken, 1);
+  if (!other) throw new Error('Conecta la cuenta de Mercado Libre.');
+  return other;
 }
 
 // ─── Get a valid access token (refreshes automatically if needed) ─────────────
 export async function getValidToken(): Promise<string> {
   const token = await prisma.meliToken.findUnique({ where: { id: 1 } });
-  if (!token) throw new Error('MeLi account not connected');
+  if (!token) throw new Error('Conecta la cuenta de Mercado Libre.');
 
   const needsRefresh = token.expiresAt.getTime() - Date.now() < REFRESH_BUFFER_MS;
   if (needsRefresh) {
-    const refreshed = await refreshAccessToken(token);
+    const refreshed = await renew(token);
     return refreshed.accessToken;
   }
 
@@ -185,11 +205,10 @@ export async function getMeliConnectionStatus(): Promise<{
 
   // Token is expired or near expiry — try to silently refresh
   try {
-    const refreshed = await refreshAccessToken(token);
+    const refreshed = await renew(token);
     return { connected: true, nickname: token.nickname ?? undefined, expiresAt: refreshed.expiresAt };
   } catch {
-    // Refresh token is also expired — clear stored credentials and force reconnect
-    await prisma.meliToken.deleteMany({ where: { id: 1 } });
+    // Network errors and concurrent refreshes must not disconnect the seller.
     return { connected: false };
   }
 }

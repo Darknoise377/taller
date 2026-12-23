@@ -12,6 +12,8 @@ import { COOKIE_NAME } from '@/config/admin';
 
 const configUpdate = z.object({
   extraMarginPercent: z.number().min(0).lt(80).optional(),
+  fixedCostMode: z.enum(['operating', 'shipping', 'unconfirmed']).optional(),
+  logisticType: z.string().regex(/^[a-z_]{2,45}$/).nullable().optional(),
   fixedCostCOP: z.number().nonnegative().optional(),
   meliShippingCostCOP: z.number().nonnegative().optional(),
   freeShippingThresholdCOP: z.number().nonnegative().optional(),
@@ -32,7 +34,7 @@ export async function GET() {
 
   const config = await prisma.meliConfig.findUnique({ where: { id: 1 } });
   return NextResponse.json(config ?? {
-    id: 1, extraMarginPercent: 0, fixedCostCOP: 3500,
+    id: 1, fixedCostMode: "unconfirmed", extraMarginPercent: 0, fixedCostCOP: 3500,
     defaultListingType: 'gold_special', freeInstallments: 3,
     meliShippingCostCOP: 10000, freeShippingThresholdCOP: 60000,
     categoryMap: {},
@@ -61,6 +63,8 @@ export async function PUT(req: Request) {
     where: { id: 1 },
     create: {
       id: 1,
+      fixedCostMode: parsed.data.fixedCostMode,
+      logisticType: parsed.data.logisticType,
       extraMarginPercent: extraMarginPercent ?? 0,
       fixedCostCOP: fixedCostCOP ?? 3500,
       defaultListingType: defaultListingType ?? 'gold_special',
@@ -70,6 +74,8 @@ export async function PUT(req: Request) {
       categoryMap: categoryMap ?? {},
     },
     update: {
+      fixedCostMode: parsed.data.fixedCostMode,
+      logisticType: parsed.data.logisticType,
       ...(extraMarginPercent !== undefined && { extraMarginPercent }),
       ...(fixedCostCOP !== undefined && { fixedCostCOP }),
       ...(defaultListingType !== undefined && { defaultListingType }),

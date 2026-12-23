@@ -20,6 +20,7 @@ import {
   AimOutlined,
 } from '@ant-design/icons';
 import MeliTable from './MeliTable';
+import { SyncErrors, type SyncFailure } from './syncFeedback';
 import type { ColumnsType } from 'antd/es/table';
 import type { MeliSyncFilter } from '@/lib/meli/listingStatus';
 import type {
@@ -54,6 +55,9 @@ interface MeliProductsTabProps {
   syncingAll: boolean;
   syncingPending: boolean;
   runBulkSync: (onlyPending: boolean) => Promise<void>;
+  syncErrors: SyncFailure[];
+  clearSyncErrors: () => void;
+  openSheet: (key: string) => void;
   onListingClick: (productId: string) => void;
 }
 
@@ -72,6 +76,9 @@ export default function MeliProductsTab({
   syncingAll,
   syncingPending,
   runBulkSync,
+  syncErrors,
+  clearSyncErrors,
+  openSheet,
   onListingClick,
 }: MeliProductsTabProps) {
   const counts = summary && [summary.total, summary.synced, summary.pending, summary.outOfSync, summary.issues, summary.categoryIssues ?? 0];
@@ -80,7 +87,7 @@ export default function MeliProductsTab({
   const categoryIssuesCount = summary?.categoryIssues ?? 0;
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-6">
       {counts && <div className="meli-filters" role="group" aria-label="Filtrar productos por estado">
         {FILTER_OPTIONS.map((option, i) => <button key={option.value} type="button" aria-pressed={syncFilter === option.value}
           onClick={() => setSyncFilter(option.value)}><span>{icons[i]}{option.label}</span><strong>{counts[i]}</strong></button>)}
@@ -110,6 +117,8 @@ export default function MeliProductsTab({
           className="border-amber-300"
         />
       )}
+
+      <SyncErrors errors={syncErrors} clear={clearSyncErrors} openSheet={openSheet} />
 
       {/* ── Catálogo de productos ── */}
       <Card
