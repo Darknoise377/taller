@@ -31,7 +31,7 @@ function PasswordStrength({ password }: { password: string }) {
 function ResetPasswordForm() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const token = searchParams.get("token") ?? "";
+  const token = searchParams?.get("token") ?? "";
   const { csrfFetch } = useCsrf();
 
   const [password, setPassword] = useState("");

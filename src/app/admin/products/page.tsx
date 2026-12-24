@@ -528,12 +528,12 @@ useEffect(() => {
   // Auto-open edit modal when navigated from MeLi page with ?edit=<productId>
   useEffect(() => {
     if (loading || products.length === 0) return;
-    const editId = searchParams.get('edit');
+    const editId = searchParams?.get('edit');
     if (!editId) return;
     const product = products.find((p) => p.id === editId);
     if (product) {
       openModal(product);
-      const isIframeParam = searchParams.get('iframe') === 'true';
+      const isIframeParam = searchParams?.get('iframe') === 'true';
       router.replace(isIframeParam ? '/admin/products?iframe=true' : '/admin/products');
     }
   }, [loading, products, searchParams, router, openModal]);
@@ -870,7 +870,7 @@ useEffect(() => {
       },
     ], [handleDeleteProduct, openModal, fetchProducts, handleOpenPaymentLink]);
 
-  const isIframe = searchParams.get('iframe') === 'true';
+  const isIframe = searchParams?.get('iframe') === 'true';
 
   // --- Renderizado del Componente ---
 return (

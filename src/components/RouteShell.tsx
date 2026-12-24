@@ -9,7 +9,7 @@ const StorefrontShell = dynamic(() => import("./StorefrontShell"));
 
 export default function RouteShell({ children, shipping, today }: { children: React.ReactNode; shipping: ShippingConfig; today: string }) {
   const pathname = usePathname();
-  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
+  if (pathname === "/admin" || pathname?.startsWith("/admin/")) {
     return <ErrorBoundary>{children}</ErrorBoundary>;
   }
   return <StorefrontShell shipping={shipping} today={today}>{children}</StorefrontShell>;

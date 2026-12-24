@@ -91,12 +91,9 @@ export const metadata: Metadata = {
     canonical: "/",
   },
   icons: {
-    icon: [
-      { url: "/icon.svg", type: "image/svg+xml" },
-      { url: "/logo.png", sizes: "any" },
-    ],
-    shortcut: "/icon.svg",
-    apple: "/logo.png",
+    // Small files only: the full logo weighs 850 KB and browsers fetch icons with priority.
+    icon: [{ url: "/icon.svg", type: "image/svg+xml", sizes: "any" }],
+    apple: "/apple-touch-icon.png",
   },
   openGraph: {
     type: "website",

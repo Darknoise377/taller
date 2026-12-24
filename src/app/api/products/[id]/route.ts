@@ -5,6 +5,7 @@ import { createAndStoreEmbedding } from '@/lib/embeddings';
 import { generateProductSlug } from '@/lib/seo/slug';
 import { assertListingClosed, updateStockAndPrice, syncCombosContainingProduct } from '@/lib/meli/sync';
 import { ChannelError } from '@/lib/meli/editorial';
+import { refreshStorefront } from '@/lib/store/refreshStorefront';
 
 function buildProductText(p: { name: string; description: string; sku?: string | null; tags?: string[]; diagramNumber?: string | null; category: string }): string {
   return [p.name, p.category, p.description, p.sku ? `SKU: ${p.sku}` : '', (p.tags ?? []).join(', '), p.diagramNumber ? `Diagrama: ${p.diagramNumber}` : ''].filter(Boolean).join(' | ');
@@ -97,6 +98,9 @@ export async function PUT(req: Request, context: { params: Promise<{ id: string 
     if (body.tags !== undefined) {
       updateData.tags = Array.isArray(body.tags) ? body.tags : existingProduct.tags;
     }
+    if (typeof body.cost === 'number' && body.cost >= 0) {
+      updateData.cost = body.cost;
+    }
     if (body.brand !== undefined) {
       updateData.brand = body.brand ?? null;
     }
@@ -116,6 +120,7 @@ export async function PUT(req: Request, context: { params: Promise<{ id: string 
       where: { id },
       data: updateData,
     });
+    refreshStorefront([existingProduct.slug, updatedProduct.slug]);
 
     // Re-indexar embedding de forma asíncrona (no bloquea la respuesta)
     void createAndStoreEmbedding({
@@ -172,6 +177,7 @@ export async function DELETE(_: Request, context: { params: Promise<{ id: string
 
     await assertListingClosed({ productId });
     await prisma.product.delete({ where: { id: productId } });
+    refreshStorefront([existingProduct.slug]);
 
     return NextResponse.json({
       message: `✅ Producto con ID ${id} eliminado correctamente`,

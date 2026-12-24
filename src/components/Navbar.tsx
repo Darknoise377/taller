@@ -68,7 +68,14 @@ const Navbar = () => {
   if (isCheckoutPath(pathname)) return null;
 
   const isDark = resolvedTheme === 'dark';
-  const toggleTheme = () => setTheme(isDark ? 'light' : 'dark');
+  const toggleTheme = () => {
+    // Without this, every card would change colour at its own pace.
+    const still = document.createElement('style');
+    still.textContent = '*,*::before,*::after{transition:none!important}';
+    document.head.append(still);
+    setTheme(isDark ? 'light' : 'dark');
+    setTimeout(() => still.remove(), 100);
+  };
 
   const links = [
     { href: '/', label: 'Inicio', icon: HomeIcon },
@@ -142,7 +149,7 @@ const Navbar = () => {
             <Link
               href="/cuenta/pedidos"
               className={`hidden md:flex items-center gap-2 text-sm font-medium transition-colors pb-0.5 border-b-2 ${
-                pathname.startsWith('/cuenta')
+                pathname?.startsWith('/cuenta')
                   ? isNavidad
                     ? 'text-[#0e3d2f] dark:text-[#f3cf65] border-[#cf9e33] font-bold'
                     : 'text-[#0A2A66] dark:text-white border-[#0A2A66] dark:border-white font-semibold'
@@ -284,7 +291,7 @@ const Navbar = () => {
         <Link
           href={user ? '/cuenta' : '/cuenta/login'}
           className={`flex flex-col items-center text-xs ${
-            pathname.startsWith('/cuenta')
+            pathname?.startsWith('/cuenta')
               ? isNavidad
                 ? 'text-[#0e3d2f] dark:text-[#f3cf65] font-bold'
                 : 'text-[#0A2A66] dark:text-white font-semibold'

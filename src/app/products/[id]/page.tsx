@@ -5,11 +5,11 @@ import { notFound, permanentRedirect } from "next/navigation";
 import ProductDetailClient from "./ProductDetailClient";
 import type { Product } from "@/types/product";
 import { cache } from "react";
-import Link from "next/link";
 import { getBaseUrl } from "@/lib/site";
 import { SITE_NAME } from "@/lib/seo/brand";
 import { getProductCategoryLabel, isProductCategory } from "@/constants/productCategories";
 import { isUUID } from "@/lib/seo/slug";
+import { fromDatabase } from "@/lib/seo/queries";
 
 // La interfaz sigue siendo la misma
 interface ProductPageProps {
@@ -44,12 +44,11 @@ const productSelect = {
 } as const;
 
 /** Looks up a product by slug (non-UUID) or by id (UUID). */
-const getProductBySlugOrId = cache(async (param: string) => {
-  if (isUUID(param)) {
-    return prisma.product.findUnique({ where: { id: param }, select: productSelect });
-  }
-  return prisma.product.findUnique({ where: { slug: param }, select: productSelect });
-});
+const getProductBySlugOrId = cache((param: string) =>
+  fromDatabase(() => prisma.product.findUnique({
+    where: isUUID(param) ? { id: param } : { slug: param },
+    select: productSelect,
+  })));
 
 const getRelatedProducts = cache(async (category: string, excludeId: string) => {
   return prisma.product.findMany({
@@ -120,18 +119,7 @@ export async function generateMetadata(
     };
   }
 
-  let product: Awaited<ReturnType<typeof getProductBySlugOrId>> = null;
-  try {
-    product = await getProductBySlugOrId(id);
-  } catch (err) {
-    console.error("Error consultando producto (BD no disponible):", err);
-    return {
-      title: "Producto",
-      description:
-        "No pudimos cargar este producto en este momento. Intenta de nuevo más tarde.",
-    };
-  }
-
+  const product = await getProductBySlugOrId(id);
   if (!product) {
     return {
       title: "Producto no encontrado",
@@ -195,36 +183,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
   const id = String(idParam);
   if (!id) return notFound();
 
-  let productRaw: Awaited<ReturnType<typeof getProductBySlugOrId>> = null;
-  try {
-    productRaw = await getProductBySlugOrId(id);
-  } catch (err) {
-    console.error("Error consultando producto (BD no disponible):", err);
-    return (
-      <div className="min-h-screen bg-white text-slate-900 dark:bg-[#070617] dark:text-slate-100 transition-colors duration-300">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
-          <div className="glass p-6 sm:p-8 border border-slate-200 dark:border-slate-800">
-            <h1 className="text-2xl sm:text-3xl font-extrabold">
-              No se pudo cargar el producto
-            </h1>
-            <p className="mt-3 text-slate-600 dark:text-slate-300">
-              La base de datos no está disponible en este momento. Puedes seguir
-              navegando y volver a intentar más tarde.
-            </p>
-            <div className="mt-6">
-              <Link
-                href="/products"
-                className="inline-flex items-center justify-center px-6 py-3 rounded-full bg-gradient-to-r from-[#0A2A66] to-[#2E5FA7] text-white font-semibold shadow-lg"
-              >
-                Ver productos
-              </Link>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
+  const productRaw = await getProductBySlugOrId(id);
   if (!productRaw) return notFound();
 
   // 308 redirect: if accessed by UUID and product has a slug URL, redirect permanently

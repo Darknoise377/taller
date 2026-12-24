@@ -9,7 +9,6 @@ import AnnouncementBar from '@/components/AnnouncementBar';
 import SeasonalGlobalTheme from '@/components/SeasonalGlobalTheme';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import ClientOnlyWidgets from '@/components/ClientOnlyWidgets';
-import FloatingCombos from '@/components/FloatingCombos';
 import { ShippingConfigProvider } from '@/hooks/useShippingConfig';
 import type { ShippingConfig } from '@/config/shippingRates';
 
@@ -26,7 +25,6 @@ export default function StorefrontShell({ children, shipping, today }: { childre
             </main>
             <CartModal />
             <ClientOnlyWidgets />
-            <FloatingCombos />
             <DynamicFooter />
           </SeasonalGlobalTheme>
         </CartProvider>

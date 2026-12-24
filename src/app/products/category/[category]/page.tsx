@@ -6,7 +6,12 @@ import { getProductCategoryLabel, isProductCategory, getProductCategoryDescripti
 import { getBaseUrl } from '@/lib/site';
 import { SITE_NAME } from '@/lib/seo/brand';
 
-export const revalidate = 3600;
+export const revalidate = 600;
+
+/** Each category is written on its first visit and then saved. */
+export async function generateStaticParams() {
+  return [];
+}
 
 type PageProps = {
   params: Promise<{ category: string }>;

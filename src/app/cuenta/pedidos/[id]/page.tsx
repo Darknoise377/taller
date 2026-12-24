@@ -104,7 +104,7 @@ export default function PedidoDetailPage() {
           return;
         }
 
-        const res = await fetch(`/api/cuenta/pedidos/${params.id}`, {
+        const res = await fetch(`/api/cuenta/pedidos/${params?.id}`, {
           cache: "no-store",
         });
         if (!res.ok) {
@@ -129,7 +129,7 @@ export default function PedidoDetailPage() {
     }, 100);
 
     return () => clearTimeout(timer);
-  }, [params.id, router]);
+  }, [params?.id, router]);
 
   if (loading) {
     return (

@@ -3,7 +3,6 @@
 import React, { useState, useMemo } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   XMarkIcon,
   ShoppingCartIcon,
@@ -17,7 +16,7 @@ import { useCart } from '@/hooks/useCart';
 import { makeProductPlaceholder, BLUR_DATA_URL } from '@/lib/placeholder';
 
 interface QuickViewModalProps {
-  product: ProductType | null;
+  product: ProductType;
   onClose: () => void;
 }
 
@@ -32,24 +31,19 @@ export default function QuickViewModal({ product, onClose }: QuickViewModalProps
 
   // Reset state when product changes
   React.useEffect(() => {
-    if (product) {
-      setSelectedSize(product.sizes?.[0]);
-      setSelectedColor(product.colors?.[0]);
-      setQuantity(1);
-      setAdded(false);
-      setImageIndex(0);
-    }
+    setSelectedSize(product.sizes?.[0]);
+    setSelectedColor(product.colors?.[0]);
+    setQuantity(1);
+    setAdded(false);
+    setImageIndex(0);
   }, [product]);
 
   const images = useMemo(() => {
-    if (!product) return [];
     const imgs = product.images?.length
       ? product.images
       : [product.imageUrl ?? makeProductPlaceholder(product.name, product.id)];
     return imgs;
   }, [product]);
-
-  if (!product) return null;
 
   const isOutOfStock = product.stock <= 0;
   const isLowStock = product.stock > 0 && product.stock <= 5;
@@ -70,22 +64,13 @@ export default function QuickViewModal({ product, onClose }: QuickViewModalProps
   };
 
   return (
-    <AnimatePresence>
-      {product && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+        <div
+          className="fade-in fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
           onClick={onClose}
         >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9, y: 30 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.9, y: 30 }}
-            transition={{ type: 'spring', damping: 25, stiffness: 300 }}
+          <div
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-3xl max-h-[90vh] overflow-y-auto bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800"
+            className="pop-in relative w-full max-w-3xl max-h-[90vh] overflow-y-auto bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800"
           >
             {/* Close button */}
             <button
@@ -310,9 +295,7 @@ export default function QuickViewModal({ product, onClose }: QuickViewModalProps
                 </Link>
               </div>
             </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+          </div>
+        </div>
   );
 }

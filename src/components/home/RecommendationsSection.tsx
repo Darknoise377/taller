@@ -2,7 +2,6 @@
 
 import { useMemo } from 'react';
 import Link from 'next/link';
-import { motion } from 'framer-motion';
 import { ArrowRightIcon, SparklesIcon } from '@heroicons/react/24/outline';
 import { ProductCard } from '@/components/ProductCard';
 import type { Product as ProductType } from '@/types/product';
@@ -99,11 +98,7 @@ export default function RecommendationsSection({
 
   return (
     <section id="recomendados">
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, margin: '-80px' }}
-        className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8"
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8"
       >
         <div>
           <div className="inline-flex items-center gap-2 mb-2">
@@ -126,11 +121,11 @@ export default function RecommendationsSection({
           Ver más
           <ArrowRightIcon className="w-4 h-4" />
         </Link>
-      </motion.div>
+      </div>
 
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-        {recommendations.map((product, idx) => (
-          <ProductCard key={product.id} product={product} idx={idx} />
+        {recommendations.map((product) => (
+          <ProductCard key={product.id} product={product} />
         ))}
       </div>
     </section>

@@ -37,10 +37,10 @@ export default function ResponseClient() {
   const [status, setStatus] = useState<PaymentStatus>("UNKNOWN");
   const [loading, setLoading] = useState(true);
 
-  const referenceCode = useMemo(() => searchParams.get("referenceCode"), [searchParams]);
-  const transactionId = useMemo(() => searchParams.get("id"), [searchParams]);
-  const provider = useMemo(() => searchParams.get("provider"), [searchParams]);
-  const wompiEnv = useMemo(() => searchParams.get("env"), [searchParams]);
+  const referenceCode = useMemo(() => searchParams?.get("referenceCode"), [searchParams]);
+  const transactionId = useMemo(() => searchParams?.get("id"), [searchParams]);
+  const provider = useMemo(() => searchParams?.get("provider"), [searchParams]);
+  const wompiEnv = useMemo(() => searchParams?.get("env"), [searchParams]);
 
   useEffect(() => {
     const isWompi = provider === "wompi" || !!transactionId;
@@ -71,7 +71,7 @@ export default function ResponseClient() {
         .finally(() => setLoading(false));
     } else {
       // ── Flujo PayU (legado): parámetros de URL ─────────────────────────────
-      const state = searchParams.get("transactionState");
+      const state = searchParams?.get("transactionState");
       let mapped: PaymentStatus = "UNKNOWN";
       if (state === "4") mapped = "APPROVED";
       else if (state === "6") mapped = "DECLINED";

@@ -10,7 +10,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       defaultTheme="system" // Sigue el tema del sistema
       enableSystem={true}   // Permite tema automático
       enableColorScheme={true}
-      disableTransitionOnChange
+      // Not disableTransitionOnChange: it recalculates every element each time a page opens. The switch in Navbar does it only when used.
     >
       {children}
     </NextThemesProvider>

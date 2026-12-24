@@ -66,6 +66,14 @@ export function isProductCategory(value: string): value is ProductCategory {
   return PRODUCT_CATEGORIES.includes(value as ProductCategory);
 }
 
+/** Dirección del catálogo con una categoría, o con todas, y los demás filtros que ya estaban puestos. */
+export function catalogHref(category: string, filters: URLSearchParams): string {
+  const rest = new URLSearchParams(filters);
+  rest.delete('category');
+  const query = rest.toString();
+  return (isProductCategory(category) ? `/products/category/${category}` : '/products') + (query && `?${query}`);
+}
+
 export function getProductCategoryLabel(category: string): string {
   if (isProductCategory(category)) return PRODUCT_CATEGORY_LABELS[category];
   return category

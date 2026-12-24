@@ -4,7 +4,6 @@ import { useState, useEffect, useRef } from "react";
 import { ChevronUpIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { usePathname } from "next/navigation";
 import { isCheckoutPath } from "@/utils/routeUtils";
-import { AnimatePresence, motion } from "framer-motion";
 import { useCart } from "@/context/CartContext";
 
 const WHATSAPP_NUMBER = "573015271104";
@@ -45,6 +44,11 @@ export default function FloatingButtons() {
     window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
+
+  // FloatingCombos makes room while this menu is open, however it was opened or closed.
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('wa-menu-change', { detail: { open: menuOpen } }));
+  }, [menuOpen]);
 
   // Close menu on outside click
   useEffect(() => {
@@ -94,15 +98,9 @@ export default function FloatingButtons() {
       <div ref={menuRef} className="relative flex flex-col items-end pointer-events-auto">
 
         {/* Expanded options panel */}
-        <AnimatePresence>
           {menuOpen && (
-            <motion.div
-              key="menu"
-              initial={{ opacity: 0, y: 16, scale: 0.94 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 16, scale: 0.94 }}
-              transition={{ type: "spring", stiffness: 380, damping: 26 }}
-              className="absolute bottom-[4.5rem] right-0 w-[260px] sm:w-[280px]"
+            <div
+              className="pop-in absolute bottom-[4.5rem] right-0 w-[260px] sm:w-[280px]"
             >
               {/* Card */}
               <div className="bg-white dark:bg-[#0f1729] rounded-2xl shadow-2xl ring-1 ring-black/5 dark:ring-white/5 overflow-hidden">
@@ -175,53 +173,23 @@ export default function FloatingButtons() {
 
               {/* Pointer arrow */}
               <div className="absolute -bottom-2 right-5 w-4 h-4 bg-white dark:bg-[#0f1729] rotate-45 shadow-md ring-1 ring-black/5 dark:ring-white/5" />
-            </motion.div>
+            </div>
           )}
-        </AnimatePresence>
 
         {/* Main trigger button */}
-        <motion.button
-          onClick={() => {
-            const next = !menuOpen;
-            setMenuOpen(next);
-            window.dispatchEvent(new CustomEvent('wa-menu-change', { detail: { open: next } }));
-          }}
+        <button
+          type="button"
+          onClick={() => setMenuOpen((open) => !open)}
           aria-label="Abrir opciones de WhatsApp"
           aria-expanded={menuOpen}
-          whileHover={{ scale: 1.08 }}
-          whileTap={{ scale: 0.94 }}
-          className={`${onHome ? "size-11 md:size-14" : "size-14"} rounded-full shadow-lg flex items-center justify-center transition-colors duration-300 ${
+          className={`${onHome ? "size-11 md:size-14" : "size-14"} rounded-full shadow-lg flex items-center justify-center transition duration-300 hover:scale-[1.08] active:scale-95 ${
             menuOpen
               ? "bg-slate-700 shadow-slate-700/40"
               : "bg-[#25D366] shadow-[#25D366]/40 hover:shadow-[#25D366]/60"
           }`}
         >
-          <AnimatePresence mode="wait" initial={false}>
-            {menuOpen ? (
-              <motion.span
-                key="close"
-                initial={{ rotate: -60, opacity: 0 }}
-                animate={{ rotate: 0, opacity: 1 }}
-                exit={{ rotate: 60, opacity: 0 }}
-                transition={{ duration: 0.18 }}
-                className="flex items-center justify-center"
-              >
-                <XMarkIcon className="w-7 h-7 text-white" />
-              </motion.span>
-            ) : (
-              <motion.span
-                key="wa"
-                initial={{ rotate: 60, opacity: 0 }}
-                animate={{ rotate: 0, opacity: 1 }}
-                exit={{ rotate: -60, opacity: 0 }}
-                transition={{ duration: 0.18 }}
-                className="flex items-center justify-center"
-              >
-                <WaIcon className="w-7 h-7" />
-              </motion.span>
-            )}
-          </AnimatePresence>
-        </motion.button>
+          {menuOpen ? <XMarkIcon className="w-7 h-7 text-white" /> : <WaIcon className="w-7 h-7" />}
+        </button>
       </div>
     </div>
   );

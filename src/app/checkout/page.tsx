@@ -24,7 +24,6 @@ import {
   ExclamationCircleIcon,
   LockClosedIcon,
 } from '@heroicons/react/24/outline';
-import { motion } from 'framer-motion';
 import { calculateDiscountedTotal, formatCurrency } from '@/utils/formatCurrency';
 import ShippingPromo from '@/components/ShippingPromo';
 import { estimateShippingWithConfig } from '@/config/shippingRates';
@@ -445,21 +444,12 @@ const CheckoutPage: React.FC = () => {
     <>
       <main className="bg-gray-50 dark:bg-[#070617] min-h-screen">
         <div className="container mx-auto px-4 py-10 md:py-16">
-          <motion.h1
-            className="text-3xl md:text-4xl font-bold text-center mb-6 text-gray-800 dark:text-slate-100"
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-          >
+          <h1 className="text-3xl md:text-4xl font-bold text-center mb-6 text-gray-800 dark:text-slate-100">
             Finalizar Compra
-          </motion.h1>
+          </h1>
 
           {/* Progress steps */}
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-            className="flex items-center justify-center gap-0 mb-10 max-w-md mx-auto"
-          >
+          <div className="flex items-center justify-center gap-0 mb-10 max-w-md mx-auto">
             {checkoutSteps.map(({ label, step }, idx) => (
               <div key={step} className="flex items-center flex-1">
                 <div className="flex flex-col items-center flex-1">
@@ -499,16 +489,11 @@ const CheckoutPage: React.FC = () => {
                 )}
               </div>
             ))}
-          </motion.div>
+          </div>
 
           <div className="flex flex-col lg:flex-row gap-6 lg:gap-8">
             {/* Formulario (de V1, sin cambios) */}
-            <motion.div
-              className="w-full lg:w-3/5 bg-white dark:bg-[#0b0a1f] rounded-2xl p-6 shadow-lg border border-gray-100 dark:border-slate-800"
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 0.1 }}
-            >
+            <div className="w-full lg:w-3/5 bg-white dark:bg-[#0b0a1f] rounded-2xl p-6 shadow-lg border border-gray-100 dark:border-slate-800">
               {/* Usamos un <form> para englobar, pero el botón de submit está 
                 en la otra columna. handlePlaceOrder se llama con onClick en el botón.
                 Si prefieres un <form> HTML estándar, el botón debería estar dentro.
@@ -620,15 +605,10 @@ const CheckoutPage: React.FC = () => {
                   </div>
                 </div>
               </div>
-            </motion.div>
+            </div>
 
             {/* Resumen (V1 + V2) */}
-            <motion.div
-              className="w-full lg:w-2/5"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 0.2 }}
-            >
+            <div className="w-full lg:w-2/5">
               {/* Usamos position: sticky para que el resumen se quede fijo al hacer scroll.
                 'top-24' es un valor común (depende de la altura de tu header).
               */}
@@ -852,27 +832,26 @@ const CheckoutPage: React.FC = () => {
                   </div>
                 )}
 
-                <motion.button
+                <button
                   onClick={handlePlaceOrder}
                   disabled={
                     (items.length === 0 && comboItems.length === 0) ||
                     orderPlaced || processing ||
                     (!!inputCode && !validatedCode)
                   }
-                  whileTap={{ scale: 0.97 }}
                   className={`w-full mt-6 px-6 py-3.5 rounded-full text-lg font-semibold text-white flex items-center justify-center shadow-lg
                     ${
                       processing
                         ? 'bg-gray-500 dark:bg-slate-600'
                         : 'bg-gradient-to-r from-[#0A2A66] to-[#2E5FA7] hover:opacity-90'
                     }
-                    transition-all disabled:opacity-60 disabled:cursor-not-allowed`}
+                    transition-all active:scale-[0.97] disabled:active:scale-100 disabled:opacity-60 disabled:cursor-not-allowed`}
                 >
                   <CheckCircleIcon className="w-6 h-6 mr-2" />
                   {processing
                     ? 'Procesando...'
                     : 'Pagar con Wompi'}
-                </motion.button>
+                </button>
 
                 {/* Trust badges */}
                 <div className="mt-6 pt-4 border-t border-gray-200 dark:border-slate-700">
@@ -892,7 +871,7 @@ const CheckoutPage: React.FC = () => {
                   </div>
                 </div>
               </div>
-            </motion.div>
+            </div>
           </div>
         </div>
       </main>

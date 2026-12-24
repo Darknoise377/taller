@@ -2,33 +2,30 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import Image from "next/image";
-import Link from "next/link";
-import { motion, AnimatePresence } from "framer-motion";
+import IntentLink from "@/components/IntentLink";
 import { ShoppingCartIcon, HeartIcon } from "@heroicons/react/24/outline";
 import { CheckCircleIcon, HeartIcon as HeartSolid } from "@heroicons/react/24/solid";
 
 import type { Product as ProductType, ProductSize } from "@/types/product";
 import { useProductPrice } from "@/hooks/useProductPrice";
 import { useCardCartActions } from "@/context/CartContext";
-import { useWishlist } from "@/hooks/useWishlist";
-import { makeProductPlaceholder, BLUR_DATA_URL } from "@/lib/placeholder";
+import { toggleFavorite, useIsFavorite } from "@/hooks/useWishlist";
+import { makeProductPlaceholder } from "@/lib/placeholder";
 import { useShippingConfig } from "@/hooks/useShippingConfig";
 
 interface ProductCardProps {
   product: ProductType;
-  idx: number;
   priorityImage?: boolean;
 }
 
-export const ProductCard = React.memo(function ProductCard({ product, idx, priorityImage = false }: ProductCardProps) {
+export const ProductCard = React.memo(function ProductCard({ product, priorityImage = false }: ProductCardProps) {
   const { addToCart, openCartModal } = useCardCartActions();
   const [selectedSize, setSelectedSize] = useState<string | undefined>(product.sizes?.[0]);
   const [selectedColor, setSelectedColor] = useState<string | undefined>(product.colors?.[0]);
   const [validationError, setValidationError] = useState<string>("");
   const [quantity, setQuantity] = useState<number>(1);
   const [added, setAdded] = useState(false);
-  const { toggle: toggleWishlist, isLiked } = useWishlist();
-  const liked = isLiked(product.id);
+  const liked = useIsFavorite(product.id);
   const { freeShippingThreshold, minShippingRate, isFreeShippingAll } = useShippingConfig();
 
   const { displayPrice, originalPrice, discountPercentage } = useProductPrice(product);
@@ -104,16 +101,11 @@ export const ProductCard = React.memo(function ProductCard({ product, idx, prior
   const hasColors = product.colors && product.colors.length > 0;
 
   return (
-    <motion.article
-      layout
-      initial={{ opacity: 0, y: 24 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -16 }}
-      transition={{ duration: 0.4, delay: idx * 0.04, ease: "easeOut" }}
+    <article
       className="group relative flex flex-col bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm hover:shadow-2xl hover:-translate-y-1 transition-all duration-300 w-full"
     >
       {/* ── Imagen ──────────────────────────────── */}
-      <Link
+      <IntentLink
         href={`/products/${product.slug ?? product.id}`}
         className="relative block overflow-hidden bg-slate-100 dark:bg-slate-800 aspect-square"
         tabIndex={-1}
@@ -126,9 +118,7 @@ export const ProductCard = React.memo(function ProductCard({ product, idx, prior
           fill
           className="object-cover transition-transform duration-500 ease-out group-hover:scale-105"
           unoptimized={isDataUri}
-          placeholder={isDataUri ? "empty" : "blur"}
-          blurDataURL={isDataUri ? undefined : BLUR_DATA_URL}
-          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+          sizes="(max-width: 640px) calc(50vw - 22px), (max-width: 1024px) 33vw, (max-width: 1280px) 25vw, 292px"
         />
         {/* Overlay gradiente sutil */}
         <div className="absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
@@ -142,13 +132,13 @@ export const ProductCard = React.memo(function ProductCard({ product, idx, prior
           </div>
         )}
 
-      </Link>
+      </IntentLink>
 
       {/* Botón favoritos con target táctil accesible */}
       <button
         type="button"
         aria-label={liked ? "Quitar de favoritos" : "Añadir a favoritos"}
-        onClick={() => toggleWishlist(product.id)}
+        onClick={() => toggleFavorite(product.id)}
         className="absolute top-2 right-2 sm:top-3 sm:right-3 w-9 h-9 sm:w-8 sm:h-8 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full bg-white/95 dark:bg-slate-900/95 shadow border border-slate-200/80 dark:border-slate-700 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-all duration-200 hover:scale-110 z-10 active:scale-95"
       >
         {liked ? (
@@ -169,11 +159,11 @@ export const ProductCard = React.memo(function ProductCard({ product, idx, prior
 
         {/* Nombre + precio */}
         <div className="space-y-1">
-          <Link href={`/products/${product.slug ?? product.id}`}>
-            <h3 className="font-bold text-slate-800 dark:text-slate-100 leading-snug line-clamp-2 text-xs sm:text-sm md:text-base hover:text-[#0A2A66] dark:hover:text-[#2E5FA7] transition-colors min-h-[2.5rem]">
+          <IntentLink href={`/products/${product.slug ?? product.id}`}>
+            <h3 className="font-bold text-slate-800 dark:text-slate-100 leading-snug line-clamp-2 text-xs sm:text-sm md:text-base hover:text-[#0A2A66] dark:hover:text-[#2E5FA7] transition-colors min-h-[2.75em]">
               {product.name}
             </h3>
-          </Link>
+          </IntentLink>
           
           {/* Precios (Display + original strikethrough si aplica) */}
           <div className="flex flex-wrap items-baseline gap-1.5 pt-0.5">
@@ -225,12 +215,12 @@ export const ProductCard = React.memo(function ProductCard({ product, idx, prior
                 </button>
               ))}
               {product.sizes.length > 3 && (
-                <Link
+                <IntentLink
                   href={`/products/${product.slug ?? product.id}`}
                   className="px-2 py-0.5 text-[11px] font-semibold rounded-md border border-dashed border-slate-200 dark:border-slate-800 text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all"
                 >
                   +{product.sizes.length - 3} más
-                </Link>
+                </IntentLink>
               )}
             </div>
           </div>
@@ -259,30 +249,21 @@ export const ProductCard = React.memo(function ProductCard({ product, idx, prior
                 </button>
               ))}
               {product.colors.length > 3 && (
-                <Link
+                <IntentLink
                   href={`/products/${product.slug ?? product.id}`}
                   className="px-2 py-0.5 text-[11px] font-semibold rounded-md border border-dashed border-slate-200 dark:border-slate-800 text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all"
                 >
                   +{product.colors.length - 3} más
-                </Link>
+                </IntentLink>
               )}
             </div>
           </div>
         )}
 
         {/* Error */}
-        <AnimatePresence>
-          {validationError && (
-            <motion.p
-              initial={{ opacity: 0, y: -4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              className="text-red-500 text-[11px] font-medium"
-            >
-              {validationError}
-            </motion.p>
-          )}
-        </AnimatePresence>
+        {validationError && (
+          <p role="alert" className="text-red-500 text-[11px] font-medium">{validationError}</p>
+        )}
 
         {/* Spacer */}
         <div className="flex-1" />
@@ -343,6 +324,6 @@ export const ProductCard = React.memo(function ProductCard({ product, idx, prior
           </button>
         </div>
       </div>
-    </motion.article>
+    </article>
   );
 });

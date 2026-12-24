@@ -21,15 +21,16 @@ function page(campaign: Partial<SeasonalCampaignConfig>, today: string) {
   return renderToString(React.createElement(ShippingConfigProvider, props));
 }
 
-/** The theme a browser has before painting that page, at a given moment and with the visitor's saved choice. */
-function firstPaint(html: string, moment: string, choice: () => string | null = () => null) {
+/** What the page's own script writes on <html> before painting, at a given moment and with the visitor's saved choice. */
+function paintedWith(html: string, moment: string, choice: () => string | null = () => null) {
   const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
   assert.ok(script, 'la página no decide el tema antes de pintar');
   const documentElement = { dataset: {} as Record<string, string> };
   class Clock extends Date { static now() { return Date.parse(moment); } }
   runInNewContext(script, { Date: Clock, document: { documentElement }, localStorage: { getItem: choice } });
-  return documentElement.dataset.seasonTheme;
+  return documentElement.dataset;
 }
+const firstPaint = (...page: Parameters<typeof paintedWith>) => paintedWith(...page).seasonTheme;
 
 test('la campaña respeta fechas inclusivas, apagado y configuración anterior', () => {
   const campaign = { ...DEFAULT_SEASONAL_CAMPAIGN, startsOn: '2026-12-01', endsOn: '2027-01-06' };
@@ -69,6 +70,15 @@ test('la portada y los colores se deciden antes de pintar, aunque la página gua
   assert.equal(firstPaint(lastDay, '2027-01-07T04:59:59Z'), 'navidad');
   assert.equal(firstPaint(lastDay, '2027-01-07T05:00:00Z'), 'none');
   assert.equal(firstPaint(page({ enabled: false }, '2026-12-25'), '2026-12-25T15:00:00Z'), 'none');
+});
+
+test('la intensidad y el movimiento también se deciden antes de pintar', () => {
+  // Written later, each one makes the browser calculate the styles of the whole page again.
+  const noon = '2026-12-25T17:00:00Z';
+  assert.deepEqual({ ...paintedWith(page({}, '2026-12-25'), noon) },
+    { seasonTheme: 'navidad', seasonIntensity: 'full', seasonMotion: 'on' });
+  assert.deepEqual({ ...paintedWith(page({ intensity: 'subtle', animationsEnabled: false }, '2026-12-25'), noon) },
+    { seasonTheme: 'navidad', seasonIntensity: 'subtle', seasonMotion: 'off' });
 });
 
 test('la portada respeta al visitante que eligió el tema clásico', () => {

@@ -1014,9 +1014,9 @@ function FeaturedProductsRow({ initialProducts }: { initialProducts: ProductType
           onScroll={handleScroll}
           className="flex gap-3 overflow-x-auto pl-4 pr-4 pb-1 no-scrollbar snap-x snap-mandatory"
         >
-          {products.map((p, idx) => (
+          {products.map((p) => (
             <div key={p.id} className="snap-start shrink-0 w-[75%]">
-              <ProductCard product={p} idx={idx} />
+              <ProductCard product={p} />
             </div>
           ))}
           {/* trailing spacer so last card isn't flush with edge */}
@@ -1043,8 +1043,8 @@ function FeaturedProductsRow({ initialProducts }: { initialProducts: ProductType
 
       {/* ── Desktop Grid ── */}
       <div className="hidden sm:grid grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
-        {products.map((p, idx) => (
-          <ProductCard key={p.id} product={p} idx={idx} />
+        {products.map((p) => (
+          <ProductCard key={p.id} product={p} />
         ))}
       </div>
     </div>
@@ -1141,9 +1141,9 @@ function FeaturedCombosRow({
 
       {/* Mobile: carrusel con snap */}
       <div className="mt-6 -mx-4 flex gap-4 overflow-x-auto px-4 pb-2 snap-x snap-mandatory no-scrollbar sm:hidden">
-        {combos.map((combo, idx) => (
+        {combos.map((combo) => (
           <div key={combo.id} className="w-[min(88vw,20rem)] shrink-0 snap-center">
-            <ComboCard combo={combo} idx={idx} showDescription />
+            <ComboCard combo={combo} showDescription />
           </div>
         ))}
       </div>
@@ -1152,13 +1152,13 @@ function FeaturedCombosRow({
       <div className="mt-8 hidden gap-6 sm:grid lg:grid-cols-12">
         {heroCombo && (
           <div className="lg:col-span-5">
-            <ComboCard combo={heroCombo} idx={0} showDescription />
+            <ComboCard combo={heroCombo} showDescription />
           </div>
         )}
         {restCombos.length > 0 && (
           <div className="grid gap-5 sm:grid-cols-2 lg:col-span-7">
-            {restCombos.map((combo, idx) => (
-              <ComboCard key={combo.id} combo={combo} idx={idx + 1} showDescription />
+            {restCombos.map((combo) => (
+              <ComboCard key={combo.id} combo={combo} showDescription />
             ))}
           </div>
         )}

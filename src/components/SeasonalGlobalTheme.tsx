@@ -14,15 +14,20 @@ import {
 const SeasonContext = createContext({ isNavidad: true, canToggleChristmas: true, active: true });
 export const useStoreSeason = () => useContext(SeasonContext);
 
+const inScript = (value: unknown) => JSON.stringify(value).replace(/</g, "\\u003c");
+const effects = ({ intensity, animationsEnabled }: SeasonalCampaignConfig) =>
+  ({ seasonIntensity: intensity ?? "full", seasonMotion: animationsEnabled === false ? "off" : "on" });
+
 /**
- * The cover and the colours depend on this attribute, so it is set while the browser reads the page, before painting.
- * It checks the date again because a saved page can be older than the last day of the campaign.
+ * The cover and the colours depend on these attributes, so they are set while the browser reads the page, before painting.
+ * Any of them set later makes the browser calculate the styles of the whole page again.
+ * The script checks the date because a saved page can be older than the last day of the campaign.
  */
-const themeScript = ({ enabled, key, startsOn, endsOn }: SeasonalCampaignConfig) => `(() => {
-const campaign = ${JSON.stringify({ enabled, key, startsOn, endsOn }).replace(/</g, "\\u003c")};
+const themeScript = (saved: SeasonalCampaignConfig) => `(() => {
+const campaign = ${inScript({ enabled: saved.enabled, key: saved.key, startsOn: saved.startsOn, endsOn: saved.endsOn })};
 let theme = (${campaignInSeason})(campaign, (${colombiaDay})()) ? campaign.key : "none";
 try { if (theme === "navidad" && localStorage.getItem("ar-season-theme") === "none") theme = "none"; } catch {}
-document.documentElement.dataset.seasonTheme = theme;
+Object.assign(document.documentElement.dataset, { seasonTheme: theme }, ${inScript(effects(saved))});
 })()`;
 
 export default function SeasonalGlobalTheme({ children, today: serverDay }: { children: ReactNode; today: string }) {
@@ -105,16 +110,15 @@ export default function SeasonalGlobalTheme({ children, today: serverDay }: { ch
     [multiplier]
   );
 
+  const { seasonIntensity, seasonMotion } = effects(campaign);
   useEffect(() => {
-    document.documentElement.setAttribute("data-season-theme", activeKey);
-    document.documentElement.setAttribute("data-season-intensity", intensity);
-    document.documentElement.dataset.seasonMotion = campaign.animationsEnabled === false ? "off" : "on";
+    const page = document.documentElement.dataset;
+    Object.assign(page, { seasonTheme: activeKey, seasonIntensity, seasonMotion });
     return () => {
-      delete document.documentElement.dataset.seasonMotion;
-      document.documentElement.setAttribute("data-season-theme", "none");
-      document.documentElement.setAttribute("data-season-intensity", "full");
+      delete page.seasonMotion;
+      Object.assign(page, { seasonTheme: "none", seasonIntensity: "full" });
     };
-  }, [activeKey, intensity, campaign.animationsEnabled]);
+  }, [activeKey, seasonIntensity, seasonMotion]);
 
   return (
     <SeasonContext.Provider value={season}>

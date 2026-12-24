@@ -3,8 +3,6 @@
 import { useMemo, useState, useRef, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
-import Fuse from 'fuse.js';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   MagnifyingGlassIcon,
   ClockIcon,
@@ -14,21 +12,51 @@ import {
 import type { HomeSearchCatalogItem } from '@/lib/seo/searchSuggestions';
 import { makeProductPlaceholder } from '@/lib/placeholder';
 
-interface InstantSearchProps {
-  products: HomeSearchCatalogItem[];
-}
-
-interface SearchResult {
-  item: HomeSearchCatalogItem;
-  score?: number;
-}
-
 const MAX_RESULTS = 8;
 const MAX_RECENT = 5;
 
-export default function InstantSearch({ products }: InstantSearchProps) {
+interface Suggestions {
+  popular: string[];
+  find: (query: string) => HomeSearchCatalogItem[];
+}
+
+let loading: Promise<Suggestions> | null = null;
+
+/** The product list and the search library arrive when somebody is about to search, not with every visit to the home page. */
+function loadSuggestions(): Promise<Suggestions> {
+  loading ??= Promise.all([
+    import('fuse.js'),
+    fetch('/api/search/catalog').then((res) => {
+      if (!res.ok) throw new Error('No se pudo cargar la lista del buscador');
+      return res.json() as Promise<HomeSearchCatalogItem[]>;
+    }),
+  ]).then(([{ default: Fuse }, products]) => {
+    const fuse = new Fuse(products, {
+      keys: [
+        { name: 'name', weight: 0.5 },
+        { name: 'category', weight: 0.2 },
+        { name: 'brand', weight: 0.2 },
+        { name: 'tags', weight: 0.1 },
+      ],
+      threshold: 0.35,
+      minMatchCharLength: 2,
+    });
+    const terms = products.slice(0, 50).flatMap((p) => [p.brand?.toLowerCase(), p.category?.replace(/_/g, ' ')]);
+    return {
+      popular: Array.from(new Set(terms)).filter((term): term is string => Boolean(term)).slice(0, 8),
+      find: (query: string) => fuse.search(query, { limit: MAX_RESULTS }).map((result) => result.item),
+    };
+  }).catch((error) => {
+    loading = null; // the next attempt starts again
+    throw error;
+  });
+  return loading;
+}
+
+export default function InstantSearch() {
   const [query, setQuery] = useState('');
-  const [hasUsedSearch, setHasUsedSearch] = useState(false);
+  const [suggestions, setSuggestions] = useState<Suggestions | null>(null);
+  const [failed, setFailed] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -43,37 +71,14 @@ export default function InstantSearch({ products }: InstantSearchProps) {
     } catch { /* ignore */ }
   }, []);
 
-  // Fuse.js index
-  const fuse = useMemo(() => {
-    if (!hasUsedSearch) return null;
-    return new Fuse(products, {
-      keys: [
-        { name: 'name', weight: 0.5 },
-        { name: 'category', weight: 0.2 },
-        { name: 'brand', weight: 0.2 },
-        { name: 'tags', weight: 0.1 },
-      ],
-      threshold: 0.35,
-      includeScore: true,
-      minMatchCharLength: 2,
-    });
-  }, [products, hasUsedSearch]);
+  const prepare = () => {
+    loadSuggestions().then(setSuggestions, () => setFailed(true));
+  };
 
-  // Search results
-  const results: SearchResult[] = useMemo(() => {
-    if (!fuse || !query.trim() || query.length < 2) return [];
-    return fuse.search(query, { limit: MAX_RESULTS });
-  }, [fuse, query]);
-
-  // Popular terms (pre-computed)
-  const popularTerms = useMemo(() => {
-    const terms = new Set<string>();
-    products.slice(0, 50).forEach((p) => {
-      if (p.brand) terms.add(p.brand.toLowerCase());
-      if (p.category) terms.add(p.category.replace(/_/g, ' '));
-    });
-    return Array.from(terms).slice(0, 8);
-  }, [products]);
+  const results = useMemo(
+    () => (suggestions && query.trim().length >= 2 ? suggestions.find(query) : []),
+    [suggestions, query]
+  );
 
   const showDropdown = isFocused && (query.length >= 2 || recentSearches.length > 0);
 
@@ -136,8 +141,9 @@ export default function InstantSearch({ products }: InstantSearchProps) {
         <input
           ref={inputRef}
           value={query}
-          onChange={(e) => { setHasUsedSearch(true); setQuery(e.target.value); }}
-          onFocus={() => { setHasUsedSearch(true); setIsFocused(true); }}
+          onChange={(e) => setQuery(e.target.value)}
+          onPointerEnter={prepare}
+          onFocus={() => { prepare(); setIsFocused(true); }}
           onKeyDown={handleKeyDown}
           placeholder="Busca por modelo (ej. Pulsar, NKD, CR5), marca o repuesto..."
           className={`w-full rounded-2xl pl-12 pr-14 py-4 bg-white dark:bg-white/10 backdrop-blur-md border-2 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-white/40 text-base focus:outline-none transition-all duration-300 ${
@@ -174,15 +180,10 @@ export default function InstantSearch({ products }: InstantSearchProps) {
       </div>
 
       {/* Dropdown Results */}
-      <AnimatePresence>
         {showDropdown && (
-          <motion.div
+          <div
             id="instant-search-results"
-            initial={{ opacity: 0, y: -8, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -8, scale: 0.98 }}
-            transition={{ duration: 0.2 }}
-            className="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden z-50 max-h-[70vh] overflow-y-auto"
+            className="pop-in absolute top-full left-0 right-0 mt-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden z-50 max-h-[70vh] overflow-y-auto"
             role="listbox"
           >
             {/* Product results */}
@@ -191,7 +192,7 @@ export default function InstantSearch({ products }: InstantSearchProps) {
                 <p className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                   Productos
                 </p>
-                {results.map(({ item }) => (
+                {results.map((item) => (
                   <button
                     key={item.id}
                     type="button"
@@ -247,7 +248,7 @@ export default function InstantSearch({ products }: InstantSearchProps) {
             {query.length >= 2 && results.length === 0 && (
               <div className="p-6 text-center">
                 <p className="text-sm text-slate-500 dark:text-slate-400">
-                  No se encontraron productos para &quot;{query}&quot;
+                  {suggestions ? `No se encontraron productos para "${query}"` : failed ? 'No pudimos cargar las sugerencias.' : 'Buscando…'}
                 </p>
                 <button
                   type="button"
@@ -290,14 +291,14 @@ export default function InstantSearch({ products }: InstantSearchProps) {
             )}
 
             {/* Popular terms */}
-            {query.length < 2 && (
+            {query.length < 2 && suggestions && (
               <div className="p-2">
                 <p className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
                   <ArrowTrendingUpIcon className="w-3.5 h-3.5" />
                   Popular
                 </p>
                 <div className="flex flex-wrap gap-2 px-3 pb-2">
-                  {popularTerms.map((term) => (
+                  {suggestions.popular.map((term) => (
                     <button
                       key={term}
                       type="button"
@@ -310,9 +311,8 @@ export default function InstantSearch({ products }: InstantSearchProps) {
                 </div>
               </div>
             )}
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
     </div>
   );
 }

@@ -23,7 +23,7 @@ export default function DynamicFooter() {
           : "bg-gradient-to-t from-[#eaf1fb] via-white to-[#f4f7fb] dark:from-[#07122e] dark:via-[#0a1838] dark:to-[#10234a] border-slate-200 dark:border-[#1d3258]"
       }`}
     >
-      <div className="max-w-7xl mx-auto px-6 py-12 pb-28">
+      <div className="max-w-7xl mx-auto px-6 py-12 pb-28 [content-visibility:auto] [contain-intrinsic-block-size:auto_835px]">
         {/* Marca y descripción */}
         <div className="flex flex-col md:flex-row items-center md:items-start justify-between gap-8">
           <div className="text-center md:text-left flex flex-col items-center md:items-start">

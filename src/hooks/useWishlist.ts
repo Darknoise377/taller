@@ -1,44 +1,58 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useSyncExternalStore } from 'react';
 
 const STORAGE_KEY = 'wr_wishlist';
+const NONE: string[] = [];
+
+// One list for the whole page. With a copy in each card, marking a second product erased the first one.
+let current: string[] | null = null;
+const listeners = new Set<() => void>();
 
 function readStorage(): string[] {
-  if (typeof window === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    const parsed = JSON.parse(raw ?? '[]');
-    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+    const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : NONE;
   } catch {
-    return [];
+    return NONE;
   }
 }
 
+const getItems = () => (current ??= readStorage());
+
+function notifyAll() {
+  for (const notify of listeners) notify();
+}
+
+function onOtherTab(event: StorageEvent) {
+  if (event.key !== null && event.key !== STORAGE_KEY) return;
+  current = null;
+  notifyAll();
+}
+
+function subscribe(notify: () => void) {
+  if (listeners.size === 0) window.addEventListener('storage', onOtherTab);
+  listeners.add(notify);
+  return () => {
+    listeners.delete(notify);
+    if (listeners.size === 0) window.removeEventListener('storage', onOtherTab);
+  };
+}
+
+export function toggleFavorite(productId: string) {
+  const saved = readStorage();
+  current = saved.includes(productId) ? saved.filter((id) => id !== productId) : [...saved, productId];
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(current));
+  } catch {
+    // ignore quota errors
+  }
+  notifyAll();
+}
+
+/** For cards: only the card whose heart changes draws itself again. */
+export function useIsFavorite(productId: string) {
+  return useSyncExternalStore(subscribe, () => getItems().includes(productId), () => false);
+}
+
 export function useWishlist() {
-  const [items, setItems] = useState<string[]>([]);
-
-  // Hydrate from localStorage after mount (avoids SSR mismatch)
-  useEffect(() => {
-    setItems(readStorage());
-  }, []);
-
-  const toggle = useCallback((productId: string) => {
-    setItems((prev) => {
-      const next = prev.includes(productId)
-        ? prev.filter((id) => id !== productId)
-        : [...prev, productId];
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore quota errors
-      }
-      return next;
-    });
-  }, []);
-
-  const isLiked = useCallback(
-    (productId: string) => items.includes(productId),
-    [items]
-  );
-
-  return { items, toggle, isLiked };
+  return { items: useSyncExternalStore(subscribe, getItems, () => NONE), toggle: toggleFavorite };
 }

@@ -3,7 +3,6 @@
 import { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   ChevronDownIcon,
   Squares2X2Icon,
@@ -96,14 +95,9 @@ export default function MegaMenu() {
       </button>
 
       {/* Mega menu dropdown */}
-      <AnimatePresence>
         {isOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: -8, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -8, scale: 0.98 }}
-            transition={{ duration: 0.2 }}
-            className="absolute top-full left-1/2 -translate-x-1/2 mt-3 w-[680px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden z-50"
+          <div
+            className="pop-in absolute top-full left-1/2 -translate-x-1/2 mt-3 w-[680px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden z-50"
           >
             <div className="grid grid-cols-[1fr_1fr_240px] divide-x divide-slate-100 dark:divide-slate-800">
               {/* Left column */}
@@ -202,9 +196,8 @@ export default function MegaMenu() {
                 </Link>
               </div>
             </div>
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
     </div>
   );
 }

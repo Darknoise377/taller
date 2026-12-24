@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { motion } from "framer-motion";
 import {
   ShoppingCartIcon,
   CheckIcon,
@@ -16,7 +15,6 @@ import { SparklesIcon } from "@heroicons/react/24/solid";
 import type { Combo } from "@/types/combo";
 import { useCart } from "@/hooks/useCart";
 import CountdownTimer from "@/components/CountdownTimer";
-import { BLUR_DATA_URL } from "@/lib/placeholder";
 import { toast } from "sonner";
 
 function formatCOP(value: number) {
@@ -70,12 +68,7 @@ export default function ComboDetailClient({ combo }: { combo: Combo }) {
 
       <div className="max-w-6xl mx-auto px-4 py-8 grid grid-cols-1 lg:grid-cols-2 gap-12 items-start">
         {/* Image */}
-        <motion.div
-          initial={{ opacity: 0, x: -24 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.5 }}
-          className="relative aspect-square rounded-3xl overflow-hidden bg-slate-100 dark:bg-slate-800 shadow-lg"
-        >
+        <div className="relative aspect-square rounded-3xl overflow-hidden bg-slate-100 dark:bg-slate-800 shadow-lg">
           {combo.imageUrl ? (
             <Image
               src={combo.imageUrl}
@@ -83,8 +76,6 @@ export default function ComboDetailClient({ combo }: { combo: Combo }) {
               fill
               className="object-cover"
               sizes="(max-width: 1024px) 100vw, 50vw"
-              placeholder="blur"
-              blurDataURL={BLUR_DATA_URL}
               priority
             />
           ) : (
@@ -98,15 +89,10 @@ export default function ComboDetailClient({ combo }: { combo: Combo }) {
               -{savingsPct}% OFF
             </div>
           )}
-        </motion.div>
+        </div>
 
         {/* Details */}
-        <motion.div
-          initial={{ opacity: 0, x: 24 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.5, delay: 0.1 }}
-          className="flex flex-col gap-5"
-        >
+        <div className="flex flex-col gap-5">
           <div className="flex items-center justify-between gap-3">
             {combo.badge ? (
               <span className="inline-flex items-center gap-1 bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400 text-xs font-bold px-3 py-1 rounded-full">
@@ -343,7 +329,7 @@ export default function ComboDetailClient({ combo }: { combo: Combo }) {
               <span>Compartir en WhatsApp</span>
             </a>
           </div>
-        </motion.div>
+        </div>
       </div>
     </main>
   );

@@ -5,12 +5,14 @@ import { isProductCategory, PRODUCT_CATEGORIES } from '@/constants/productCatego
 import { createAndStoreEmbedding } from '@/lib/embeddings';
 import { applyFlashSalesToProducts } from '@/lib/store/productPrices';
 import { generateProductSlug } from '@/lib/seo/slug';
+import { refreshStorefront } from '@/lib/store/refreshStorefront';
 
 function buildProductText(p: { name: string; description: string; sku?: string | null; tags?: string[]; diagramNumber?: string | null; category: string }): string {
   return [p.name, p.category, p.description, p.sku ? `SKU: ${p.sku}` : '', (p.tags ?? []).join(', '), p.diagramNumber ? `Diagrama: ${p.diagramNumber}` : ''].filter(Boolean).join(' | ');
 }
 
-// GET /api/products - Lista paginada de productos con filtros básicos
+// GET /api/products - Lista paginada de productos con filtros básicos.
+// Es pública y se guarda en la red: los costos y los datos de Mercado Libre van solo en /api/admin/products.
 export async function GET(req: Request) {
   try {
     const url = new URL(req.url);
@@ -88,7 +90,6 @@ export async function GET(req: Request) {
           description: true,
           price: true,
           currency: true,
-          cost: true,
           imageUrl: true,
           images: true,
           videoUrl: true,
@@ -101,15 +102,6 @@ export async function GET(req: Request) {
           stock: true,
           createdAt: true,
           updatedAt: true,
-          meliExport: true,
-          meliListing: {
-            select: {
-              meliItemId: true,
-              status: true,
-              meliPrice: true,
-              lastSyncAt: true,
-            },
-          },
         },
       }),
       prisma.product.count({ where }),
@@ -195,11 +187,12 @@ export async function POST(req: Request) {
 
     const product = await prisma.product.create({ data });
 
-    // Generate SEO slug asynchronously
-    void prisma.product.update({
+    // The address needs the id, so it is saved right after creating. Waiting for it avoids a listing without its final link.
+    await prisma.product.update({
       where: { id: product.id },
       data: { slug: generateProductSlug(product.name, product.id) },
     }).catch((e) => console.error('[slug] product create:', e));
+    refreshStorefront();
 
     // Indexar embedding de forma asíncrona
     void createAndStoreEmbedding({

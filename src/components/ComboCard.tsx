@@ -2,19 +2,16 @@
 
 import React, { useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
-import { motion } from "framer-motion";
+import IntentLink from "@/components/IntentLink";
 import { ShoppingCartIcon, GiftIcon, FireIcon, CheckIcon, ShareIcon } from "@heroicons/react/24/outline";
 import { toast } from "sonner";
 import { SparklesIcon } from "@heroicons/react/24/solid";
 import type { Combo } from "@/types/combo";
 import { useCart } from "@/hooks/useCart";
 import CountdownTimer from "./CountdownTimer";
-import { BLUR_DATA_URL } from "@/lib/placeholder";
 
 interface ComboCardProps {
   combo: Combo;
-  idx?: number;
   showDescription?: boolean;
 }
 
@@ -22,7 +19,7 @@ function formatCOP(value: number) {
   return new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 }).format(value);
 }
 
-export default function ComboCard({ combo, idx = 0, showDescription = false }: ComboCardProps) {
+export default function ComboCard({ combo, showDescription = false }: ComboCardProps) {
   const { addComboToCart, openCartModal } = useCart();
   const [added, setAdded] = useState(false);
 
@@ -44,11 +41,7 @@ export default function ComboCard({ combo, idx = 0, showDescription = false }: C
   };
 
   return (
-    <motion.article
-      initial={{ opacity: 0, y: 24 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -16 }}
-      transition={{ duration: 0.4, delay: idx * 0.05, ease: "easeOut" }}
+    <article
       className="group relative flex flex-col bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm hover:shadow-2xl hover:-translate-y-1 transition-all duration-300"
     >
       {/* Share button */}
@@ -89,7 +82,7 @@ export default function ComboCard({ combo, idx = 0, showDescription = false }: C
       </div>
 
       {/* Image */}
-      <Link href={`/combos/${combo.slug}`} className="relative block h-52 w-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+      <IntentLink href={`/combos/${combo.slug}`} className="relative block h-52 w-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
         {combo.imageUrl ? (
           <Image
             src={combo.imageUrl}
@@ -97,15 +90,13 @@ export default function ComboCard({ combo, idx = 0, showDescription = false }: C
             fill
             className="object-cover group-hover:scale-105 transition-transform duration-500"
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-            placeholder="blur"
-            blurDataURL={BLUR_DATA_URL}
           />
         ) : (
           <div className="flex h-full items-center justify-center">
             <GiftIcon className="w-16 h-16 text-slate-300 dark:text-slate-600" />
           </div>
         )}
-      </Link>
+      </IntentLink>
 
       {/* Countdown */}
       {isExpiring && combo.expiresAt && (
@@ -118,9 +109,9 @@ export default function ComboCard({ combo, idx = 0, showDescription = false }: C
 
       <div className="flex flex-col flex-1 p-5 gap-3">
         {/* Title */}
-        <Link href={`/combos/${combo.slug}`} className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors">
+        <IntentLink href={`/combos/${combo.slug}`} className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors">
           <h3 className="font-bold text-slate-900 dark:text-white text-base leading-snug line-clamp-2">{combo.name}</h3>
-        </Link>
+        </IntentLink>
 
         {/* Description snippet */}
         {showDescription && combo.description && (
@@ -240,6 +231,6 @@ export default function ComboCard({ combo, idx = 0, showDescription = false }: C
           )}
         </div>
       </div>
-    </motion.article>
+    </article>
   );
 }

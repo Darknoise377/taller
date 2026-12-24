@@ -1,8 +1,5 @@
-'use client';
-
 import Image from 'next/image';
 import Link from 'next/link';
-import { motion } from 'framer-motion';
 import { ArrowRightIcon } from '@heroicons/react/24/outline';
 
 export interface Brand {
@@ -35,12 +32,7 @@ export default function BrandsStrip({ brands = DEFAULT_BRANDS }: BrandsStripProp
   return (
     <section className="py-12">
       <div className="max-w-7xl mx-auto">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: '-50px' }}
-          transition={{ duration: 0.5 }}
-          className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8"
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8"
         >
           <div>
             <h3 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
@@ -57,18 +49,12 @@ export default function BrandsStrip({ brands = DEFAULT_BRANDS }: BrandsStripProp
             Ver todos
             <ArrowRightIcon className="w-4 h-4" />
           </Link>
-        </motion.div>
+        </div>
 
         {/* Brands grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-          {brands.map((brand, idx) => (
-            <motion.div
-              key={brand.id}
-              initial={{ opacity: 0, y: 15 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.4, delay: idx * 0.05 }}
-            >
+          {brands.map((brand) => (
+            <div key={brand.id}>
               <Link
                 href={`/products?q=${encodeURIComponent(brand.name)}`}
                 className="block group relative overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:shadow-xl hover:-translate-y-1 hover:border-[#2E5FA7]/40 transition-all duration-300"
@@ -96,7 +82,7 @@ export default function BrandsStrip({ brands = DEFAULT_BRANDS }: BrandsStripProp
                   </div>
                 </div>
               </Link>
-            </motion.div>
+            </div>
           ))}
         </div>
       </div>

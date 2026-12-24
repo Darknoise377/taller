@@ -11,15 +11,8 @@ import {
   MagnifyingGlassIcon,
   CheckBadgeIcon,
 } from '@heroicons/react/24/outline';
-import type { HomeSearchCatalogItem } from '@/lib/seo/searchSuggestions';
 
-interface SearchHeroProps {
-  searchCatalog: HomeSearchCatalogItem[];
-}
-
-export default function SearchHero({
-  searchCatalog,
-}: SearchHeroProps) {
+export default function SearchHero() {
   return (
     <section className="holiday-storefront text-white">
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
@@ -76,7 +69,7 @@ export default function SearchHero({
             </span>
           </div>
 
-          <InstantSearch products={searchCatalog} />
+          <InstantSearch />
 
           {/* Accesos rápidos de compatibilidad guiada */}
           <div className="mt-3">

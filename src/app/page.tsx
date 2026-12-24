@@ -1,16 +1,17 @@
 ﻿import type { Metadata } from 'next';
 import SearchHero from '@/components/home/SearchHero';
 import HomePageOptimized from '@/components/home/HomePageOptimized';
+import BrandsStrip from '@/components/home/BrandsStrip';
+import CompactBenefits from '@/components/home/CompactBenefits';
 import {
   getCategoriesForSeo,
   getFeaturedProductsForHome,
   getFeaturedCombosForHome,
-  getProductsForHomeSearch,
 } from '@/lib/seo/queries';
 import { SITE_NAME, SITE_DESCRIPTION, SITE_KEYWORDS } from '@/lib/seo/brand';
 import { getBaseUrl } from '@/lib/site';
 
-export const revalidate = 3600;
+export const revalidate = 600;
 
 export const metadata: Metadata = {
   title: 'Repuestos para moto y servicio técnico en La Ceja',
@@ -32,12 +33,10 @@ export default async function HomePage() {
     initialCategories,
     initialFeaturedProducts,
     initialFeaturedCombos,
-    searchCatalog,
   ] = await Promise.all([
     getCategoriesForSeo(),
     getFeaturedProductsForHome(8),
     getFeaturedCombosForHome(6),
-    getProductsForHomeSearch(),
   ]);
 
   const baseUrl = getBaseUrl();
@@ -61,7 +60,9 @@ export default async function HomePage() {
         initialCategories={initialCategories}
         initialFeaturedProducts={initialFeaturedProducts}
         initialFeaturedCombos={initialFeaturedCombos}
-        searchHero={<SearchHero searchCatalog={searchCatalog} />}
+        searchHero={<SearchHero />}
+        brands={<BrandsStrip />}
+        benefits={<CompactBenefits />}
       />
     </>
   );

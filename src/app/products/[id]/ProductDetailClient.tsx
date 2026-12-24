@@ -203,6 +203,7 @@ const ImageGallery: React.FC<ImageGalleryProps> = ({ images, productName }) => {
                   src={img}
                   alt={`Miniatura ${i + 1} de ${productName}`}
                   fill
+                  sizes="72px"
                   loading="lazy"
                   className="object-contain p-1"
                 />
@@ -314,6 +315,7 @@ const ImageGallery: React.FC<ImageGalleryProps> = ({ images, productName }) => {
                     src={img}
                     alt={`Miniatura ${i + 1} de ${productName}`}
                     fill
+                    sizes="64px"
                     loading="lazy"
                     className="object-contain p-1"
                   />

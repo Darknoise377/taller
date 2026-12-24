@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AnimatePresence, motion } from "framer-motion";
 import ComboCard from "@/components/ComboCard";
 import type { Combo } from "@/types/combo";
 import {
@@ -40,25 +39,13 @@ export default function FloatingCombos({
   const pathname = usePathname();
   const { isCartModalOpen } = useCart();
   const [open, setOpen] = useState(false);
-  const [mounted, setMounted] = useState(false);
-    const [waMenuOpen, setWaMenuOpen] = useState(false);
-    const [aiChatOpen, setAiChatOpen] = useState(false);
-    const [combos, setCombos] = useState<Combo[]>([]);
+  const [waMenuOpen, setWaMenuOpen] = useState(false);
+  const [aiChatOpen, setAiChatOpen] = useState(false);
+  const [combos, setCombos] = useState<Combo[]>([]);
   const [filter, setFilter] = useState<ComboFilter>(initialFilter);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
 
-  const [desktop, setDesktop] = useState(false);
   const hiddenRoute = isCheckoutPath(pathname) || pathname?.startsWith("/admin");
-  const needsCombos = !hiddenRoute && (desktop || open);
-
-  useEffect(() => {
-    setMounted(true);
-    const media = window.matchMedia("(min-width: 768px)");
-    const update = () => setDesktop(media.matches);
-    update();
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
 
   useEffect(() => {
       const handler = (e: Event) => setWaMenuOpen((e as CustomEvent<{ open: boolean }>).detail.open);
@@ -72,48 +59,8 @@ export default function FloatingCombos({
       };
     }, []);
 
-// Debounced chat observer for performance
-    useEffect(() => {
-      if (!needsCombos) return;
-      let rafId = 0;
-      let lastCheck = 0;
-
-      const checkChatOpened = () => {
-        const now = Date.now();
-        if (now - lastCheck < 250) return;
-        lastCheck = now;
-
-        const chatElements = document.querySelectorAll('[id*="chat"], [class*="chat-window"], [class*="ai-assistant"], iframe[title*="chat"]');
-        let isChatVisible = false;
-
-        chatElements.forEach(el => {
-          const style = window.getComputedStyle(el);
-          if (style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0') {
-            if (el.clientHeight > 150 || el.clientWidth > 150) {
-              isChatVisible = true;
-            }
-          }
-        });
-
-        setAiChatOpen(prev => prev === isChatVisible ? prev : isChatVisible);
-      };
-
-      const debouncedCheck = () => {
-        cancelAnimationFrame(rafId);
-        rafId = requestAnimationFrame(checkChatOpened);
-      };
-
-      const observer = new MutationObserver(debouncedCheck);
-      observer.observe(document.body, { childList: true, subtree: true });
-
-      return () => {
-        observer.disconnect();
-        cancelAnimationFrame(rafId);
-      };
-    }, [needsCombos]);
-
   useEffect(() => {
-    if (!needsCombos) return;
+    if (hiddenRoute) return;
     let cancelled = false;
     async function load() {
       try {
@@ -138,7 +85,7 @@ export default function FloatingCombos({
     return () => {
       cancelled = true;
     };
-  }, [excludeProductId, limit, needsCombos]);
+  }, [excludeProductId, limit, hiddenRoute]);
 
   const sorted = useMemo(() => {
     const copy = [...combos];
@@ -182,35 +129,24 @@ export default function FloatingCombos({
 
   if (hiddenRoute) return null;
 
-  const isProductDetail = !!pathname?.match(/^\/products\/[^/]+$/);
   // Desktop: Placed to the left of WhatsApp (right-24) to avoid collision.
   // Mobile: Hidden from floating layer as requested; integrated into navigation and promos.
   const fabPosition = "hidden md:inline-flex fixed right-24 bottom-6 z-[35]";
 
   const sheet = (
-    <AnimatePresence>
-      {open && (
         <>
-          <motion.button
+          <button
             type="button"
             aria-label="Cerrar combos"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="fixed inset-0 z-[80] bg-black/55 backdrop-blur-[2px]"
+            className="fade-in fixed inset-0 z-[80] bg-black/55 backdrop-blur-[2px]"
             onClick={close}
           />
 
-          <motion.div
+          <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="floating-combos-title"
-            initial={{ y: "100%" }}
-            animate={{ y: 0 }}
-            exit={{ y: "100%" }}
-            transition={{ type: "spring", stiffness: 380, damping: 36 }}
-            className="fixed inset-x-0 bottom-0 z-[81] flex max-h-[min(92dvh,820px)] flex-col rounded-t-[1.75rem] border border-slate-200/80 bg-white shadow-[0_-24px_80px_rgba(10,42,102,0.22)] dark:border-slate-700 dark:bg-[#0c1222] md:inset-x-auto md:bottom-6 md:right-4 md:left-auto md:w-[min(100vw-2rem,28rem)] md:max-h-[min(85dvh,720px)] md:rounded-2xl"
+            className="sheet-in fixed inset-x-0 bottom-0 z-[81] flex max-h-[min(92dvh,820px)] flex-col rounded-t-[1.75rem] border border-slate-200/80 bg-white shadow-[0_-24px_80px_rgba(10,42,102,0.22)] dark:border-slate-700 dark:bg-[#0c1222] md:inset-x-auto md:bottom-6 md:right-4 md:left-auto md:w-[min(100vw-2rem,28rem)] md:max-h-[min(85dvh,720px)] md:rounded-2xl"
             style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
           >
             <div className="mx-auto mt-3 h-1.5 w-12 shrink-0 rounded-full bg-slate-300 dark:bg-slate-600 md:hidden" />
@@ -280,12 +216,12 @@ export default function FloatingCombos({
                     ref={scrollerRef}
                     className="flex h-full gap-3 overflow-x-auto overflow-y-hidden px-3 py-2 snap-x snap-mandatory no-scrollbar"
                   >
-                    {sorted.map((c, i) => (
+                    {sorted.map((c) => (
                       <div
                         key={c.id}
                         className="w-[min(88vw,17.5rem)] shrink-0 snap-center sm:w-[16.5rem]"
                       >
-                        <ComboCard combo={c} idx={i} />
+                        <ComboCard combo={c} />
                       </div>
                     ))}
                   </div>
@@ -311,21 +247,18 @@ export default function FloatingCombos({
                 <ChevronRightIcon className="h-4 w-4" />
               </Link>
             </div>
-          </motion.div>
+          </div>
         </>
-      )}
-    </AnimatePresence>
   );
 
   return (
     <>
-      <motion.button
+      <button
         type="button"
         onClick={() => setOpen(true)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        whileTap={{ scale: 0.96 }}
-        className={`${fabPosition} items-center gap-2 rounded-full bg-gradient-to-r from-[#0A2A66] to-[#2E5FA7] px-4 py-2.5 text-white shadow-[0_8px_32px_rgba(10,42,102,0.45)] ring-2 ring-white/20 transition hover:shadow-[0_12px_40px_rgba(10,42,102,0.55)] ${open || isCartModalOpen || waMenuOpen || aiChatOpen ? "pointer-events-none opacity-0 translate-y-4" : "opacity-100 translate-y-0"}`}
+        className={`${fabPosition} items-center gap-2 rounded-full bg-gradient-to-r from-[#0A2A66] to-[#2E5FA7] px-4 py-2.5 text-white shadow-[0_8px_32px_rgba(10,42,102,0.45)] ring-2 ring-white/20 transition active:scale-95 hover:shadow-[0_12px_40px_rgba(10,42,102,0.55)] ${open || isCartModalOpen || waMenuOpen || aiChatOpen ? "pointer-events-none opacity-0 translate-y-4" : "opacity-100 translate-y-0"}`}
               >
         <span className="relative flex h-6 w-6 items-center justify-center">
           <SparklesIcon className="h-5 w-5" />
@@ -337,9 +270,9 @@ export default function FloatingCombos({
           )}
         </span>
         <span className="text-sm font-bold">Combos</span>
-      </motion.button>
+      </button>
 
-      {mounted && createPortal(sheet, document.body)}
+      {open && createPortal(sheet, document.body)}
     </>
   );
 }

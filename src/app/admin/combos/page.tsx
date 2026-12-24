@@ -77,7 +77,7 @@ export default function AdminCombosPage() {
   // Load Products
   const loadProducts = useCallback(async () => {
     try {
-      const res = await fetch('/api/products?all=true&limit=500');
+      const res = await fetch('/api/admin/products');
       if (!res.ok) return;
       const data = await res.json();
       const list = Array.isArray(data) ? data : data.items ?? [];

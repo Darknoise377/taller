@@ -158,7 +158,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
   const userRank = userRole ? ROLE_RANK[userRole] : 0;
 
   const isActive = (href: string, exact?: boolean) =>
-    exact ? pathname === href : pathname.startsWith(href);
+    exact ? pathname === href : !!pathname?.startsWith(href);
 
   const currentPage = NAV_GROUPS.flatMap((g) => g.items).find((item) =>
     isActive(item.href, item.exact)

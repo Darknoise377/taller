@@ -41,27 +41,22 @@ export default function CartModal() {
 
   // Si el usuario entra a checkout y el modal estaba abierto, lo cerramos.
   useEffect(() => {
-    if (isCheckoutPath(pathname) && isCartModalOpen) {
-      closeCartModal();
-      document.body.style.overflow = "unset";
-    }
+    if (isCheckoutPath(pathname) && isCartModalOpen) closeCartModal();
   }, [pathname, isCartModalOpen, closeCartModal]);
 
   // Manejo de bloqueo de scroll y tecla Escape
   useEffect(() => {
-    if (isCartModalOpen) {
-      document.body.style.overflow = "hidden";
-      // Mover foco al botón de cerrar al abrir
-      setTimeout(() => closeButtonRef.current?.focus(), 50);
-    } else {
-      document.body.style.overflow = "unset";
-    }
+    // Closed, it leaves the page alone: touching the body makes the browser lay everything out again.
+    if (!isCartModalOpen) return;
+    document.body.style.overflow = "hidden";
+    // Mover foco al botón de cerrar al abrir
+    const focus = setTimeout(() => closeButtonRef.current?.focus(), 50);
 
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") { closeCartModal(); return; }
 
       // Focus trap: mantener el foco dentro del panel cuando está abierto
-      if (e.key === "Tab" && isCartModalOpen && modalRef.current) {
+      if (e.key === "Tab" && modalRef.current) {
         const focusable = modalRef.current.querySelectorAll<HTMLElement>(
           'a[href], button:not([disabled]), input, textarea, select, [tabindex]:not([tabindex="-1"])'
         );
@@ -77,7 +72,11 @@ export default function CartModal() {
     };
 
     document.addEventListener("keydown", handleKey);
-    return () => document.removeEventListener("keydown", handleKey);
+    return () => {
+      document.body.style.overflow = "";
+      clearTimeout(focus);
+      document.removeEventListener("keydown", handleKey);
+    };
   }, [isCartModalOpen, closeCartModal]);
 
   // En checkout ocultamos el modal del carrito por completo

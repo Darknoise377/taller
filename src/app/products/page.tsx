@@ -2,71 +2,31 @@ import type { Metadata } from 'next';
 import ProductsClient from './products-client';
 import { getCatalogProducts } from '@/lib/seo/queries';
 import { getBaseUrl } from '@/lib/site';
-import { getProductCategoryLabel, isProductCategory } from '@/constants/productCategories';
 import { SITE_NAME, SITE_DESCRIPTION } from '@/lib/seo/brand';
-export const revalidate = 3600;
 
-type PageProps = {
-  searchParams: Promise<{ q?: string; search?: string; category?: string }>;
+// Saved page: filters and searches are resolved in the browser, and a price or stock change renews it (see refreshStorefront).
+export const revalidate = 600;
+
+export const metadata: Metadata = {
+  title: 'Catálogo de repuestos y accesorios para moto',
+  description:
+    'Compra repuestos y accesorios para moto en Colombia. Consulta precios, stock y referencias disponibles en nuestro catálogo online.',
+  alternates: { canonical: '/products' },
+  openGraph: {
+    title: `Catálogo de repuestos | ${SITE_NAME}`,
+    description: SITE_DESCRIPTION,
+    url: '/products',
+    type: 'website',
+    locale: 'es_CO',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: `Catálogo de repuestos y accesorios para moto | ${SITE_NAME}`,
+    description: SITE_DESCRIPTION,
+  },
 };
 
-export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
-  const params = await searchParams;
-  const q = params.q?.trim() || params.search?.trim();
-  const category = params.category?.trim();
-
-  if (category && isProductCategory(category)) {
-    const label = getProductCategoryLabel(category);
-    return {
-      title: `${label} para moto`,
-      description: `Compra ${label.toLowerCase()} para moto en Colombia. ${SITE_NAME}.`,
-      alternates: { canonical: `/products/category/${category}` },
-      twitter: {
-        card: 'summary_large_image',
-        title: `${label} para moto | ${SITE_NAME}`,
-        description: `Catálogo de ${label.toLowerCase()} para moto en Colombia.`,
-      },
-    };
-  }
-
-  if (q) {
-    return {
-      title: `Buscar: ${q}`,
-      description: `Resultados de búsqueda para «${q}» en el catálogo de repuestos para moto.`,
-      alternates: { canonical: '/products' },
-      robots: { index: false, follow: true },
-    };
-  }
-
-  return {
-    title: 'Catálogo de repuestos y accesorios para moto',
-    description:
-      'Compra repuestos y accesorios para moto en Colombia. Consulta precios, stock y referencias disponibles en nuestro catálogo online.',
-    alternates: { canonical: '/products' },
-    openGraph: {
-      title: `Catálogo de repuestos | ${SITE_NAME}`,
-      description: SITE_DESCRIPTION,
-      url: '/products',
-      type: 'website',
-      locale: 'es_CO',
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: `Catálogo de repuestos y accesorios para moto | ${SITE_NAME}`,
-      description: SITE_DESCRIPTION,
-    },
-  };
-}
-
-export default async function ProductsPage({ searchParams }: PageProps) {
-  const params = await searchParams;
-  const categoryParam = params.category?.trim();
-
-  if (categoryParam && isProductCategory(categoryParam)) {
-    const { redirect } = await import('next/navigation');
-    redirect(`/products/category/${categoryParam}`);
-  }
-
+export default async function ProductsPage() {
   const { products, totalCount } = await getCatalogProducts({ limit: 20 });
   const baseUrl = getBaseUrl();
 

@@ -5,6 +5,24 @@ import type { Product } from '@/types/product';
 import type { Combo } from '@/types/combo';
 import type { HomeSearchCatalogItem } from '@/lib/seo/searchSuggestions';
 
+/**
+ * For pages that are saved and shared. An empty list would replace a good page, so a failure is retried and then thrown:
+ * Next keeps showing the last good page, and a build that fails leaves the previous version online.
+ * A page that was never saved has somebody waiting for it, so a slow failure is only repeated in the build.
+ */
+export async function fromDatabase<T>(query: () => Promise<T>): Promise<T> {
+  const start = Date.now(), building = process.env.NEXT_PHASE === 'phase-production-build';
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await query();
+    } catch (error) {
+      if (attempt === 3 || (!building && Date.now() - start > 1500)) throw error;
+      console.error(`[tienda] La base no respondió, intento ${attempt}:`, error);
+      await new Promise((resolve) => setTimeout(resolve, attempt * 250));
+    }
+  }
+}
+
 const activeComboWhere = () => ({
   isActive: true,
   stock: { gt: 0 },
@@ -12,7 +30,7 @@ const activeComboWhere = () => ({
 });
 
 export async function getCategoriesForSeo(): Promise<CategoryItem[]> {
-  try {
+  return fromDatabase(async () => {
     const products = await prisma.product.findMany({
       select: { category: true, imageUrl: true },
     });
@@ -34,9 +52,7 @@ export async function getCategoriesForSeo(): Promise<CategoryItem[]> {
       image: meta.image,
       count: meta.count,
     }));
-  } catch {
-    return [];
-  }
+  });
 }
 
 export type HomeSliderProduct = {
@@ -48,7 +64,7 @@ export type HomeSliderProduct = {
 };
 
 export async function getHomeSliderProducts(): Promise<HomeSliderProduct[]> {
-  try {
+  return fromDatabase(async () => {
     const rows = await prisma.product.findMany({
       orderBy: { createdAt: 'desc' },
       take: 3,
@@ -63,9 +79,7 @@ export async function getHomeSliderProducts(): Promise<HomeSliderProduct[]> {
         description: p.description ?? undefined,
         images: p.images,
       }));
-  } catch {
-    return [];
-  }
+  });
 }
 
 function mapDbProductToClient(p: {
@@ -104,7 +118,7 @@ function mapDbProductToClient(p: {
 
 /** Lightweight catalog for home search suggestions (SSR). */
 export async function getProductsForHomeSearch(): Promise<HomeSearchCatalogItem[]> {
-  try {
+  return fromDatabase(async () => {
     const rows = await prisma.product.findMany({
       select: { id: true, name: true, slug: true, images: true, price: true, category: true, brand: true, tags: true },
       orderBy: { createdAt: 'desc' },
@@ -119,13 +133,11 @@ export async function getProductsForHomeSearch(): Promise<HomeSearchCatalogItem[
       brand: p.brand ?? undefined,
       tags: (p.tags as string[] | null) ?? undefined,
     }));
-  } catch {
-    return [];
-  }
+  });
 }
 
 export async function getFeaturedProductsForHome(limit = 8): Promise<Product[]> {
-  try {
+  return fromDatabase(async () => {
     const rows = await prisma.product.findMany({
       take: limit,
       orderBy: { createdAt: 'desc' },
@@ -147,9 +159,7 @@ export async function getFeaturedProductsForHome(limit = 8): Promise<Product[]> 
       },
     });
     return rows.map(mapDbProductToClient);
-  } catch {
-    return [];
-  }
+  });
 }
 
 function serializeCombo(combo: {
@@ -223,7 +233,7 @@ const comboPublicInclude = {
 } as const;
 
 export async function getFeaturedCombosForHome(limit = 6): Promise<Combo[]> {
-  try {
+  return fromDatabase(async () => {
     let combos = await prisma.combo.findMany({
       where: { ...activeComboWhere(), isFeatured: true },
       include: comboPublicInclude,
@@ -239,26 +249,22 @@ export async function getFeaturedCombosForHome(limit = 6): Promise<Combo[]> {
       });
     }
     return combos.map(serializeCombo);
-  } catch {
-    return [];
-  }
+  });
 }
 
 export async function getActiveCombosList(): Promise<Combo[]> {
-  try {
+  return fromDatabase(async () => {
     const combos = await prisma.combo.findMany({
       where: activeComboWhere(),
       include: comboPublicInclude,
       orderBy: [{ isFeatured: 'desc' }, { soldCount: 'desc' }, { createdAt: 'desc' }],
     });
     return combos.map(serializeCombo);
-  } catch {
-    return [];
-  }
+  });
 }
 
 export async function getComboBySlugForSeo(slug: string): Promise<Combo | null> {
-  try {
+  return fromDatabase(async () => {
     const combo = await prisma.combo.findUnique({
       where: { slug },
       include: comboPublicInclude,
@@ -266,20 +272,16 @@ export async function getComboBySlugForSeo(slug: string): Promise<Combo | null> 
     if (!combo || !combo.isActive) return null;
     if (combo.expiresAt && combo.expiresAt < new Date()) return null;
     return serializeCombo(combo);
-  } catch {
-    return null;
-  }
+  });
 }
 
 export async function getComboSlugsForSitemap(): Promise<Array<{ slug: string; updatedAt: Date }>> {
-  try {
+  return fromDatabase(async () => {
     return await prisma.combo.findMany({
       where: activeComboWhere(),
       select: { slug: true, updatedAt: true },
     });
-  } catch {
-    return [];
-  }
+  });
 }
 
 export async function getCatalogProducts(options: {
@@ -292,7 +294,7 @@ export async function getCatalogProducts(options: {
       ? { category: options.category as (typeof PRODUCT_CATEGORIES)[number] }
       : {};
 
-  try {
+  return fromDatabase(async () => {
     const [rows, totalCount] = await Promise.all([
       prisma.product.findMany({
         where: categoryFilter,
@@ -318,9 +320,7 @@ export async function getCatalogProducts(options: {
       prisma.product.count({ where: categoryFilter }),
     ]);
     return { products: rows.map(mapDbProductToClient), totalCount };
-  } catch {
-    return { products: [], totalCount: 0 };
-  }
+  });
 }
 
 export async function getProductSkusForSeo(id: string) {

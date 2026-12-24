@@ -2,7 +2,7 @@ import { getActiveCombosList } from '@/lib/seo/queries';
 import { getBaseUrl } from '@/lib/site';
 import CombosClient from './combos-client';
 
-export const revalidate = 3600;
+export const revalidate = 600;
 
 export default async function CombosPage() {
   const combos = await getActiveCombosList();

@@ -1,5 +1,6 @@
 import type { NextConfig } from 'next';
 import bundleAnalyzer from '@next/bundle-analyzer';
+import { PRODUCT_CATEGORIES } from './src/constants/productCategories';
 
 const withBundleAnalyzer = bundleAnalyzer({ enabled: process.env.ANALYZE === 'true' });
 
@@ -23,6 +24,8 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ['resend', 'svix', 'postal-mime'],
 
   images: {
+    // 512 fits the product cards of most phones, which otherwise receive the 640 one.
+    imageSizes: [16, 32, 48, 64, 96, 128, 256, 384, 512],
     remotePatterns: [
       {
         protocol: 'https',
@@ -50,6 +53,18 @@ const nextConfig: NextConfig = {
         pathname: '/**',
       },
     ],
+  },
+
+  // The catalogue is a saved page and cannot read the address, so the old ?category= links are resolved here.
+  async redirects() {
+    return [
+      {
+        source: '/products',
+        has: [{ type: 'query', key: 'category', value: `(?<category>${PRODUCT_CATEGORIES.join('|')})` }],
+        destination: '/products/category/:category',
+        permanent: false,
+      },
+    ];
   },
 
   async headers() {
@@ -122,6 +137,12 @@ const nextConfig: NextConfig = {
           { key: 'X-DNS-Prefetch-Control', value: 'on' },
         ],
       },
+      // Search results are not a page for Google.
+      ...['q', 'search'].map((key) => ({
+        source: '/products',
+        has: [{ type: 'query' as const, key }],
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex, follow' }],
+      })),
       {
         source: '/images/:path*',
         headers: [

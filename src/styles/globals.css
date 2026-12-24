@@ -668,6 +668,22 @@ body {
   .holiday-load .animate-pulse { animation: none; }
 }
 
+/* Menús, avisos y paneles que abre el visitante. En CSS, para no descargar una librería de animación en cada página. */
+@keyframes pop-in { from { opacity: 0; transform: translateY(.5rem) scale(.97); } }
+@keyframes sheet-in { from { transform: translateY(100%); } }
+@keyframes fade-in { from { opacity: 0; } }
+.pop-in { animation: pop-in .18s ease-out; }
+.sheet-in { animation: sheet-in .28s cubic-bezier(.22, 1, .36, 1); }
+.fade-in { animation: fade-in .18s ease-out; }
+.opening { animation: fade-in .2s ease-out .15s backwards; }
+@media (prefers-reduced-motion: reduce) {
+  .pop-in, .sheet-in, .fade-in, .opening { animation: none; }
+}
+
+/* Bloques que no se ven al abrir: el navegador los calcula cuando se acercan a la pantalla.
+   El relleno deja espacio para las sombras de las tarjetas, que de otro modo quedarían cortadas. */
+.deferred-block { content-visibility: auto; margin: -1.25rem -1rem; padding: 1.25rem 1rem; }
+
 .seasonal-streamer {
   position: absolute;
   top: -30px;

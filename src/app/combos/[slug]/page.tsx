@@ -6,7 +6,12 @@ import { getBaseUrl } from '@/lib/site';
 import { SITE_NAME } from '@/lib/seo/brand';
 import { toAbsoluteImageUrl } from '@/lib/seo/urls';
 
-export const revalidate = 3600;
+export const revalidate = 600;
+
+/** Each combo is written on its first visit and then saved. */
+export async function generateStaticParams() {
+  return [];
+}
 
 type PageProps = {
   params: Promise<{ slug: string }>;

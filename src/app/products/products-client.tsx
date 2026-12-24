@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { useDebounce } from "use-debounce";
-import { motion, AnimatePresence } from "framer-motion";
 import {
   MagnifyingGlassIcon,
   ChevronDownIcon,
@@ -14,6 +14,7 @@ import {
 import type { Product as ProductType } from "@/types/product";
 import {
   PRODUCT_CATEGORIES,
+  catalogHref,
   getProductCategoryDescription,
   getProductCategoryLabel,
 } from "@/constants/productCategories";
@@ -82,6 +83,8 @@ export default function ProductsClient({
   totalCount: initialTotal,
   initialCategory,
 }: ProductsClientProps) {
+  const router = useRouter();
+  const [leaving, startLeaving] = useTransition();
   const [products, setProducts] = useState<ProductType[]>(initialProducts ?? []);
   const [totalCount, setTotalCount] = useState<number>(initialTotal ?? initialProducts?.length ?? 0);
   const [page, setPage] = useState<number>(1);
@@ -260,13 +263,22 @@ export default function ProductsClient({
         if (value === "" || value === "all") currentParams.delete(key);
         else currentParams.set(key, value);
       });
+      // A category page only shows its own: another one, or all of them, is another page.
+      const { category } = paramsToUpdate;
+      if (initialCategory && category) {
+        currentParams.delete("category");
+        if (category !== initialCategory) {
+          startLeaving(() => router.push(catalogHref(category, currentParams)));
+          return;
+        }
+      }
       applyParams(currentParams);
       const newPath = currentParams.toString()
         ? `${pathname}?${currentParams.toString()}`
         : pathname;
       window.history.pushState({ path: newPath }, "", newPath);
     },
-    [pathname, applyParams]
+    [pathname, applyParams, initialCategory, router]
   );
 
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => updateURLParams({ q: e.target.value });
@@ -464,25 +476,18 @@ export default function ProductsClient({
         {loading && products.length === 0 && <SkeletonGrid count={8} />}
 
         {/* Re-fetch spinner */}
-        {loading && products.length > 0 && (
+        {(loading || leaving) && products.length > 0 && (
           <div className="flex items-center justify-center gap-2 text-sm text-slate-500 dark:text-slate-400 py-3 mb-4">
             <span className="w-4 h-4 border-2 border-[#0A2A66] border-t-transparent rounded-full animate-spin" />
             Actualizando resultados...
           </div>
         )}
 
-        <AnimatePresence mode="wait">
           {visibleProducts.length > 0 ? (
-            <motion.div
-              key="product-grid"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.15 }}
-            >
+            <div>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
                 {visibleProducts.map((p, idx) => (
-                  <ProductCard key={p.id} product={p} idx={idx} priorityImage={idx === 0} />
+                  <ProductCard key={p.id} product={p} priorityImage={idx === 0} />
                 ))}
               </div>
 
@@ -523,15 +528,9 @@ export default function ProductsClient({
                   </p>
                 </div>
               )}
-            </motion.div>
+            </div>
           ) : !loading ? (
-            <motion.div
-              key="no-results"
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              className="flex flex-col items-center justify-center py-24 text-center"
-            >
+            <div className="flex flex-col items-center justify-center py-24 text-center">
               <div className="w-20 h-20 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center mb-5">
                 <MagnifyingGlassIcon className="w-9 h-9 text-slate-400 dark:text-slate-600" />
               </div>
@@ -548,31 +547,21 @@ export default function ProductsClient({
                   Limpiar filtros
                 </button>
               )}
-            </motion.div>
+            </div>
           ) : null}
-        </AnimatePresence>
       </div>
 
       {/* Mobile filter drawer */}
-      <AnimatePresence>
         {showMobileFilters && (
           <>
-            <motion.button
+            <button
               type="button"
               aria-label="Cerrar filtros"
-              className="md:hidden fixed inset-0 z-50 bg-black/50"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
+              className="fade-in md:hidden fixed inset-0 z-50 bg-black/50"
               onClick={() => setShowMobileFilters(false)}
             />
-            <motion.div
-              key="mobile-filters-drawer"
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ duration: 0.28, ease: "easeOut" }}
-              className="md:hidden fixed inset-x-0 bottom-0 z-[60] rounded-t-3xl bg-white dark:bg-[#0b0a1f] shadow-2xl border-t border-slate-200 dark:border-slate-800"
+            <div
+              className="sheet-in md:hidden fixed inset-x-0 bottom-0 z-[60] rounded-t-3xl bg-white dark:bg-[#0b0a1f] shadow-2xl border-t border-slate-200 dark:border-slate-800"
             >
               <div className="flex justify-center pt-3">
                 <div className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700" />
@@ -598,8 +587,8 @@ export default function ProductsClient({
                 <div>
                   <p className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Rango de precio</p>
                   <div className="flex gap-2">
-                    <input type="number" aria-label="Precio mínimo" placeholder="Mínimo" value={minPrice} onChange={(e) => setMinPrice(e.target.value)} onBlur={() => handlePriceChange(minPrice, maxPrice)} className="flex-1 px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm text-slate-800 dark:text-slate-200 outline-none focus:border-[#0A2A66] dark:focus:border-[#2E5FA7]" />
-                    <input type="number" aria-label="Precio máximo" placeholder="Máximo" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} onBlur={() => handlePriceChange(minPrice, maxPrice)} className="flex-1 px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm text-slate-800 dark:text-slate-200 outline-none focus:border-[#0A2A66] dark:focus:border-[#2E5FA7]" />
+                    <input type="number" aria-label="Precio mínimo" placeholder="Mínimo" value={minPrice} onChange={(e) => setMinPrice(e.target.value)} onBlur={() => handlePriceChange(minPrice, maxPrice)} className="min-w-0 flex-1 px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm text-slate-800 dark:text-slate-200 outline-none focus:border-[#0A2A66] dark:focus:border-[#2E5FA7]" />
+                    <input type="number" aria-label="Precio máximo" placeholder="Máximo" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} onBlur={() => handlePriceChange(minPrice, maxPrice)} className="min-w-0 flex-1 px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm text-slate-800 dark:text-slate-200 outline-none focus:border-[#0A2A66] dark:focus:border-[#2E5FA7]" />
                   </div>
                 </div>
               </div>
@@ -617,10 +606,9 @@ export default function ProductsClient({
                   Ver {visibleProducts.length} productos
                 </button>
               </div>
-            </motion.div>
+            </div>
           </>
         )}
-      </AnimatePresence>
     </div>
   );
 }

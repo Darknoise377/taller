@@ -7,7 +7,6 @@ import { useState, useMemo } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import dynamic from "next/dynamic";
-import { motion } from "framer-motion";
 import {
   ArrowRightIcon,
   CheckCircleIcon,
@@ -22,6 +21,7 @@ import type { Product as ProductType } from "@/types/product";
 import type { Combo } from '@/types/combo';
 import { ProductCard } from '@/components/ProductCard';
 import ComboCard from '@/components/ComboCard';
+import NearViewport from '@/components/NearViewport';
 import {
   DEFAULT_SEASONAL_CAMPAIGN,
 } from '@/config/shippingRates';
@@ -29,8 +29,6 @@ import { PRODUCT_CATEGORIES } from "@/constants/productCategories";
 
 // ── Lazy-loaded components (code splitting for below-the-fold) ──
 const QuickViewModal = dynamic(() => import('@/components/home/QuickViewModal'), { ssr: false });
-const BrandsStrip = dynamic(() => import('@/components/home/BrandsStrip'), { ssr: false });
-const CompactBenefits = dynamic(() => import('@/components/home/CompactBenefits'), { ssr: false });
 const RecommendationsSection = dynamic(() => import('@/components/home/RecommendationsSection'), { ssr: false });
 
 // CONFIGURACIÓN DE CATEGORÍAS
@@ -114,6 +112,9 @@ export type HomePageClientProps = {
   initialFeaturedProducts: ProductType[];
   initialFeaturedCombos: Combo[];
   searchHero: React.ReactNode;
+  /** Written by the server: they need no code in the browser. */
+  brands: React.ReactNode;
+  benefits: React.ReactNode;
 };
 
 // ==========================================
@@ -124,6 +125,8 @@ export default function HomePageOptimized({
   initialFeaturedProducts,
   initialFeaturedCombos,
   searchHero,
+  brands,
+  benefits,
 }: HomePageClientProps) {
   const [categories] = useState<CategoryItem[]>(initialCategories);
   const seasonalCampaign = useShippingConfig().config.seasonalCampaign ?? DEFAULT_SEASONAL_CAMPAIGN;
@@ -170,11 +173,7 @@ export default function HomePageOptimized({
             CATEGORÍAS - Promovidas arriba
             ════════════════════════════════════════ */}
         <section id="categorias">
-          <motion.div 
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-80px" }}
-            className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8"
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8"
           >
             <div>
               <div className="inline-flex items-center gap-2 mb-2">
@@ -195,7 +194,7 @@ export default function HomePageOptimized({
               Ver todo
               <ArrowRightIcon className="w-4 h-4" />
             </Link>
-          </motion.div>
+          </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
             {featuredCategories.map((item) => (
@@ -224,12 +223,8 @@ export default function HomePageOptimized({
         {/* ════════════════════════════════════════
             PRODUCTOS DESTACADOS - Con filtros + paginación infinita
             ════════════════════════════════════════ */}
-        <section id="destacados">
-          <motion.div 
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-80px" }}
-            className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8"
+        <DeferredSection id="destacados" height={1600}>
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8"
           >
             <div>
               <div className="inline-flex items-center gap-2 mb-2">
@@ -250,14 +245,14 @@ export default function HomePageOptimized({
               Ver todo
               <ArrowRightIcon className="w-4 h-4" />
             </Link>
-          </motion.div>
+          </div>
           
           {/* Products grid with Quick View button */}
           {initialFeaturedProducts.length > 0 ? (
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                {initialFeaturedProducts.map((product, idx) => (
+                {initialFeaturedProducts.map((product) => (
                   <div key={product.id} className="relative group/card">
-                    <ProductCard product={product} idx={idx} />
+                    <ProductCard product={product} />
                     {/* Quick View overlay button */}
                     <button
                       type="button"
@@ -278,18 +273,14 @@ export default function HomePageOptimized({
               <Link href="/products" className="underline">Ver catálogo completo</Link>
             </div>
           )}
-        </section>
+        </DeferredSection>
 
         {/* ════════════════════════════════════════
             COMBOS Y OFERTAS ESPECIALES
             ════════════════════════════════════════ */}
         {initialFeaturedCombos.length > 0 && (
-          <section id="combos">
-            <motion.div 
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: "-80px" }}
-              className="holiday-collection flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8"
+          <DeferredSection id="combos" height={1300}>
+            <div className="holiday-collection flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8"
             >
               <div>
                 <div className="inline-flex items-center gap-2 mb-2">
@@ -310,38 +301,32 @@ export default function HomePageOptimized({
                 {campaignCtaLabel}
                 <ArrowRightIcon className="w-4 h-4" />
               </Link>
-            </motion.div>
+            </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-              {initialFeaturedCombos.slice(0, 6).map((combo, idx) => (
-                <motion.div
-                  key={combo.id}
-                  initial={{ opacity: 0, y: 20 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, margin: "-50px" }}
-                  transition={{ duration: 0.4, delay: idx * 0.05 }}
-                >
-                  <ComboCard combo={combo} />
-                </motion.div>
+              {initialFeaturedCombos.slice(0, 6).map((combo) => (
+                <ComboCard key={combo.id} combo={combo} />
               ))}
             </div>
-          </section>
+          </DeferredSection>
         )}
 
         {/* ════════════════════════════════════════
             MARCAS - Carousel horizontal
             ════════════════════════════════════════ */}
-        <BrandsStrip />
+        <DeferredSection height={940}>{brands}</DeferredSection>
 
         {/* ════════════════════════════════════════
             RECOMENDACIONES PERSONALIZADAS
             ════════════════════════════════════════ */}
-        <RecommendationsSection allProducts={initialFeaturedProducts} maxItems={4} />
+        <NearViewport minHeight={480}>
+          <RecommendationsSection allProducts={initialFeaturedProducts} maxItems={4} />
+        </NearViewport>
 
         {/* ════════════════════════════════════════
             BENEFICIOS COMPACTOS
             ════════════════════════════════════════ */}
-        <CompactBenefits />
+        <DeferredSection height={890}>{benefits}</DeferredSection>
 
         {/* ════════════════════════════════════════
             CTA FINAL
@@ -383,10 +368,9 @@ export default function HomePageOptimized({
       {/* ════════════════════════════════════════
           QUICK VIEW MODAL
           ════════════════════════════════════════ */}
-      <QuickViewModal
-        product={quickViewProduct}
-        onClose={() => setQuickViewProduct(null)}
-      />
+      {quickViewProduct && (
+        <QuickViewModal product={quickViewProduct} onClose={() => setQuickViewProduct(null)} />
+      )}
     </div>
   );
 }
@@ -394,6 +378,15 @@ export default function HomePageOptimized({
 /* ---------------------------
  * SUBCOMPONENTES
  * --------------------------- */
+
+/** A block below the first screen: the browser lays it out when it comes close. `height` is its approximate size on a phone. */
+function DeferredSection({ id, height, children }: { id?: string; height: number; children: React.ReactNode }) {
+  return (
+    <section id={id}>
+      <div className="deferred-block" style={{ containIntrinsicBlockSize: `auto ${height}px` }}>{children}</div>
+    </section>
+  );
+}
 
 function CategoryCard({ item, config }: {
   item: CategoryItem;
