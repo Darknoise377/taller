@@ -6,13 +6,22 @@ import type { MeliCategoryAttribute, MeliItemDetail } from '../src/lib/meli/clie
 
 const field = (id:string,value_type='string'):MeliCategoryAttribute=>({ id, name:id, tags:{ required:true }, value_type });
 
-test('no se infieren GTIN, referencia ni modelo a partir del SKU o marca',()=>{
+test('no se infieren GTIN, modelo ni un código de barras como número de pieza',()=>{
   const fields = ['BRAND','SELLER_SKU','GTIN','MODEL','PART_NUMBER'].map(id=>field(id));
   const values = initialFields(fields,{brand:'Prueba',sku:'4006381333931'});
   assert.deepEqual(values,{BRAND:'Prueba',SELLER_SKU:'4006381333931'});
   assert.equal(issuesFor(fields,values).length,3);
   assert.throws(()=>publicationFields(fields,values),/Fichas/);
   assert.deepEqual(initialFields(fields),{});
+});
+
+test('el número de pieza sale de la referencia cuando trae un código del fabricante',()=>{
+  const number = (sku:string)=>initialFields([field('PART_NUMBER')],{sku}).PART_NUMBER;
+  for (const [sku,code] of [['JL541223','JL541223'],[' 040181U ','040181U'],['LAM535','LAM535'],['KIT PISTON STANDAR NS 200 CODIGO: JL521200','JL521200'],
+    ['36JL0189 CULATA PULSAR 200 NS CARBURADA','36JL0189'],['EXPLORADORA DUAL COLOR CON DIRECCIONAL HP-U168-02','HP-U168-02']]) assert.equal(number(sku),code,sku);
+  // Plain words, viscosities and models are not a code.
+  for (const sku of ['Swiche clutch dominar 250 400   pulsar 200 fi','ACEITE castrol 20w50','balinera 63/28  C3 KOYO','GUANTES FOX','4006381333931',''])
+    assert.equal(number(sku),undefined,sku);
 });
 
 test('valida GTIN por longitud y dígito de control',()=>{

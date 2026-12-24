@@ -30,6 +30,10 @@ const accessRules: AccessRule[] = [
   { pathPrefix: "/api/users", requiredRole: "SUPERADMIN" },
   { pathPrefix: "/api/codes", methods: ["POST", "PUT", "DELETE"], requiredRole: "SUPERADMIN" },
   { pathPrefix: "/api/orders/", methods: ["DELETE"], requiredRole: "SUPERADMIN" },
+  // ADMIN only
+  { pathPrefix: "/admin/meli", requiredRole: "ADMIN" },
+  { pathPrefix: "/api/admin/meli/", requiredRole: "ADMIN" },
+  { pathPrefix: "/api/meli/", requiredRole: "ADMIN" },
   // ADMIN only (write)
   { pathPrefix: "/api/orders", methods: ["PATCH"], requiredRole: "ADMIN" },
   { pathPrefix: "/api/products", methods: ["POST", "PUT", "DELETE"], requiredRole: "ADMIN" },

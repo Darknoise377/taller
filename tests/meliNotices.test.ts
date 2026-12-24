@@ -41,6 +41,9 @@ test('explica los rechazos de MeLi sin mezclar avisos',()=>{
     ['Cada foto necesita al menos 500 píxeles en uno de sus lados']);
   assert.deepEqual(meliReasons(refused([],'Cannot update item MCO1 [status:active, has_bids:true]')),
     ['La publicación ya tiene ventas y MeLi no permite cambiar este dato']);
+  // The reason MeLi gives in the text says more than the field it points to.
+  assert.deepEqual(meliReasons(refused([{type:'error',code:'item.category_id.not_modifiable',message:'Category is not modifiable: item has bids'}])),
+    ['La publicación ya tiene ventas y MeLi no permite cambiar este dato']);
   assert.deepEqual(meliReasons({message:'item optimistic locking error',status:409,cause:0}),
     ['MeLi todavía procesa otro cambio. Espera un minuto y vuelve a intentar']);
   assert.deepEqual(meliReasons(refused([{type:'error',code:'nuevo.codigo',message:'x'.repeat(500)}]))[0].length,218);

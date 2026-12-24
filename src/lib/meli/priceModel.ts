@@ -18,6 +18,11 @@ export interface MeliPriceResult {
   netToSeller: number;          // COP the seller effectively receives after all deductions
 }
 
+/** Qué cubre el costo fijo por venta. Mientras no se indique, no se puede calcular el precio. */
+export const FIXED_COST = { operating: 'Preparación por pedido, adicional al flete', shipping: 'Provisión de envío, se sustituye por el flete' };
+/** Modalidades de Mercado Envíos en Colombia. */
+export const LOGISTICS: Record<string, string> = { xd_drop_off: 'Entrega en punto de MeLi (Places)', cross_docking: 'Colecta', drop_off: 'Entrega en la transportadora',
+  self_service: 'Flex', fulfillment: 'Full' };
 
 export function normalizeListingType(value: string) {
   return value === 'gold_premium' ? 'gold_pro' : value;

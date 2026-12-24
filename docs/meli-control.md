@@ -275,7 +275,7 @@ Abrir **Reporte → Diferencias** o pulsar **Ver diferencia** desde un cobro. El
 
 1. No requiere migraciones nuevas. Usa la tabla de fichas de la fase 3 y el registro de auditoría de la tienda.
 2. En la aplicación de MeLi, verificar que la URL de notificaciones sea `https://<dominio>/api/webhooks/meli` y que estén activos los temas `orders_v2`, `items` y `shipments`. MeLi [no firma sus avisos](https://developers.mercadolibre.com.ar/es_ar/productos-recibe-notificaciones). La ruta acepta solo los que nombran la cuenta y la aplicación conectadas, los guarda en la cola y vuelve a leer cada recurso con el token de la tienda antes de cambiar algo. El calendario de la fase 1 concilia lo que no llegue por aviso.
-3. Las rutas `/api/meli/*` exigen sesión de administración y rechazan las solicitudes desde otros sitios. Solo un administrador con sesión activa puede terminar la conexión de la cuenta.
+3. La página de Mercado Libre y sus rutas exigen el rol de administrador y rechazan las solicitudes desde otros sitios. El rol de vendedor no las abre. Solo un administrador con sesión activa puede terminar la conexión de la cuenta.
 4. La política de seguridad de `next.config.ts` admite imágenes de `*.mlstatic.com` para mostrar las fotos publicadas.
 
 ### Decidir qué mejorar
@@ -304,12 +304,44 @@ Abrir **Reporte → Diferencias** o pulsar **Ver diferencia** desde un cobro. El
 
 - La sincronización comercial conserva el texto escrito en MeLi. Solo lo reemplaza si hay una ficha aprobada y agrega una descripción si la publicación no tiene.
 - **Sincronizar pendientes** y **Sincronizar todos** muestran arriba de la tabla cada publicación que falló, con el motivo y el acceso a su ficha.
-- Un cambio de categoría se registra en la tienda solo cuando MeLi lo acepta. La opción para usarla como predeterminada está desmarcada y afecta a los demás productos de la misma categoría de la tienda.
+- La sección de una publicación se cambia desde la columna **Categoría MeLi** de **Productos**. Para varias a la vez se usa **Corregir** (fase 14).
 - Un producto o combo con una publicación activa, pausada o en revisión no se puede eliminar de la tienda. Cerrar primero la publicación evita ventas sin inventario. Si MeLi no responde, el borrado se detiene.
+
+## Fase 14 · Corrección en conjunto
+
+La pestaña **Corregir** lee toda la cuenta de MeLi, la compara con la tienda y envía los arreglos de una en una con una sola confirmación. No requiere migraciones nuevas.
+
+### Activación
+
+1. Abrir **Mercado Libre → Corregir**. La lectura no cambia nada en MeLi. Actualiza en la tienda el estado y la sección de cada publicación enlazada.
+2. Si la pestaña lo pide, indicar qué cubre el costo fijo por venta y elegir la logística de las publicaciones nuevas. Propone la que más usa la cuenta. Places aparece como **Entrega en punto de MeLi**. Sin estos datos no se puede publicar. Sin el primero tampoco se actualizan los precios publicados.
+
+### Qué muestra cada grupo
+
+- **Sección equivocada**. Compara la sección publicada con la que corresponde a la pieza según su nombre. Las reglas están en `src/lib/meli/partCategory.ts`. Una propuesta dudosa dice **Por confirmar** y no empieza marcada. Tampoco empiezan marcadas las publicaciones que MeLi dio de baja.
+- **Sin publicar**. Productos y kits con existencias y sin una publicación abierta. Muestra el precio de la tienda y el precio aproximado en MeLi. Si la pieza no está en las reglas, MeLi propone la sección y una persona la confirma. Una ficha aprobada conserva su sección.
+- **Vínculos**. Una publicación está cruzada cuando su SKU o su número de pieza es de otro producto. Sin esos datos se comparan los nombres y el resultado queda por confirmar. También aparecen las publicaciones de la cuenta que ningún producto tiene.
+- **Retenidas por MeLi**. Publicaciones ocultas o limitadas cuya sección sí corresponde a la pieza. Muestra el motivo y lo que pide MeLi. Se corrigen en **Fichas**.
+
+### Enviar
+
+1. Revisar la lista, completar los datos resaltados y desmarcar lo que no se va a enviar. **Editar producto** abre el producto para corregir el precio, las fotos o la marca, y vuelve a leer la cuenta al guardar.
+2. Confirmar y dejar abierta la página hasta que termine. Se pueden usar las demás pestañas del panel. **Detener** espera la respuesta en curso y no envía las que faltan.
+3. **Mover a su sección** conserva el número, las visitas y las preguntas. Antes de enviar se guardan la sección y los datos anteriores en `AuditLog`, con la acción `MELI_SECTION_MOVE`. El resultado sale de una nueva lectura, porque MeLi puede responder bien sin aplicar el cambio.
+4. Si MeLi no deja mover una publicación, **Publicar de nuevo** pausa la anterior, crea otra en la sección correcta y finaliza la anterior. Las visitas, las preguntas y las ventas acumuladas no pasan a la nueva. Una orden tardía de la anterior sigue descontando del mismo producto gracias al registro `MELI_LISTING_REPLACED`.
+5. **Corregir vínculos** cambia el producto del que descuenta cada publicación y envía sus existencias. Si dos productos tenían la publicación del otro, se intercambian. El nombre y el precio publicados no cambian. Queda registrado como `MELI_LISTING_LINKED`.
+6. Cada fila muestra lo que respondió MeLi. **Sin confirmar** exige volver a consultar antes de repetir. Si una publicación nueva quedó sin respuesta, el producto se bloquea durante una hora para no duplicarla.
+7. El envío se detiene solo si MeLi niega el permiso, limita las consultas o deja dos solicitudes seguidas sin confirmar.
+
+### Origen de las secciones equivocadas
+
+Antes, cada categoría de la tienda tenía una sección predeterminada de MeLi y todos sus productos salían en ella, aunque fueran piezas distintas. La opción que creaba esa regla se retiró. El campo `categoryMap` de la configuración se conserva y ya no decide la sección. Una publicación nueva usa la sección confirmada en la pestaña, la de su ficha aprobada o la que corresponde a la pieza.
+
+Para agregar una pieza o corregir una regla, editar `src/lib/meli/partCategory.ts` y añadir su nombre real a `tests/meliPartCategory.test.ts`.
 
 ## Verificación local
 
-- `node --import tsx --test tests/meliAccounting.test.ts tests/meliAnalytics.test.ts tests/meliChannel.test.ts tests/meliPlan.test.ts tests/meliCosts.test.ts tests/meliStockHistory.test.ts tests/meliInbound.test.ts tests/meliDispatch.test.ts tests/meliReturns.test.ts tests/meliSettlements.test.ts tests/meliReleases.test.ts tests/meliDifferences.test.ts tests/meliListingText.test.ts tests/meliQuality.test.ts tests/meliNotices.test.ts tests/meliAccess.test.ts` comprueba precios, envíos, contribuciones, textos, puntajes, avisos y permisos sin servicios externos.
+- `node --import tsx --test tests/meliAccounting.test.ts tests/meliAnalytics.test.ts tests/meliChannel.test.ts tests/meliPlan.test.ts tests/meliCosts.test.ts tests/meliStockHistory.test.ts tests/meliInbound.test.ts tests/meliDispatch.test.ts tests/meliReturns.test.ts tests/meliSettlements.test.ts tests/meliReleases.test.ts tests/meliDifferences.test.ts tests/meliListingText.test.ts tests/meliQuality.test.ts tests/meliNotices.test.ts tests/meliAccess.test.ts tests/meliPartCategory.test.ts tests/meliCorrections.test.ts tests/meliCorrectionsView.test.ts tests/meliListingStatus.test.ts` comprueba precios, envíos, contribuciones, textos, puntajes, avisos, permisos, secciones y vínculos sin servicios externos.
 - `node --import tsx tests/meli-inventory.cjs` requiere `MELI_TEST_DATABASE_URL` con una base PostgreSQL local desechable llamada `meli_test`, con el esquema actualizado y tablas vacías. Inserta datos ficticios y sustituye la API de MeLi. Conserva los datos para inspección. Usar una nueva base vacía en cada ejecución.
 - Después de la prueba de inventario, con la misma base local desechable, ejecutar `node --import tsx tests/meli-channel.cjs` para verificar ediciones simultáneas, respuestas duplicadas y compatibilidades sin enviar solicitudes a MeLi.
 - A continuación ejecutar `node --import tsx tests/meli-price-review.cjs` en la misma base desechable. Simula cambios de tarifa y de precio, promociones, variantes, expiración, aprobación concurrente, sincronización protegida y recuperación ante pérdida de respuesta.
@@ -321,5 +353,6 @@ Abrir **Reporte → Diferencias** o pulsar **Ver diferencia** desde un cobro. El
 - Con la migración de cobros, ejecutar `node --import tsx tests/meli-settlements.cjs` en esa misma base local. Cubre reparto de flete, aislamiento por vendedor, simultaneidad, rechazo de comprobantes duplicados, reversión completa de un lote, corrección, reembolso y anulación. El rechazo de la referencia duplicada es intencional.
 - Ejecutar `node --import tsx tests/meli-releases.cjs` en la misma base de prueba. Simula la API de Mercado Pago y comprueba permisos, propietario, moneda, lectura por GET, pagos compartidos, alteraciones del reporte, reembolsos, confirmación simultánea y rechazo de reintentos. La prueba no utiliza credenciales reales.
 - Ejecutar `node --import tsx tests/meli-differences.cjs` en la misma base desechable. Verifica el aislamiento, los centavos, el rechazo de conceptos inválidos, tres revisiones simultáneas, la reapertura y los efectos de correcciones, cambios de base y reembolsos.
-- Ejecutar `node --import tsx tests/meli-listing.cjs` en la misma base desechable. Simula una publicación que pierde los datos que no se reenvían y comprueba la comparación, el envío por partes, el doble clic, los rechazos, las respuestas perdidas, el texto publicado, el cambio de categoría y el borrado seguro. Elimina sus registros al terminar.
+- Ejecutar `node --import tsx tests/meli-listing.cjs` en la misma base desechable. Simula una publicación que pierde los datos que no se reenvían y comprueba la comparación, el envío por partes, el doble clic, los rechazos, las respuestas perdidas, el texto publicado y el borrado seguro. Elimina sus registros al terminar.
+- Ejecutar `node --import tsx tests/meli-corrections.cjs` en la misma base desechable. Simula una cuenta con secciones equivocadas, publicaciones retenidas, productos sin publicar y vínculos cruzados. Comprueba los cambios de sección, los rechazos, el reemplazo sin duplicar, las órdenes tardías y el intercambio de vínculos. Elimina sus registros al terminar.
 - Ejecutar al final `node --import tsx tests/meli-notices.cjs` en la misma base desechable. Vacía la cola de trabajos y prueba avisos sin firma, duplicados y ajenos, el límite de la cola, los reintentos, la conexión de la cuenta y la renovación única del token. Restaura la conexión de prueba.

@@ -5,10 +5,13 @@ import { computeCompoundStock } from './sync';
 import { approve, askedAbout, draft, listCatalog, ownItem, push, qualityScores, sheetDetails } from './listingSheet';
 import { DESCRIPTION_LIMIT } from './listingText';
 import { ChannelError, validateAnswer, type FitReport } from './editorial';
+import { correctionBoard, linkListing, moveListing, publishMissing, replaceListing, sectionNeeds } from './corrections';
 
 const id = z.string().min(1).max(100);
 const itemId = z.string().regex(/^MCO\d+$/);
 const key = z.string().regex(/^(product|combo):[\w-]{1,100}$/);
+// What a person confirmed before a listing changes section or is published.
+const choice = { key, categoryId:itemId, fields:z.record(z.string().regex(/^[A-Z0-9_]+$/),z.string().trim().max(2000)), confirm:z.literal(true) };
 const offset = z.number().int().nonnegative().max(100000).default(0);
 export const channelAction = z.discriminatedUnion('action', [
   z.object({ action:z.literal('catalog') }),
@@ -23,6 +26,12 @@ export const channelAction = z.discriminatedUnion('action', [
   z.object({ action:z.literal('asked'), itemId }),
   z.object({ action:z.literal('fit'), itemId }),
   z.object({ action:z.literal('accept'), itemId, catalogId:itemId.nullable(), confirm:z.literal(true) }),
+  z.object({ action:z.literal('corrections') }),
+  z.object({ action:z.literal('needs'), key, categoryId:itemId }),
+  z.object({ action:z.literal('move'), ...choice }),
+  z.object({ action:z.literal('publish'), ...choice }),
+  z.object({ action:z.literal('replace'), itemId, ...choice }),
+  z.object({ action:z.literal('link'), itemId, key, linkedTo:key.nullable(), current:itemId.nullable(), confirm:z.literal(true) }),
   z.object({ action:z.literal('questions'), status:z.enum(['UNANSWERED','ANSWERED']), offset }),
   z.object({ action:z.literal('answer'), questionId:id.regex(/^\d+$/), itemId, text:z.string().trim().min(1).max(2000), confirm:z.literal(true) }),
   z.object({ action:z.literal('reputation') }),
@@ -65,6 +74,12 @@ export async function runChannel(input: Input, actorId?: string) {
     case 'push': return push(input,seller,actorId);
     case 'quality': return qualityScores(input.itemIds);
     case 'asked': return askedAbout(input.itemId,seller);
+    case 'corrections': return correctionBoard(seller);
+    case 'needs': return sectionNeeds(input.key,input.categoryId,seller);
+    case 'move': return moveListing(input.key,input,seller,actorId);
+    case 'publish': return publishMissing(input.key,input);
+    case 'replace': return replaceListing(input.key,input.itemId,input,seller,actorId);
+    case 'link': return linkListing(input,seller,actorId);
     case 'fit':
     case 'accept': {
       const item = await ownItem(input.itemId,seller);

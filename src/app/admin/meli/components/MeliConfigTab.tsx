@@ -21,10 +21,11 @@ import {
   DisconnectOutlined,
   ReloadOutlined,
 } from '@ant-design/icons';
-import { MELI_COMMISSION_RATES, normalizeListingType, quoteListing } from '@/lib/meli/priceModel';
+import { FIXED_COST, LOGISTICS, MELI_COMMISSION_RATES, normalizeListingType, quoteListing } from '@/lib/meli/priceModel';
 import type { MeliStatus, MeliConfig } from '../types';
 
 const { Text } = Typography;
+const optionsOf = (labels: Record<string, string>) => Object.entries(labels).map(([value, label]) => ({ value, label }));
 
 interface MeliConfigTabProps {
   status: MeliStatus | null;
@@ -162,19 +163,10 @@ export default function MeliConfigTab({
             </Col>
             <Col xs={24} md={12}>
               <Form.Item name="fixedCostMode" label="¿Qué cubre el costo fijo?" rules={[{ required: true }]}>
-                <Select options={[
-                  { value: 'unconfirmed', label: 'Pendiente de clasificar' },
-                  { value: 'operating', label: 'Preparación por pedido, adicional al flete' },
-                  { value: 'shipping', label: 'Provisión de envío, se sustituye por el flete' },
-                ]} />
+                <Select options={[{ value: 'unconfirmed', label: 'Pendiente de clasificar' }, ...optionsOf(FIXED_COST)]} />
               </Form.Item>
               <Form.Item name="logisticType" label="Logística para publicaciones nuevas">
-                <Select allowClear placeholder="Seleccionar modalidad de la cuenta" options={[
-                  { value: 'drop_off', label: 'Entrega en punto' },
-                  { value: 'cross_docking', label: 'Colecta' },
-                  { value: 'self_service', label: 'Flex' },
-                  { value: 'fulfillment', label: 'Full' },
-                ]} />
+                <Select allowClear placeholder="Seleccionar modalidad de la cuenta" options={optionsOf(LOGISTICS)} />
               </Form.Item>
               <Form.Item name="fixedCostCOP" label="Importe fijo (COP)" tooltip="Clasifícalo para evitar descontar dos veces el flete." rules={[{ required: true }]}>
                 <InputNumber size="large" min={0} step={500} prefix="$" className="w-full" />

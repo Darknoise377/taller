@@ -28,7 +28,7 @@ const REASONS: [RegExp, string, true?][] = [
   [/not_authorized/, 'MeLi pide acreditar la marca para vender en esta categoría'],
   [/category_id/, 'La categoría no admite esta publicación'],
 ];
-// MeLi repite algunos rechazos solo en el texto, sin código.
+// Motivos que MeLi da en el texto. Dicen más que el código, que solo señala el dato.
 const TEXTS: [RegExp, string][] = [
   [/has_bids|has (?:bids|sales)|sold_quantity|with sales/i, 'La publicación ya tiene ventas y MeLi no permite cambiar este dato'],
   [/optimistic lock/i, 'MeLi todavía procesa otro cambio. Espera un minuto y vuelve a intentar'],
@@ -41,18 +41,27 @@ const clip = (text: string) => text.length > 220 ? text.slice(0, 217).trimEnd() 
 
 function explainCause(cause: Cause, names: Names) {
   const text = typeof cause.message === 'string' ? cause.message.trim() : '';
-  const found = REASONS.find(([pattern]) => pattern.test(String(cause.code ?? '')));
-  if (!found) return TEXTS.find(([pattern]) => pattern.test(text))?.[1] ?? clip(text);
+  const told = TEXTS.find(([pattern]) => pattern.test(text)), found = REASONS.find(([pattern]) => pattern.test(String(cause.code ?? '')));
+  if (told || !found) return told?.[1] ?? clip(text);
   const ids = found[2] ? text.match(/\[([A-Z][A-Z0-9_]*(?:\s*,\s*[A-Z][A-Z0-9_]*)*)\]/)?.[1].split(/\s*,\s*/) : undefined;
   return found[1] + (ids ? ': ' + ids.map(id => names[id] ?? NAMES[id] ?? id).join(', ') : '');
 }
 
-/** Motivos de un rechazo. Los avisos que MeLi agrega a la misma lista solo se usan si no hay errores. */
-export function meliReasons(body: unknown, names: Names = {}): string[] {
-  if (!record(body)) return [];
+/** Los avisos que MeLi agrega a la misma lista solo se usan si no hay errores. */
+function causesOf(body: Record<string, unknown>) {
   const causes = (Array.isArray(body.cause) ? body.cause : [body.cause]).filter(record) as Cause[];
   const blocking = causes.filter(cause => cause.type !== 'warning');
-  const reasons = (blocking.length ? blocking : causes).map(cause => explainCause(cause, names));
+  return blocking.length ? blocking : causes;
+}
+
+/** El rechazo señala un dato de la ficha: se corrige y se vuelve a enviar. */
+export const isAboutData = ({ body }: MeliApiError) => record(body)
+  && causesOf(body).some(cause => /attribute|missing_|required_fields|identifier|gtin/.test(String(cause.code ?? '')));
+
+/** Motivos de un rechazo. */
+export function meliReasons(body: unknown, names: Names = {}): string[] {
+  if (!record(body)) return [];
+  const reasons = causesOf(body).map(cause => explainCause(cause, names));
   if (!reasons.some(Boolean)) {
     const text = [body.message, body.error].filter(v => typeof v === 'string').join(' · ');
     reasons.push(TEXTS.find(([pattern]) => pattern.test(text))?.[1] ?? clip(text));

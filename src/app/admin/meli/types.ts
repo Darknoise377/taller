@@ -23,8 +23,9 @@ export interface CategoryAuditInfo {
   status: 'correct' | 'warning' | 'mismatch' | 'unassigned';
   label: string;
   reason: string;
-  isMotoDomain: boolean;
   needsCorrection: boolean;
+  targetId?: string;
+  sure?: boolean;
 }
 
 export interface ListingRow {
@@ -165,4 +166,4 @@ export interface MeliOrderRow {
   shippingLabelUrl?: string | null;
 }
 
-export type MeliTab = 'control' | 'products' | 'combos' | 'sales' | 'net' | 'config' | 'sheets' | 'service' | 'campaigns' | 'plan';
+export type MeliTab = 'control' | 'products' | 'fixes' | 'combos' | 'sales' | 'net' | 'config' | 'sheets' | 'service' | 'campaigns' | 'plan';

@@ -7,7 +7,7 @@ export async function channel<T>(params: Record<string,unknown>, signal?: AbortS
   const response = await fetch(endpoint,{ method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify(params),signal,cache:'no-store' });
   const data = await response.json().catch(()=>null);
-  if (!response.ok || !data) throw new Error(data?.error || 'No se pudo completar la operación.');
+  if (!response.ok || !data) throw Object.assign(new Error(data?.error || 'No se pudo completar la operación.'),{status:response.status});
   return data;
 }
 

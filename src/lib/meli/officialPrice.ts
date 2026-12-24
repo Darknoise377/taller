@@ -58,7 +58,8 @@ export async function officialPrice(base: number, listingType: string, category:
   const type = normalizeListingType(item?.listing_type_id || listingType || settings.defaultListingType);
   const logistic = item?.shipping?.logistic_type || settings.logisticType;
   const mode = item?.shipping?.mode || 'me2';
-  if (!logistic || !category) throw new Error('Falta la categoría o el tipo de logística para cotizar en MeLi.');
+  if (!category) throw new Error('Falta la sección para cotizar en MeLi.');
+  if (!logistic) throw new Error('Elige en Ajustes la logística para publicaciones nuevas antes de cotizar.');
   const token = await prisma.meliToken.findUniqueOrThrow({ where: { id: 1 }, select: { meliUserId: true } });
   const charges = async (price: number, free: boolean) => {
     const params = new URLSearchParams({ price: String(price), currency_id: 'COP', category_id: category,

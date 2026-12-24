@@ -33,6 +33,12 @@ const SUB_STATUS_LABELS: Record<string, string> = {
   picture_download_pending: 'Procesando imágenes de la publicación',
   picture_downloading_pending: 'Descargando imágenes',
   moderation_penalty: 'Moderación de Mercado Libre',
+  warning: 'Sigue a la venta, pero MeLi la oculta en dos días si no se corrige',
+  waiting_for_patch: 'Oculta hasta que se corrija',
+  held: 'MeLi la está revisando',
+  pending_documentation: 'MeLi pide documentos del producto',
+  forbidden: 'MeLi la dio de baja de forma definitiva',
+  suspended: 'Suspendida por MeLi',
 };
 
 export function mapApiStatusToDb(status: string): MeliListingStatus {
@@ -84,7 +90,7 @@ export function parseMeliLiveStatus(item: MeliItemDetail | null): ParsedMeliLive
     statusDetail = 'La publicación está cerrada en Mercado Libre';
   } else if (liveStatus === 'under_review') {
     health = 'warning';
-    statusDetail = 'En revisión por Mercado Libre';
+    statusDetail = describeSubStatuses(subStatuses, []) ?? 'En revisión por Mercado Libre';
   } else if (isPaused) {
     health = 'warning';
     pauseReason = describeSubStatuses(subStatuses, tags) ?? 'Publicación pausada en Mercado Libre';

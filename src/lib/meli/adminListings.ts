@@ -303,18 +303,7 @@ export async function loadAdminMeliListings(options: {
       p.meliListing?.meliCategoryPath ||
       null;
 
-    const configuredCategory =
-      p.category && meliConfig.categoryMap
-        ? (meliConfig.categoryMap as Record<string, string>)[String(p.category).toLowerCase()]
-        : null;
-
-    const categoryAudit = auditProductCategory({
-      productCategory: p.category,
-      meliCategoryId,
-      meliCategoryName,
-      meliCategoryPath,
-      configuredCategoryId: configuredCategory,
-    });
+    const categoryAudit = auditProductCategory({ productName: p.name, meliCategoryId, meliCategoryName, meliCategoryPath });
 
     rows.push({
       productId: p.id,

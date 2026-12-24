@@ -2,10 +2,25 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import type { MeliOrderResponse } from './client';
 import { reportedCommission } from './orderAmounts';
+import { refreshStorefront } from '@/lib/store/refreshStorefront';
 
 type Tx = Prisma.TransactionClient;
 type Movement = { id: string; quantity: number; parts?: {id:string;quantity:number}[] };
 type Snapshot = { products: Movement[]; combos: Movement[] };
+
+/** Registro de auditoría de una publicación reemplazada: `path` es la anterior y `reason.key`, su producto o kit. */
+export const LISTING_REPLACED = 'MELI_LISTING_REPLACED';
+
+/** Publicación vinculada. Una orden puede llegar después de que otra publicación tomó el lugar de la suya. */
+async function listingOf(tx: Tx, meliItemId: string) {
+  const include = { combo: { include: { items: true } } };
+  const listing = await tx.meliListing.findUnique({ where: { meliItemId }, include });
+  if (listing) return listing;
+  const log = await tx.auditLog.findFirst({ where: { action: LISTING_REPLACED, path: meliItemId }, orderBy: { id: 'desc' }, select: { reason: true } });
+  if (!log?.reason) return null;
+  const [kind, id] = String(JSON.parse(log.reason).key).split(':');
+  return tx.meliListing.findUnique({ where: kind === 'product' ? { productId: id } : { comboId: id }, include });
+}
 
 function add(units: Map<string, number>, id: string, quantity: number) {
   if (!Number.isSafeInteger(quantity) || quantity <= 0) throw new Error('Cantidad inválida en la orden');
@@ -22,10 +37,7 @@ async function prepare(tx: Tx, order: MeliOrderResponse) {
   const recipes = new Map<string,{id:string;quantity:number}[]>();
   if (!order.order_items.length) throw new Error('Orden sin líneas');
   for (const line of order.order_items) {
-    const listing = await tx.meliListing.findUnique({
-      where: { meliItemId: line.item.id },
-      include: { combo: { include: { items: true } } },
-    });
+    const listing = await listingOf(tx, line.item.id);
     if (listing?.productId) {
       add(products, listing.productId, line.quantity);
     } else if (listing?.combo?.items.length) {
@@ -72,7 +84,10 @@ async function apply(tx: Tx, snapshot: Snapshot, reverse: boolean) {
   await enqueueStock(tx, snapshot.products.map(line => line.id), snapshot.combos.map(line => line.id));
 }
 
+/** Every stock change ends here: the store shows it on the next visit and Mercado Libre receives it. */
 export async function enqueueStock(tx: Tx, ids: string[], comboIds: string[] = []) {
+  const changed = await tx.product.findMany({ where: { id: { in: ids } }, select: { slug: true } });
+  refreshStorefront(changed.map(product => product.slug));
   const affected = new Set(comboIds);
   const linked = await tx.comboItem.findMany({ where: { productId: { in: ids } }, select: { comboId: true } });
   for (const item of linked) affected.add(item.comboId);

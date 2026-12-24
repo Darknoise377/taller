@@ -11,9 +11,10 @@ import {
   CustomerServiceOutlined,
   NotificationOutlined,
   FundOutlined,
+  ToolOutlined,
 } from '@ant-design/icons';
 
-export type MeliTabId = 'control' | 'products' | 'combos' | 'sales' | 'net' | 'config' | 'sheets' | 'service' | 'campaigns' | 'plan';
+export type MeliTabId = 'control' | 'products' | 'fixes' | 'combos' | 'sales' | 'net' | 'config' | 'sheets' | 'service' | 'campaigns' | 'plan';
 
 export interface MeliTabItem {
   id: MeliTabId;
@@ -33,6 +34,7 @@ const MELI_TABS: MeliTabItem[] = [
   { id: 'control', label: 'Control', icon: <LineChartOutlined /> },
   { id:'plan', label:'Plan', icon:<FundOutlined /> },
   { id: 'products', label: 'Productos', icon: <AppstoreOutlined /> },
+  { id: 'fixes', label: 'Corregir', icon: <ToolOutlined /> },
   { id: 'combos', label: 'Combos', icon: <TagsOutlined /> },
   { id: 'sales', label: 'Ventas', icon: <DollarCircleOutlined /> },
   { id: 'net', label: 'Reporte', icon: <LineChartOutlined /> },
@@ -65,8 +67,8 @@ export default function MeliTabBar({
           document.getElementById('meli-tab-' + MELI_TABS[next].id)?.focus();
         }}>
         {tab.icon}<span>{tab.label}</span>
-        {tab.id === 'products' && (categoryIssuesCount > 0 || outOfSyncCount > 0) &&
-          <i aria-label="Productos por revisar" title="Productos por revisar" />}
+        {(tab.id === 'products' ? outOfSyncCount : tab.id === 'fixes' ? categoryIssuesCount : 0) > 0 &&
+          <i aria-label={'Hay pendientes en ' + tab.label} title={'Hay pendientes en ' + tab.label} />}
       </button>)}
     </nav>
   );

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import {
   Alert,
   Form,
@@ -39,7 +39,6 @@ import MeliCombosTab from './components/MeliCombosTab';
 import MeliSalesTab from './components/MeliSalesTab';
 import MeliNetReportTab from './components/MeliNetReportTab';
 import MeliConfigTab from './components/MeliConfigTab';
-import MeliCategoryModal from './components/MeliCategoryModal';
 import { syncedMessage, type SyncFailure } from './components/syncFeedback';
 
 import type {
@@ -54,6 +53,8 @@ const MeliPlan = React.lazy(() => import('./components/MeliPlan'));
 const MeliSheets = React.lazy(() => import('./components/MeliSheets'));
 const MeliService = React.lazy(() => import('./components/MeliService'));
 const MeliCampaigns = React.lazy(() => import('./components/MeliCampaigns'));
+const MeliCorrections = React.lazy(() => import('./components/MeliCorrections'));
+const MeliCategoryModal = React.lazy(() => import('./components/MeliCategoryModal'));
 const { Text } = Typography;
 
 const CONNECTION_ERRORS: Record<string, string> = {
@@ -95,13 +96,15 @@ export default function AdminMeliPage() {
   const [syncErrors, setSyncErrors] = useState<SyncFailure[]>([]);
   const [returnId,setReturnId]=useState<string>();
   const [activeTab, setActiveTab] = useState<MeliTabId>('products');
+  // Corregir stays mounted once opened: its reading and a batch in progress survive a change of tab.
+  const [fixesOpened, keepFixes] = useState(false);
+  useEffect(() => { if (activeTab === 'fixes') keepFixes(true); }, [activeTab]);
   const [editProductModalOpen, setEditProductModalOpen] = useState(false);
   const [iframeLoaded, setIframeLoaded] = useState(false);
   const [editProductId, setEditProductId] = useState<string | null>(null);
+  const afterEdit = useRef<(() => unknown) | undefined>(undefined);
 
-  // Category Diagnostic Modal
-  const [auditModalOpen, setAuditModalOpen] = useState(false);
-  const [selectedAuditListing, setSelectedAuditListing] = useState<ListingRow | null>(null);
+  const [sectionOf, setSectionOf] = useState<ListingRow | null>(null);
 
   const [form] = Form.useForm<Omit<MeliConfig, 'id' | 'categoryMap'>>();
 
@@ -275,6 +278,13 @@ export default function AdminMeliPage() {
     setSheetKey(key);
     setActiveTab('sheets');
   }, []);
+  /** `saved` se ejecuta si se guarda el producto. */
+  const editProduct = useCallback((productId: string, saved?: () => unknown) => {
+    afterEdit.current = saved;
+    setIframeLoaded(false);
+    setEditProductId(productId);
+    setEditProductModalOpen(true);
+  }, []);
 
   const handleSyncProduct = useCallback(
     async (productId: string) => {
@@ -365,9 +375,7 @@ export default function AdminMeliPage() {
             <div className="flex flex-col">
               <button className="meli-product-link" type="button" onClick={event => {
                 event.stopPropagation();
-                setIframeLoaded(false);
-                setEditProductId(row.productId);
-                setEditProductModalOpen(true);
+                editProduct(row.productId);
               }}>{name}</button>
               <div
                 className="text-xs text-slate-500 mt-0.5"
@@ -423,8 +431,8 @@ export default function AdminMeliPage() {
           return <button type="button" className="meli-category-link"
             title={row.meliCategoryPath ?? 'Revisar categoría'} onClick={event => {
               event.stopPropagation();
-              setSelectedAuditListing(row);
-              setAuditModalOpen(true);
+              if (row.meliItemId) setSectionOf(row);
+              else setActiveTab('fixes');
             }}>
             <span>{row.meliCategoryName || 'Ver categoría'}</span>
             {audit && <Tag color={colors[audit.status]}>{audit.label}</Tag>}
@@ -643,7 +651,7 @@ export default function AdminMeliPage() {
         ),
       },
     ],
-    [config, syncingRow, syncingAll, syncingPending, handleSyncProduct, openSheet, status?.connected],
+    [config, syncingRow, syncingAll, syncingPending, handleSyncProduct, openSheet, editProduct, status?.connected],
   );
 
   // MeLi sends the browser back with the result of the connection in the address.
@@ -667,6 +675,7 @@ export default function AdminMeliPage() {
         setEditProductModalOpen(false);
         setEditProductId(null);
         loadListings(false);
+        afterEdit.current?.();
       } else if (e.data?.type === 'PRODUCT_CANCELLED') {
         setEditProductModalOpen(false);
         setEditProductId(null);
@@ -736,7 +745,9 @@ export default function AdminMeliPage() {
         />
 
         <section className="meli-panel" id={'meli-panel-' + activeTab} role="tabpanel" aria-labelledby={'meli-tab-' + activeTab}>
-        {['sheets','service','campaigns'].includes(activeTab) && (
+        {status?.connected && fixesOpened && <div hidden={activeTab !== 'fixes'}><React.Suspense fallback={<Spin />}>
+          <MeliCorrections openSheet={openSheet} editProduct={editProduct} changed={loadListings} reloadSettings={loadConfig} /></React.Suspense></div>}
+        {['fixes','sheets','service','campaigns'].includes(activeTab) && (
           !status?.connected ? <Alert type="info" showIcon message="Conecta tu cuenta de Mercado Libre para consultar el canal."
             action={<Button onClick={()=>setActiveTab('config')}>Ir a ajustes</Button>}/> :
           <React.Suspense fallback={<Spin />}>
@@ -764,11 +775,8 @@ export default function AdminMeliPage() {
             syncErrors={syncErrors}
             clearSyncErrors={() => setSyncErrors([])}
             openSheet={openSheet}
-            onListingClick={(productId) => {
-              setIframeLoaded(false);
-              setEditProductId(productId);
-              setEditProductModalOpen(true);
-            }}
+            openFixes={() => setActiveTab('fixes')}
+            onListingClick={productId => editProduct(productId)}
           />
         )}
 
@@ -883,18 +891,8 @@ export default function AdminMeliPage() {
         )}
       </Modal>
 
-      {/* Category Diagnostic & Correction Modal */}
-      <MeliCategoryModal
-        listing={selectedAuditListing}
-        open={auditModalOpen}
-        onClose={() => {
-          setAuditModalOpen(false);
-          setSelectedAuditListing(null);
-        }}
-        onCategoryFixed={() => {
-          loadListings(false);
-        }}
-      />
+      {sectionOf && <React.Suspense fallback={null}>
+        <MeliCategoryModal listing={sectionOf} close={() => setSectionOf(null)} changed={loadListings} /></React.Suspense>}
     </ConfigProvider>
   );
 }

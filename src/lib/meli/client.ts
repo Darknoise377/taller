@@ -162,8 +162,24 @@ export const meliApi = {
     );
   },
 
+  /** Publicaciones de la cuenta, de a 50. Por esta vía MeLi entrega hasta mil. */
+  accountItems: (seller: string, offset: number) =>
+    meliRequest<{ results: string[]; paging?: { total?: number } }>('GET', `/users/${seller}/items/search?limit=50&offset=${offset}`),
+
+  /** Hasta 20 publicaciones con los datos que compara la corrección en conjunto. */
+  compareItems: (itemIds: string[]) =>
+    meliRequest<MeliMultigetEntry[]>('GET', `/items?ids=${itemIds.join(',')}&include_internal_attributes=true&attributes=` +
+      'id,seller_id,title,family_name,status,sub_status,tags,permalink,price,available_quantity,category_id,sold_quantity,shipping,attributes'),
+
+  /** Motivo de la última moderación vigente. Responde 404 si no tiene ninguna. */
+  lastModeration: (itemId: string) =>
+    meliRequest<unknown>('GET', `/moderations/last_moderation/${itemId}-ITM`),
+
   pauseItem: (itemId: string) =>
     meliRequest<MeliItemResponse>('PUT', `/items/${itemId}`, { status: 'paused' }),
+
+  resumeItem: (itemId: string) =>
+    meliRequest<MeliItemResponse>('PUT', `/items/${itemId}`, { status: 'active' }),
 
   closeItem: (itemId: string) =>
     meliRequest<MeliItemResponse>('PUT', `/items/${itemId}`, { status: 'closed' }),

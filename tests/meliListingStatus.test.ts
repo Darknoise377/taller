@@ -32,6 +32,16 @@ describe('parseMeliLiveStatus', () => {
     assert.match(parsed?.pauseReason ?? '', /Sin stock/i);
   });
 
+  it('explica en qué punto está una moderación', () => {
+    const parsed = parseMeliLiveStatus({ id: 'MCO123', title: 'Test', price: 10000, available_quantity: 1, status: 'under_review', sub_status: ['waiting_for_patch'], tags: [] });
+    assert.match(parsed?.statusDetail ?? '', /[Oo]culta hasta/);
+    // MeLi hides it later, so there is still time.
+    assert.match(describeSubStatuses(['warning'], []) ?? '', /dos días/);
+    assert.match(describeSubStatuses(['forbidden'], []) ?? '', /definitiva/);
+    const unknown = parseMeliLiveStatus({ id: 'MCO123', title: 'Test', price: 10000, available_quantity: 1, status: 'under_review', sub_status: [], tags: [] });
+    assert.equal(unknown?.statusDetail, 'En revisión por Mercado Libre');
+  });
+
   it('flags moderation tag', () => {
     const reason = describeSubStatuses([], ['moderation_penalty']);
     assert.match(reason ?? '', /moderación/i);

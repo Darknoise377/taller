@@ -6,15 +6,10 @@ if (!['postgresql:','postgres:'].includes(url.protocol) || !['127.0.0.1','localh
 process.env.DATABASE_URL = process.env.DIRECT_URL = url.href;
 global.fetch = async () => { throw Error('Red externa deshabilitada'); };
 console.warn = console.error = () => {};
-// The category route reads the session from Next.js, which does not run here.
-let session;
-require.cache[require.resolve('next/headers')] = {exports:{cookies:async()=>({get:()=>session && {value:session}})}};
 const { prisma: db } = require('../src/lib/prisma.ts');
 const { meliApi, MeliApiError } = require('../src/lib/meli/client.ts');
 const { runChannel, channelAction } = require('../src/lib/meli/channel.ts');
 const { assertListingClosed, updateStockAndPrice } = require('../src/lib/meli/sync.ts');
-const { POST: fixCategory } = require('../src/app/api/admin/meli/categories/fix/route.ts');
-const { signAdminToken } = require('../src/lib/auth/jwt.ts');
 const run = async payload => runChannel(channelAction.parse(payload),'qa-admin');
 
 const key = 'product:qa-ficha', productId = 'qa-ficha', itemId = 'MCO900';
@@ -159,32 +154,6 @@ meliApi.createItemDescription = async (id,{plain_text}) => { assert.equal(text,n
   assert.equal(await updateStockAndPrice(productId),'added');
   assert.match(text,/^Filtro para motor\.\n\nDATOS DEL PRODUCTO\n- Marca: Bajaj/);
 
-  // MeLi decides a category change before the store records it.
-  const fix = async body => { const r = await fixCategory(new Request('https://tienda.test',{method:'POST',body:JSON.stringify({productId,newCategoryId:'MCO77',...body})})); return [r.status,await r.json()]; };
-  const recorded = async () => [(await db.meliListing.findUniqueOrThrow({where:{productId}})).meliCategoryId,(await db.meliConfig.findUniqueOrThrow({where:{id:1}})).categoryMap?.filtros];
-  assert.equal((await fix())[0],401);
-  session = await signAdminToken({email:'qa@tienda.test',userId:'qa-admin',role:'ADMIN'});
-  const category = {id:'MCO77',name:'Filtros de Moto',path_from_root:[{name:'Repuestos Motos'},{name:'Filtros de Moto'}]};
-  meliApi.getCategory = async () => ({...category,children_categories:[{id:'MCO78'}]});
-  assert.match((await fix())[1].error,/más específica/);
-  meliApi.getCategory = async () => category;
-  assert.equal((await fix({newCategoryId:'MLA1'}))[0],400);
-  assert.equal((await fix({productId:'b'}))[0],409,'sin publicar y sin guardar como predeterminada no hay nada que cambiar');
-  reply = {category_id:[new MeliApiError(400,'rechazo',{cause:[{code:'item.category_id.not_modifiable',message:'item has bids'}]})]};
-  let [status,data] = await fix({saveAsDefaultMapping:true});
-  assert.equal(status,422);
-  assert.match(data.error,/No se cambió.*no admite/);
-  assert.equal((await fix({saveAsDefaultMapping:true}))[0],409,'MeLi respondió bien, pero la categoría sigue igual');
-  assert.deepEqual(await recorded(),[null,undefined]);
-  const send = meliApi.updateItem;
-  meliApi.updateItem = async (id,body) => { Object.assign(item,body); return item; };
-  assert.equal((await fix())[0],200);
-  assert.deepEqual(await recorded(),['MCO77',undefined]);
-  assert.equal((await fix({saveAsDefaultMapping:true}))[0],200);
-  assert.deepEqual(await recorded(),['MCO77','MCO77']);
-  await db.meliConfig.update({where:{id:1},data:{categoryMap:{}}});
-  meliApi.updateItem = send;
-
   // Deleting a product must not leave a listing selling on its own.
   await assert.rejects(()=>assertListingClosed({productId}),/sigue publicado/);
   reply = {read:new MeliApiError(503,'caído')};
@@ -202,5 +171,5 @@ meliApi.createItemDescription = async (id,{plain_text}) => { assert.equal(text,n
 
   await db.product.delete({where:{id:productId}});
   await db.auditLog.deleteMany({where:{path:itemId}});
-  console.log('OK comparación, envío por partes, doble clic, rechazo de MeLi, respuesta perdida, texto publicado, categoría y borrado seguro');
+  console.log('OK comparación, envío por partes, doble clic, rechazo de MeLi, respuesta perdida, texto publicado y borrado seguro');
 })().catch(e=>{console.log(e);process.exitCode=1;}).finally(()=>db.$disconnect());

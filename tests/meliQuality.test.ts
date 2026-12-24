@@ -44,10 +44,10 @@ test('solo abre enlaces de Mercado Libre', () => {
 });
 
 test('la sección Motor de carros no se confunde con motos', () => {
-  const audit = (path: string, category = 'cilindros') => auditProductCategory({ productCategory:category, meliCategoryId:'MCO1',
+  const audit = (path: string, productName = 'Repuesto') => auditProductCategory({ productName, meliCategoryId:'MCO1',
     meliCategoryName:path.split(' > ').at(-1), meliCategoryPath:path });
   assert.equal(audit('Accesorios para Vehículos > Repuestos Carros y Camionetas > Motor > Radiadores > Tapa de Radiador').status, 'mismatch');
-  assert.equal(audit('Accesorios para Vehículos > Repuestos de Línea Pesada > Filtros > Filtros de Aceite', 'filtros').status, 'mismatch');
+  assert.equal(audit('Accesorios para Vehículos > Repuestos de Línea Pesada > Filtros > Filtros de Aceite', 'Filtro de aceite').status, 'mismatch');
   assert.equal(audit('Accesorios para Vehículos > Repuestos Motos y Cuatrimotos > Motor > Cilindros').status, 'correct');
-  assert.equal(audit('Accesorios para Vehículos > Accesorios de Moto > Cascos', 'accesorios').status, 'correct');
+  assert.equal(audit('Accesorios para Vehículos > Accesorios de Moto > Cascos').status, 'correct');
 });

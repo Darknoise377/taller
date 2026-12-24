@@ -51,11 +51,21 @@ export function fieldGroups(attrs: MeliCategoryAttribute[]) {
   return groups.filter(g => g.fields.length);
 }
 
+/** Código del fabricante que trae la referencia de la tienda. Un código de barras o un texto no lo son. */
+export function partNumber(reference?: string | null) {
+  const text = reference?.trim() ?? '';
+  if (/^(?=.*\d)[A-Z0-9][A-Z0-9./-]{2,}$/i.test(text)) return validBarcode(text) ? undefined : text;
+  // «CULATA PULSAR 200 NS 36JL0189»: long and with four digits, so it is not a model or a viscosity.
+  return text.split(/[^A-Z0-9-]+/i).find(word => word.length > 6 && (word.match(/\d/g)?.length ?? 0) > 3 && !validBarcode(word));
+}
+
 export function initialFields(attrs: MeliCategoryAttribute[], product?: { brand?: string | null; sku?: string | null }, kit = false) {
   const result: Fields = {};
   for (const a of editableFields(attrs)) {
     if (a.id === 'BRAND' && product?.brand) result[a.id] = product.brand.trim();
     if (a.id === 'SELLER_SKU' && product?.sku) result[a.id] = product.sku.trim();
+    const code = a.id === 'PART_NUMBER' ? partNumber(product?.sku) : undefined;
+    if (code) result[a.id] = code;
     const pack = kit && a.id === 'EMPTY_GTIN_REASON' ? a.values?.find(v => /\bkit\b/i.test(v.name)) : undefined;
     if (pack) result[a.id] = pack.name;
   }
@@ -122,7 +132,7 @@ const toValue = (a: MeliCategoryAttribute | undefined, id: string, value: string
 
 export function publicationFields(attrs: MeliCategoryAttribute[], values: Fields) {
   const issues = issuesFor(attrs,values);
-  if (issues.length) throw new ChannelError('Abre Fichas y completa los atributos. ' + issues.join(' · '));
+  if (issues.length) throw new ChannelError('Completa los datos en Fichas. ' + issues.join(' · '));
   return editableFields(attrs).flatMap(a => values[a.id]?.trim() ? [toValue(a,a.id,values[a.id].trim())] : []);
 }
 

@@ -1,5 +1,6 @@
 import { OrderStatus, type Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
+import { enqueueStock } from '@/lib/meli/inventory';
 
 /** Statuses that should return reserved inventory to the catalog. */
 export const STOCK_RELEASE_STATUSES: OrderStatus[] = [
@@ -52,6 +53,11 @@ export async function releaseOrderStock(
       });
     }
 
+    await enqueueStock(
+      client,
+      order.products.map((line) => line.productId),
+      order.orderCombos.map((line) => line.comboId),
+    );
     await client.order.update({
       where: { id: orderId },
       data: { stockRestoredAt: new Date() },

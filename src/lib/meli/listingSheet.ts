@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { meliApi, MeliApiError } from './client';
 import { explainError } from './errors';
-import { categoryInfo, comboTitle, computeCompoundStock, publishedDescription, resolveCategoryId, writeDescription } from './sync';
+import { categoryInfo, comboTitle, computeCompoundStock, publishedDescription, writeDescription } from './sync';
+import { expectedCategory, kitCategory } from './partCategory';
 import { comboDescription, plainText, productDescription, readableTitle, unsupportedFigures } from './listingText';
 import { localTips, readPerformance, type Score } from './quality';
 import { sanitizeTitle } from '@/utils/meliSanitizer';
@@ -42,9 +43,8 @@ async function readSheet(key: string, seller: string) {
   if (!primary) throw new ChannelError('El combo necesita al menos un producto.');
   const itemId = row.meliListing?.meliItemId ?? null;
   const item = itemId ? await ownItem(itemId,seller,true) : null;
-  const categoryId = item?.category_id ?? row.meliListing?.meliCategoryId ?? await resolveCategoryId(primary).catch(() => {
-    throw new ChannelError('Falta una categoría válida para motos. Revisa el mapa en Ajustes.');
-  });
+  const categoryId = item?.category_id ?? row.meliListing?.meliCategoryId ?? row.meliSheet?.categoryId ?? (combo ? kitCategory : expectedCategory)(primary.name)?.id;
+  if (!categoryId) throw new ChannelError('No se reconoce la sección de este producto. Elígela al publicarlo, en Corregir.');
   if (!/^MCO\d+$/.test(categoryId)) throw new ChannelError('Selecciona una categoría de Colombia.');
   // undefined: MeLi did not answer. null: the listing has no description yet.
   const [attrs,category,published,sentPhotos] = await Promise.all([

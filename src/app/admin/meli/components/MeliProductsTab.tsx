@@ -58,6 +58,7 @@ interface MeliProductsTabProps {
   syncErrors: SyncFailure[];
   clearSyncErrors: () => void;
   openSheet: (key: string) => void;
+  openFixes: () => void;
   onListingClick: (productId: string) => void;
 }
 
@@ -79,6 +80,7 @@ export default function MeliProductsTab({
   syncErrors,
   clearSyncErrors,
   openSheet,
+  openFixes,
   onListingClick,
 }: MeliProductsTabProps) {
   const counts = summary && [summary.total, summary.synced, summary.pending, summary.outOfSync, summary.issues, summary.categoryIssues ?? 0];
@@ -107,13 +109,13 @@ export default function MeliProductsTab({
                 size="small"
                 type="primary"
                 className="bg-amber-600 hover:bg-amber-700 text-xs font-semibold"
-                onClick={() => setSyncFilter('category_issue')}
+                onClick={openFixes}
               >
-                Ver productos a corregir
+                Corregir en conjunto
               </Button>
             </div>
           }
-          description="Algunos repuestos de moto quedaron clasificados en carros, maquinaria o en una categoría ajena. Puedes reasignarlos rápidamente haciendo clic en su etiqueta de categoría."
+          description="Revísalos y envíalos todos a su sección desde la pestaña Corregir."
           className="border-amber-300"
         />
       )}
