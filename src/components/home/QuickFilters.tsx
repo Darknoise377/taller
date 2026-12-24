@@ -8,7 +8,7 @@ export default function QuickFilters() {
   const { freeShippingThreshold, isFreeShippingAll } = useShippingConfig();
   const { isNavidad } = useStoreSeason();
   const links = [
-    ...['Bajaj', 'Pulsar', 'KTM', 'Yamaha'].map(label => ({ label, href: '/products?q=' + label })),
+    ...['Bajaj', 'Pulsar', 'Dominar', 'Boxer'].map(label => ({ label, href: '/products?q=' + label })),
     { label: 'En stock', href: '/products?inStock=1' },
     { label: 'Envío gratis', href: isFreeShippingAll ? '/products' : '/products?minPrice=' + freeShippingThreshold },
     { label: 'Hasta $50.000', href: '/products?maxPrice=50000' },

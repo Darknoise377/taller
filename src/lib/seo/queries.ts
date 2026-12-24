@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma';
 import { getProductCategoryLabel, isProductCategory, PRODUCT_CATEGORIES } from '@/constants/productCategories';
+import { SEARCHED_FIELDS, searchProducts } from '@/lib/search/productSearch';
 import type { CategoryItem } from '@/types/product';
 import type { Product } from '@/types/product';
 import type { Combo } from '@/types/combo';
@@ -52,6 +53,30 @@ export async function getCategoriesForSeo(): Promise<CategoryItem[]> {
       image: meta.image,
       count: meta.count,
     }));
+  });
+}
+
+/** The motorcycles the store has most parts for. The home page leaves out the ones that run out of them. */
+const HOME_MODELS = ['Pulsar NS200', 'Pulsar 180', 'Dominar', 'Boxer', 'Pulsar NS160', 'Discover'];
+
+export type HomeModel = { name: string; count: number; image?: string };
+
+/** Each motorcycle with the parts that its search finds and the photo of one of them: many fit several motorcycles, so a photo is repeated only when there is no other. */
+export async function getModelsForHome(): Promise<HomeModel[]> {
+  return fromDatabase(async () => {
+    const products = await prisma.product.findMany({
+      orderBy: { createdAt: 'desc' },
+      select: { ...SEARCHED_FIELDS, imageUrl: true, images: true },
+    });
+    const shown = new Set<string>();
+    return HOME_MODELS.flatMap((name) => {
+      const { exact, items } = searchProducts(products, name);
+      if (!exact) return [];
+      const photos = items.flatMap((p) => p.imageUrl || p.images[0] || []);
+      const image = photos.find((photo) => !shown.has(photo)) ?? photos[0];
+      shown.add(image);
+      return { name, count: items.length, image };
+    });
   });
 }
 

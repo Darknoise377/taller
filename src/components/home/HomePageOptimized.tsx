@@ -113,7 +113,7 @@ export type HomePageClientProps = {
   initialFeaturedCombos: Combo[];
   searchHero: React.ReactNode;
   /** Written by the server: they need no code in the browser. */
-  brands: React.ReactNode;
+  models: React.ReactNode;
   benefits: React.ReactNode;
 };
 
@@ -125,7 +125,7 @@ export default function HomePageOptimized({
   initialFeaturedProducts,
   initialFeaturedCombos,
   searchHero,
-  brands,
+  models,
   benefits,
 }: HomePageClientProps) {
   const [categories] = useState<CategoryItem[]>(initialCategories);
@@ -312,9 +312,9 @@ export default function HomePageOptimized({
         )}
 
         {/* ════════════════════════════════════════
-            MARCAS - Carousel horizontal
+            MODELOS DE MOTO
             ════════════════════════════════════════ */}
-        <DeferredSection height={940}>{brands}</DeferredSection>
+        <DeferredSection height={630}>{models}</DeferredSection>
 
         {/* ════════════════════════════════════════
             RECOMENDACIONES PERSONALIZADAS

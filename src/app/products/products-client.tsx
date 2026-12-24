@@ -408,7 +408,7 @@ export default function ProductsClient({
         <div className="hidden md:flex flex-wrap items-center gap-2 mb-5">
           <FilterSelect label="Medida" value={selectedSize} onChange={(e) => handleFilterChange("size", e.target.value)} options={uniqueSizes} />
           <FilterSelect label="Compatibilidad" value={selectedColor} onChange={(e) => handleFilterChange("color", e.target.value)} options={uniqueColors} />
-          <input aria-label="Modelo de moto" placeholder="Modelo, p. ej. FZ 2.0" className="rounded-xl border border-slate-300 px-3 py-2 text-sm dark:bg-slate-800" value={selectedModel === "all" ? "" : selectedModel} onChange={(event) => handleFilterChange("model", event.target.value)} />
+          <input aria-label="Modelo de moto" placeholder="Modelo, p. ej. Boxer" className="rounded-xl border border-slate-300 px-3 py-2 text-sm dark:bg-slate-800" value={selectedModel === "all" ? "" : selectedModel} onChange={(event) => handleFilterChange("model", event.target.value)} />
           <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 rounded-xl px-3 py-2 border border-transparent text-sm">
             <span className="text-slate-400 text-xs mr-1">$</span>
             <input type="number" aria-label="Precio mínimo" placeholder="Mín" value={minPrice} onChange={(e) => setMinPrice(e.target.value)} onBlur={() => handlePriceChange(minPrice, maxPrice)} className="w-16 text-xs bg-transparent outline-none text-slate-700 dark:text-slate-300 placeholder-slate-400" />
@@ -591,7 +591,7 @@ export default function ProductsClient({
               <div className="max-h-[62vh] overflow-y-auto px-5 py-4 space-y-4">
                 <FilterSelect label="Medida" value={selectedSize} onChange={(e) => handleFilterChange("size", e.target.value)} options={uniqueSizes} isMobile />
                 <FilterSelect label="Compatibilidad" value={selectedColor} onChange={(e) => handleFilterChange("color", e.target.value)} options={uniqueColors} isMobile />
-                <input aria-label="Modelo de moto" placeholder="Modelo, p. ej. FZ 2.0" className="rounded-xl border border-slate-300 px-3 py-2 text-sm dark:bg-slate-800" value={selectedModel === "all" ? "" : selectedModel} onChange={(event) => handleFilterChange("model", event.target.value)} />
+                <input aria-label="Modelo de moto" placeholder="Modelo, p. ej. Boxer" className="rounded-xl border border-slate-300 px-3 py-2 text-sm dark:bg-slate-800" value={selectedModel === "all" ? "" : selectedModel} onChange={(event) => handleFilterChange("model", event.target.value)} />
                 <FilterSelect
                   label="Ordenar por"
                   value={sortBy}

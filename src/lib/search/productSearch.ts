@@ -9,6 +9,9 @@ export interface SearchableProduct {
   colors?: string[] | null;
 }
 
+/** The same, to ask the database for it. */
+export const SEARCHED_FIELDS = { name: true, brand: true, sku: true, category: true, description: true, tags: true, colors: true } as const;
+
 /** They say nothing about the part. */
 const FILLER = new Set('a al con de del e el en la las lo los me mi modelo moto motocicleta motocicletas motos o para por que repuesto repuestos su un una y'.split(' '));
 

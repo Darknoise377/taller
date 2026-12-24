@@ -86,9 +86,9 @@ test('la portada deja para después los bloques que no se ven al abrir', async (
   const { default: HomePageOptimized } = await import('../src/components/home/HomePageOptimized');
   const html = draw(createElement(HomePageOptimized, {
     initialCategories: [], initialFeaturedProducts: [product], initialFeaturedCombos: [combo],
-    searchHero: null, brands: '[marcas]', benefits: '[beneficios]',
+    searchHero: null, models: '[modelos]', benefits: '[beneficios]',
   }));
-  for (const block of ['id="destacados"', 'id="combos"', '[marcas]', '[beneficios]']) {
+  for (const block of ['id="destacados"', 'id="combos"', '[modelos]', '[beneficios]']) {
     const at = html.indexOf(block);
     assert.ok(at > 0, 'falta ' + block);
     const near = html.slice(Math.max(0, at - 120), at + 160);

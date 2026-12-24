@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { isProductCategory } from '@/constants/productCategories';
-import { searchProducts } from '@/lib/search/productSearch';
+import { SEARCHED_FIELDS, searchProducts } from '@/lib/search/productSearch';
 import { applyFlashSalesToProducts } from '@/lib/store/productPrices';
 import { formatCurrency } from '@/utils/formatCurrency';
 
@@ -10,7 +10,7 @@ export async function findProductIds(query: string, where: Prisma.ProductWhereIn
   const products = await prisma.product.findMany({
     where,
     orderBy: { createdAt: 'desc' },
-    select: { id: true, name: true, brand: true, sku: true, category: true, description: true, tags: true, colors: true },
+    select: { id: true, ...SEARCHED_FIELDS },
   });
   const { exact, items } = searchProducts(products, query);
   return { exact, ids: items.map(({ id }) => id) };

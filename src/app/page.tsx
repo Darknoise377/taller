@@ -1,12 +1,13 @@
 ﻿import type { Metadata } from 'next';
 import SearchHero from '@/components/home/SearchHero';
 import HomePageOptimized from '@/components/home/HomePageOptimized';
-import BrandsStrip from '@/components/home/BrandsStrip';
+import ModelsStrip from '@/components/home/ModelsStrip';
 import CompactBenefits from '@/components/home/CompactBenefits';
 import {
   getCategoriesForSeo,
   getFeaturedProductsForHome,
   getFeaturedCombosForHome,
+  getModelsForHome,
 } from '@/lib/seo/queries';
 import { SITE_NAME, SITE_DESCRIPTION, SITE_KEYWORDS } from '@/lib/seo/brand';
 import { getBaseUrl } from '@/lib/site';
@@ -33,10 +34,12 @@ export default async function HomePage() {
     initialCategories,
     initialFeaturedProducts,
     initialFeaturedCombos,
+    models,
   ] = await Promise.all([
     getCategoriesForSeo(),
     getFeaturedProductsForHome(8),
     getFeaturedCombosForHome(6),
+    getModelsForHome(),
   ]);
 
   const baseUrl = getBaseUrl();
@@ -61,7 +64,7 @@ export default async function HomePage() {
         initialFeaturedProducts={initialFeaturedProducts}
         initialFeaturedCombos={initialFeaturedCombos}
         searchHero={<SearchHero />}
-        brands={<BrandsStrip />}
+        models={<ModelsStrip models={models} />}
         benefits={<CompactBenefits />}
       />
     </>

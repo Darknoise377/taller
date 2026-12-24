@@ -6,6 +6,8 @@ import { renderToString } from 'react-dom/server';
 import { AppRouterContext, type AppRouterInstance } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { PRODUCT_CATEGORIES } from '../src/constants/productCategories';
+// Loaded here and not with import(): on Node 20 that gives a second copy, and the page would not see what this one provides.
+import { StoreCategoriesProvider } from '../src/hooks/useStoreCategories';
 
 // The test runner compiles JSX to React.createElement, so React must be reachable from the components.
 Object.assign(globalThis, { React });
@@ -31,7 +33,6 @@ test('la tienda enseña las categorías que tienen productos, en su orden de sie
 
 const catalogue = async (initialCategory?: string) => {
   const { default: ProductsClient } = await import('../src/app/products/products-client');
-  const { StoreCategoriesProvider } = await import('../src/hooks/useStoreCategories');
   return renderToString(createElement(AppRouterContext.Provider, { value: {} as AppRouterInstance },
     createElement(PathnameContext.Provider, { value: '/products' },
       createElement(StoreCategoriesProvider, { value: ['frenos', 'aceites_lubricantes'] },
