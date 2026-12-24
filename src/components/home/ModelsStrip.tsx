@@ -29,10 +29,10 @@ export default function ModelsStrip({ models }: { models: HomeModel[] }) {
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-          {models.map(({ name, count, image }) => (
+          {models.map(({ slug, name, count, image }) => (
             <Link
-              key={name}
-              href={`/products?q=${encodeURIComponent(name)}`}
+              key={slug}
+              href={`/repuestos/${slug}`}
               className="block group relative aspect-[4/3] overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-[#0A2A66] hover:shadow-xl hover:-translate-y-1 hover:border-[#2E5FA7]/40 transition-all duration-300"
             >
               {/* A part for this motorcycle. The text already says where the card goes. */}

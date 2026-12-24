@@ -9,6 +9,7 @@ import { useCustomerAuth } from '@/context/CustomerAuthContext';
 import { usePathname } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { isCheckoutPath, visiblePath } from '@/utils/routeUtils';
+import { shareHeight } from '@/utils/shareHeight';
 import { toast } from 'sonner';
 import {
   ShoppingCartIcon,
@@ -26,6 +27,8 @@ import { Package } from 'lucide-react';
 import MegaMenu from '@/components/home/MegaMenu';
 import { PRODUCT_CATEGORY_LABELS } from '@/constants/productCategories';
 import { useStoreCategories } from '@/hooks/useStoreCategories';
+
+const menuHeight = shareHeight('--menu-height');
 
 const Navbar = () => {
   const { totalItems, openCartModal } = useCart();
@@ -87,7 +90,7 @@ const Navbar = () => {
   return (
     <>
       {/* --- NAVBAR SUPERIOR --- */}
-      <header className="w-full max-w-full flex items-center justify-between px-3 sm:px-4 md:px-5 lg:px-8 xl:px-12 py-2.5 sm:py-3 sticky top-0 z-50 bg-white/85 dark:bg-[#07122e]/90 backdrop-blur-lg border-b border-slate-200/80 dark:border-slate-800 transition-colors duration-300">
+      <header className="w-full max-w-full flex items-center justify-between px-3 sm:px-4 md:px-5 lg:px-8 xl:px-12 py-2.5 sm:py-3 sticky top-0 z-50 bg-white/85 dark:bg-[#07122e]/90 backdrop-blur-lg border-b border-slate-200/80 dark:border-slate-800 transition-colors duration-300" ref={menuHeight}>
         {/* Logo y Nombre */}
         <div className="flex items-center gap-4">
           <Link href="/" className="flex items-center gap-3 group">

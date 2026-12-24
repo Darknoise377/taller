@@ -1,5 +1,7 @@
+import { cache } from 'react';
 import { prisma } from '@/lib/prisma';
 import { getProductCategoryLabel, isProductCategory, PRODUCT_CATEGORIES } from '@/constants/productCategories';
+import { findProductIds } from '@/lib/search/findProducts';
 import { SEARCHED_FIELDS, searchProducts } from '@/lib/search/productSearch';
 import type { CategoryItem } from '@/types/product';
 import type { Product } from '@/types/product';
@@ -56,10 +58,12 @@ export async function getCategoriesForSeo(): Promise<CategoryItem[]> {
   });
 }
 
-/** The motorcycles the store has most parts for. The home page leaves out the ones that run out of them. */
+/** The motorcycles the store has most parts for. Each one has a card in the home page and its own page, unless it runs out of them. */
 const HOME_MODELS = ['Pulsar NS200', 'Pulsar 180', 'Dominar', 'Boxer', 'Pulsar NS160', 'Discover'];
 
-export type HomeModel = { name: string; count: number; image?: string };
+const modelSlug = (name: string) => name.toLowerCase().replaceAll(' ', '-');
+
+export type HomeModel = { slug: string; name: string; count: number; image?: string };
 
 /** Each motorcycle with the parts that its search finds and the photo of one of them: many fit several motorcycles, so a photo is repeated only when there is no other. */
 export async function getModelsForHome(): Promise<HomeModel[]> {
@@ -75,10 +79,30 @@ export async function getModelsForHome(): Promise<HomeModel[]> {
       const photos = items.flatMap((p) => p.imageUrl || p.images[0] || []);
       const image = photos.find((photo) => !shown.has(photo)) ?? photos[0];
       shown.add(image);
-      return { name, count: items.length, image };
+      return { slug: modelSlug(name), name, count: items.length, image };
     });
   });
 }
+
+/** The parts of one motorcycle by type, first the types with most of them and the ones that can be bought. Null when the store has none. */
+export const getModelParts = cache(async (slug: string) => {
+  const name = HOME_MODELS.find((model) => modelSlug(model) === slug);
+  if (!name) return null;
+
+  return fromDatabase(async () => {
+    const { exact, ids } = await findProductIds(name);
+    if (!exact) return null;
+
+    const rows = await prisma.product.findMany({ where: { id: { in: ids } }, select: CARD_FIELDS });
+    const products = rows.map(mapDbProductToClient)
+      .sort((a, b) => Number(a.stock <= 0) - Number(b.stock <= 0) || ids.indexOf(a.id) - ids.indexOf(b.id));
+    const shelves = PRODUCT_CATEGORIES
+      .map((category) => ({ category, products: products.filter((product) => product.category === category) }))
+      .filter((shelf) => shelf.products.length > 0)
+      .sort((a, b) => b.products.length - a.products.length);
+    return { name, count: products.length, shelves };
+  });
+});
 
 export type HomeSliderProduct = {
   id: string;
@@ -106,6 +130,24 @@ export async function getHomeSliderProducts(): Promise<HomeSliderProduct[]> {
       }));
   });
 }
+
+/** What a product card shows. */
+const CARD_FIELDS = {
+  id: true,
+  name: true,
+  description: true,
+  price: true,
+  currency: true,
+  imageUrl: true,
+  images: true,
+  category: true,
+  sizes: true,
+  colors: true,
+  stock: true,
+  createdAt: true,
+  updatedAt: true,
+  slug: true,
+} as const;
 
 function mapDbProductToClient(p: {
   id: string;
@@ -167,22 +209,7 @@ export async function getFeaturedProductsForHome(limit = 8): Promise<Product[]> 
     const rows = await prisma.product.findMany({
       take: limit,
       orderBy: { createdAt: 'desc' },
-      select: {
-        id: true,
-        name: true,
-        description: true,
-        price: true,
-        currency: true,
-        imageUrl: true,
-        images: true,
-        category: true,
-        sizes: true,
-        colors: true,
-        stock: true,
-        slug: true,
-        createdAt: true,
-        updatedAt: true,
-      },
+      select: CARD_FIELDS,
     });
     return rows.map(mapDbProductToClient);
   });
@@ -326,22 +353,7 @@ export async function getCatalogProducts(options: {
         where: categoryFilter,
         take: limit,
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-        select: {
-          id: true,
-          name: true,
-          description: true,
-          price: true,
-          currency: true,
-          imageUrl: true,
-          images: true,
-          category: true,
-          sizes: true,
-          colors: true,
-          stock: true,
-          createdAt: true,
-          updatedAt: true,
-          slug: true,
-        },
+        select: CARD_FIELDS,
       }),
       prisma.product.count({ where: categoryFilter }),
     ]);

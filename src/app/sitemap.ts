@@ -1,7 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { prisma } from '@/lib/prisma';
 import { getBaseUrl } from '@/lib/site';
-import { getComboSlugsForSitemap } from '@/lib/seo/queries';
+import { getComboSlugsForSitemap, getModelsForHome } from '@/lib/seo/queries';
 import { getStoreCategories } from '@/lib/store/getStoreCategories';
 
 export const dynamic = 'force-dynamic';
@@ -28,6 +28,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.75,
     lastModified: new Date(),
   }));
+
+  let modelRoutes: MetadataRoute.Sitemap = [];
+  try {
+    modelRoutes = (await getModelsForHome()).map(({ slug }) => ({
+      url: `${baseUrl}/repuestos/${slug}`,
+      changeFrequency: 'weekly' as const,
+      priority: 0.8,
+    }));
+  } catch (error) {
+    console.error('Error generando sitemap de motos:', error);
+  }
 
   let productRoutes: MetadataRoute.Sitemap = [];
   try {
@@ -58,5 +69,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     console.error('Error generando sitemap de combos:', error);
   }
 
-  return [...staticRoutes, ...categoryRoutes, ...productRoutes, ...comboRoutes];
+  return [...staticRoutes, ...categoryRoutes, ...modelRoutes, ...productRoutes, ...comboRoutes];
 }

@@ -344,7 +344,7 @@ export default function ProductsClient({
   return (
     <div className="bg-gray-50 dark:bg-[#070617] min-h-screen">
       {/* Sticky search + category bar */}
-      <div className="sticky top-[68px] z-30 bg-white/95 dark:bg-[#070617]/98 backdrop-blur-xl border-b border-slate-200 dark:border-slate-800 shadow-sm">
+      <div className="sticky top-[var(--menu-height,68px)] z-30 bg-white/95 dark:bg-[#070617]/98 backdrop-blur-xl border-b border-slate-200 dark:border-slate-800 shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-2 py-3">
             <div className="relative flex-1">

@@ -17,7 +17,7 @@ async function renewedBy(request: () => unknown) {
 test('un cambio de precio o de stock renueva las páginas que lo muestran', () => {
   const paths = storefrontPaths(['filtro-aceite', null, 'filtro-aceite']).map(([path]) => path);
   assert.deepEqual(paths, [
-    '/', '/products', '/products/category/[category]', '/combos', '/combos/[slug]', '/api/search/catalog', '/products/filtro-aceite',
+    '/', '/products', '/products/category/[category]', '/repuestos/[modelo]', '/combos', '/combos/[slug]', '/api/search/catalog', '/products/filtro-aceite',
   ]);
 });
 

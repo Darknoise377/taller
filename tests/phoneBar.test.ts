@@ -30,6 +30,14 @@ test('quien visita desde el teléfono puede abrir el asesor', () => {
   assert.match(readFileSync('src/components/FloatingButtons.tsx', 'utf8'), /new CustomEvent\(['"]open-ai-chat['"]\)/);
 });
 
+// On a laptop the menu takes two lines: with a fixed distance it covered half of the search box of the catalogue.
+test('las barras que se quedan bajo el menú toman su altura real', () => {
+  assert.match(readFileSync('src/components/Navbar.tsx', 'utf8'), /shareHeight\('--menu-height'\)/);
+  for (const file of ['src/app/products/products-client.tsx', 'src/app/repuestos/[modelo]/PartsIndex.tsx']) {
+    assert.match(readFileSync(file, 'utf8'), /sticky top-\[var\(--menu-height,68px\)\]/, file);
+  }
+});
+
 // On a short phone the adviser reaches the top of the screen: under the header, nobody could touch its close button.
 test('en el teléfono el asesor va sobre el encabezado, y el carrito y los filtros sobre el asesor', () => {
   const layer = (file: string, classes: RegExp) => Number(readFileSync(file, 'utf8').match(classes)?.[1]);
