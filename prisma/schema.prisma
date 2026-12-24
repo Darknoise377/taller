@@ -99,7 +99,7 @@ model Order {
   total           Float
   shippingCost    Float         @default(0)
   currency        String        @default("COP")
-  /// Set when inventory was returned after cancel/decline/expiry (idempotent guard).
+  /// Set while the order holds no units: they were returned after cancel/decline/expiry, or a payment link that nobody has paid yet.
   stockRestoredAt DateTime?
   status          OrderStatus   @default(PENDING)
   transactionId   String?

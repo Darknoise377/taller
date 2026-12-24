@@ -8,7 +8,7 @@ import { useCart } from '@/context/CartContext';
 import { useCustomerAuth } from '@/context/CustomerAuthContext';
 import { usePathname } from 'next/navigation';
 import { useTheme } from 'next-themes';
-import { isCheckoutPath } from '@/utils/routeUtils';
+import { isCheckoutPath, visiblePath } from '@/utils/routeUtils';
 import { toast } from 'sonner';
 import {
   ShoppingCartIcon,
@@ -29,7 +29,7 @@ import { PRODUCT_CATEGORIES, PRODUCT_CATEGORY_LABELS } from '@/constants/product
 const Navbar = () => {
   const { totalItems, openCartModal } = useCart();
   const { user } = useCustomerAuth();
-  const pathname = usePathname();
+  const pathname = visiblePath(usePathname());
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   const [badgeBounce, setBadgeBounce] = useState(false);

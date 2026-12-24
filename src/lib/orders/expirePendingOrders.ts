@@ -1,6 +1,8 @@
 import { OrderStatus, PaymentMethod } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
+import { fetchWompiTransaction } from '@/lib/payments/wompi';
 import { releaseOrderStock } from '@/lib/orders/restoreStock';
+import { applyWompiPayment } from '@/lib/orders/wompiPayment';
 
 const DEFAULT_EXPIRE_HOURS = 48;
 
@@ -33,10 +35,9 @@ export async function expireStalePendingWompiOrders(
     where: {
       status: OrderStatus.PENDING,
       paymentMethod: PaymentMethod.WOMPI,
-      stockRestoredAt: null,
       createdAt: { lt: cutoff },
     },
-    select: { id: true, referenceCode: true },
+    select: { id: true, referenceCode: true, transactionId: true },
     orderBy: { createdAt: 'asc' },
     take: 200,
   });
@@ -44,14 +45,23 @@ export async function expireStalePendingWompiOrders(
   const referenceCodes: string[] = [];
 
   for (const order of stale) {
-    await prisma.$transaction(async (tx) => {
-      await tx.order.update({
-        where: { id: order.id },
+    // The buyer started a payment and its notice may have been lost: Wompi has the last word.
+    if (order.transactionId) {
+      const payment = await fetchWompiTransaction(order.transactionId);
+      const result = payment?.reference === order.referenceCode ? await applyWompiPayment(payment, payment) : null;
+      if (result === 'APPROVED' || result === 'DECLINED') continue;
+    }
+
+    const expired = await prisma.$transaction(async (tx) => {
+      // It may have been paid since the list was read.
+      const { count } = await tx.order.updateMany({
+        where: { id: order.id, status: OrderStatus.PENDING },
         data: { status: OrderStatus.CANCELLED },
       });
-      await releaseOrderStock(order.id, tx);
+      if (count) await releaseOrderStock(order.id, tx);
+      return count > 0;
     });
-    referenceCodes.push(order.referenceCode);
+    if (expired) referenceCodes.push(order.referenceCode);
   }
 
   return {

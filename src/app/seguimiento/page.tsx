@@ -1,24 +1,24 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import type { OrderStatus } from "@/types/order";
 import {
   MagnifyingGlassIcon,
-  CheckCircleIcon,
   TruckIcon,
   ClockIcon,
   XCircleIcon,
   CurrencyDollarIcon,
 } from "@heroicons/react/24/outline";
 
-interface OrderStatus {
+interface TrackedOrder {
   referenceCode: string;
-  status: string;
+  status: OrderStatus;
   updatedAt: string;
 }
 
 const STATUS_CONFIG: Record<
-  string,
+  OrderStatus,
   { label: string; color: string; icon: React.ElementType; step: number }
 > = {
   PENDING: {
@@ -27,7 +27,7 @@ const STATUS_CONFIG: Record<
     icon: ClockIcon,
     step: 1,
   },
-  PAID: {
+  APPROVED: {
     label: "Pago recibido",
     color: "text-blue-600 dark:text-blue-400",
     icon: CurrencyDollarIcon,
@@ -39,11 +39,11 @@ const STATUS_CONFIG: Record<
     icon: TruckIcon,
     step: 3,
   },
-  DELIVERED: {
-    label: "Entregado",
-    color: "text-green-600 dark:text-green-400",
-    icon: CheckCircleIcon,
-    step: 4,
+  DECLINED: {
+    label: "Pago rechazado",
+    color: "text-red-600 dark:text-red-400",
+    icon: XCircleIcon,
+    step: 0,
   },
   CANCELLED: {
     label: "Cancelado",
@@ -55,30 +55,24 @@ const STATUS_CONFIG: Record<
 
 const STEPS = [
   { key: "PENDING", label: "Pendiente", step: 1 },
-  { key: "PAID", label: "Pagado", step: 2 },
+  { key: "APPROVED", label: "Pagado", step: 2 },
   { key: "SHIPPED", label: "Enviado", step: 3 },
-  { key: "DELIVERED", label: "Entregado", step: 4 },
 ];
 
 const PROGRESS_WIDTH: Record<number, string> = {
   1: "w-0",
-  2: "w-1/3",
-  3: "w-2/3",
-  4: "w-full",
+  2: "w-1/2",
+  3: "w-full",
 };
 
 export default function SeguimientoPage() {
   const [refCode, setRefCode] = useState("");
-  const [result, setResult] = useState<OrderStatus | null>(null);
+  const [result, setResult] = useState<TrackedOrder | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  async function handleSearch(e: React.FormEvent) {
-    e.preventDefault();
-    const code = refCode.trim().toUpperCase();
-    if (!code) return;
-
+  const search = useCallback(async (code: string) => {
     setLoading(true);
     setError(null);
     setResult(null);
@@ -93,13 +87,27 @@ export default function SeguimientoPage() {
         setError("Ocurrió un error al consultar el pedido. Intenta de nuevo.");
         return;
       }
-      const data: OrderStatus = await res.json();
+      const data: TrackedOrder = await res.json();
       setResult(data);
     } catch {
       setError("Error de conexión. Intenta de nuevo.");
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  // El correo de la compra y la página del pago enlazan aquí con el código en la dirección.
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("ref")?.trim();
+    if (!code) return;
+    setRefCode(code);
+    void search(code);
+  }, [search]);
+
+  function handleSearch(e: React.FormEvent) {
+    e.preventDefault();
+    const code = refCode.trim();
+    if (code) void search(code);
   }
 
   function handleReset() {
@@ -109,8 +117,8 @@ export default function SeguimientoPage() {
     setTimeout(() => inputRef.current?.focus(), 50);
   }
 
-  const config = result ? (STATUS_CONFIG[result.status] ?? STATUS_CONFIG.PENDING) : null;
-  const isCancelled = result?.status === "CANCELLED";
+  const config = result ? STATUS_CONFIG[result.status] : null;
+  const isStopped = config?.step === 0;
   const currentStep = config?.step ?? 0;
 
   return (
@@ -125,7 +133,7 @@ export default function SeguimientoPage() {
             Seguimiento de pedido
           </h1>
           <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-            Ingresa el código de referencia que recibiste en tu correo al comprar.
+            Abre el enlace que llegó en el correo de tu compra o escribe aquí el código completo.
           </p>
         </div>
 
@@ -143,8 +151,8 @@ export default function SeguimientoPage() {
               id="refcode"
               type="text"
               value={refCode}
-              onChange={(e) => setRefCode(e.target.value.toUpperCase())}
-              placeholder="Ej: AR-20260515-XXXX"
+              onChange={(e) => setRefCode(e.target.value)}
+              placeholder="Código completo del pedido"
               autoComplete="off"
               className="flex-1 px-4 py-2.5 rounded-xl border border-gray-300 dark:border-slate-700 bg-gray-50 dark:bg-[#070617] text-slate-900 dark:text-slate-100 text-sm font-mono placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0A2A66] dark:focus:ring-[#2E5FA7]"
             />
@@ -186,46 +194,41 @@ export default function SeguimientoPage() {
               </div>
             </div>
 
-            {/* Progress bar (only for non-cancelled) */}
-            {!isCancelled && (
-              <div>
-                <div className="flex justify-between mb-1.5">
-                  {STEPS.map(({ key, label, step }) => (
-                    <div key={key} className="flex flex-col items-center gap-1 flex-1">
-                      <div
-                        className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${
-                          step <= currentStep
-                            ? "bg-[#0A2A66] text-white dark:bg-[#2E5FA7]"
-                            : "bg-gray-200 dark:bg-slate-800 text-gray-400 dark:text-slate-600"
-                        }`}
-                      >
-                        {step}
-                      </div>
-                      <span
-                        className={`text-[10px] font-medium text-center leading-tight ${
-                          step <= currentStep
-                            ? "text-[#0A2A66] dark:text-[#5B9BD5]"
-                            : "text-gray-400 dark:text-slate-600"
-                        }`}
-                      >
-                        {label}
-                      </span>
+            {/* Progress bar (only while the order goes on) */}
+            {!isStopped && (
+              <div className="relative flex">
+                {/* Line from the centre of the first circle to the centre of the last */}
+                <div className="absolute inset-x-1/6 top-3.5 h-0.5 -translate-y-1/2 bg-gray-200 dark:bg-slate-800">
+                  <div className={`h-full bg-[#0A2A66] dark:bg-[#2E5FA7] transition-all duration-500 ${PROGRESS_WIDTH[currentStep] ?? "w-0"}`} />
+                </div>
+                {STEPS.map(({ key, label, step }) => (
+                  <div key={key} className="relative flex flex-col items-center gap-1 flex-1">
+                    <div
+                      className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${
+                        step <= currentStep
+                          ? "bg-[#0A2A66] text-white dark:bg-[#2E5FA7]"
+                          : "bg-gray-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
+                      }`}
+                    >
+                      {step}
                     </div>
-                  ))}
-                </div>
-                {/* Connector line */}
-                <div className="relative flex items-center px-3.5 -mt-8 mb-6 pointer-events-none">
-                  <div className="absolute left-3.5 right-3.5 h-0.5 bg-gray-200 dark:bg-slate-800 top-3.5 z-0" />
-                  <div
-                    className={`absolute left-3.5 h-0.5 bg-[#0A2A66] dark:bg-[#2E5FA7] top-3.5 z-0 transition-all duration-500 ${PROGRESS_WIDTH[currentStep] ?? "w-0"}`}
-                  />
-                </div>
+                    <span
+                      className={`text-xs font-medium text-center leading-tight ${
+                        step <= currentStep
+                          ? "text-[#0A2A66] dark:text-[#5B9BD5]"
+                          : "text-slate-500 dark:text-slate-400"
+                      }`}
+                    >
+                      {label}
+                    </span>
+                  </div>
+                ))}
               </div>
             )}
 
-            {isCancelled && (
+            {isStopped && (
               <p className="text-sm text-red-500 dark:text-red-400 bg-red-50 dark:bg-red-900/20 rounded-xl px-4 py-3">
-                Este pedido fue cancelado. Si tienes dudas, contáctanos por WhatsApp.
+                {result.status === "DECLINED" ? "El pago de este pedido fue rechazado." : "Este pedido fue cancelado."} Si tienes dudas, contáctanos por WhatsApp.
               </p>
             )}
 

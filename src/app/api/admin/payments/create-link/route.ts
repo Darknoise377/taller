@@ -1,18 +1,13 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
-import { COOKIE_NAME } from '@/config/admin';
-import { verifyAdminToken } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { chatSaleEmail } from '@/lib/email/orderEmails';
+import { rejectWithoutPanelSession } from '@/lib/security/panelSession';
 
 export async function POST(req: Request) {
   try {
     // 1. Verificar autenticación de administrador
-    const cookieStore = await cookies();
-    const token = cookieStore.get(COOKIE_NAME)?.value;
-    if (!token) {
-      return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
-    }
-    await verifyAdminToken(token);
+    const rejected = await rejectWithoutPanelSession(req);
+    if (rejected) return rejected;
 
     // 2. Parsear el cuerpo de la petición
     const body = await req.json();
@@ -65,7 +60,8 @@ export async function POST(req: Request) {
     const cleanPhone = (customerPhone || '').replace(/[^\d+]/g, '');
 
     // 4. Crear la orden en la base de datos (con status PENDING y método WOMPI)
-    // Se permite crearla aunque stock sea 0 (para ventas de productos agotados o bajo pedido)
+    // Se permite crearla aunque stock sea 0 (para ventas de productos agotados o bajo pedido):
+    // por eso no aparta unidades. Se toman al recibir el pago.
     const order = await prisma.order.create({
       data: {
         referenceCode,
@@ -74,10 +70,11 @@ export async function POST(req: Request) {
         currency,
         status: 'PENDING',
         paymentMethod: 'WOMPI',
+        stockRestoredAt: new Date(),
         customerName:
           customerName?.trim() ||
           (cleanPhone ? `Cliente WhatsApp (${cleanPhone})` : 'Venta WhatsApp / Directa'),
-        customerEmail: customerEmail?.trim() || `whatsapp_${Date.now()}@tallerayr.com`,
+        customerEmail: customerEmail?.trim() || chatSaleEmail(),
         phone: cleanPhone || '3000000000',
         address: notes?.trim()
           ? `Venta WhatsApp: ${notes.trim()}`
@@ -107,61 +104,11 @@ export async function POST(req: Request) {
     const baseUrl =
       process.env.NEXT_PUBLIC_BASE_URL?.trim() || `${reqUrl.protocol}//${reqUrl.host}`;
 
-    // URL firmada directa usando el endpoint de redirección Wompi existente
-    const directRedirectUrl = `${baseUrl}/api/wompi/redirect?ref=${order.referenceCode}`;
+    // Abre el cobro con nuestra referencia, que es como Wompi avisa a qué pedido pertenece el pago.
+    // Los enlaces que crea Wompi llevan otra referencia: el pago llegaría sin saberse de quién es.
+    const paymentUrl = `${baseUrl}/api/wompi/redirect?ref=${order.referenceCode}`;
 
-    // 6. Si se dispone de la clave privada de Wompi (WOMPI_PRIVATE_KEY), crear el enlace oficial en Wompi API
-    let wompiApiLink: string | null = null;
-    const privateKey = process.env.WOMPI_PRIVATE_KEY?.trim();
-
-    if (privateKey) {
-      try {
-        const isTest = privateKey.startsWith('prv_test_');
-        const wompiApiUrl = isTest
-          ? 'https://sandbox.wompi.co/v1/payment_links'
-          : 'https://production.wompi.co/v1/payment_links';
-
-        const amountInCents = Math.round(total * 100);
-        const redirectResponseUrl = new URL('/checkout/response', baseUrl);
-        redirectResponseUrl.searchParams.set('referenceCode', order.referenceCode);
-        redirectResponseUrl.searchParams.set('provider', 'wompi');
-
-        const wompiRes = await fetch(wompiApiUrl, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${privateKey}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            name: `Taller A&R - ${product.name}`,
-            description: `Pago: ${product.name} (x${qty}) | Ref: ${order.referenceCode}`,
-            single_use: true,
-            currency: 'COP',
-            amount_in_cents: amountInCents,
-            redirect_url: redirectResponseUrl.toString(),
-          }),
-        });
-
-        if (wompiRes.ok) {
-          const wompiData = await wompiRes.json();
-          const linkId = wompiData?.data?.id;
-          if (linkId) {
-            wompiApiLink = `https://checkout.wompi.co/l/${linkId}`;
-          }
-        } else {
-          const errorTxt = await wompiRes.text();
-          console.warn('Wompi API /v1/payment_links respuesta no-ok:', wompiRes.status, errorTxt);
-        }
-      } catch (wompiErr) {
-        console.error('Error al contactar Wompi API payment_links:', wompiErr);
-      }
-    }
-
-    // La URL final a compartir: si se creó el link oficial de Wompi se usa ese;
-    // de lo contrario, se usa la URL firmada automática que ya funciona con WOMPI_PUBLIC_KEY
-    const paymentUrl = wompiApiLink || directRedirectUrl;
-
-    // 7. Preparar mensaje profesional para WhatsApp
+    // 6. Preparar mensaje profesional para WhatsApp
     const formattedTotal = new Intl.NumberFormat('es-CO', {
       style: 'currency',
       currency: 'COP',
@@ -193,8 +140,6 @@ export async function POST(req: Request) {
     return NextResponse.json({
       success: true,
       paymentUrl,
-      wompiApiLink,
-      directRedirectUrl,
       referenceCode: order.referenceCode,
       orderId: order.id,
       total,

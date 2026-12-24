@@ -4,6 +4,7 @@ import { track } from '@vercel/analytics';
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { askPaymentStatus, type ReturnStatus } from "@/lib/payments/paymentStatus";
 import {
   CheckCircleIcon,
   XCircleIcon,
@@ -12,8 +13,6 @@ import {
   ArrowLeftIcon,
   ShoppingBagIcon,
 } from "@heroicons/react/24/outline";
-
-type PaymentStatus = "APPROVED" | "DECLINED" | "PENDING" | "UNKNOWN";
 
 const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? "573015271104";
 
@@ -34,45 +33,41 @@ const STEPS_PENDING = [
 export default function ResponseClient() {
   const searchParams = useSearchParams();
 
-  const [status, setStatus] = useState<PaymentStatus>("UNKNOWN");
+  const [status, setStatus] = useState<ReturnStatus>("UNKNOWN");
   const [loading, setLoading] = useState(true);
 
   const referenceCode = useMemo(() => searchParams?.get("referenceCode"), [searchParams]);
   const transactionId = useMemo(() => searchParams?.get("id"), [searchParams]);
-  const provider = useMemo(() => searchParams?.get("provider"), [searchParams]);
-  const wompiEnv = useMemo(() => searchParams?.get("env"), [searchParams]);
 
   useEffect(() => {
-    const isWompi = provider === "wompi" || !!transactionId;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
-    if (isWompi && transactionId && referenceCode) {
+    if (transactionId && referenceCode) {
       // ── Flujo Wompi: verificación server-side ──────────────────────────────
-      fetch("/api/wompi/update-order", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ transactionId, referenceCode, env: wompiEnv }),
-        cache: "no-store",
-      })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (data?.status === 'APPROVED' || data?.status === 'SHIPPED') {
-            setStatus('APPROVED');
-            try {
-              const key = 'pago-medido-' + referenceCode;
-              if (!sessionStorage.getItem(key)) {
-                sessionStorage.setItem(key, '1');
-                track('pago_wompi_confirmado_al_regresar');
-              }
-            } catch { /* Storage may be unavailable. */ }
-          } else if (data?.status) setStatus(data.status as PaymentStatus);
-          else setStatus("UNKNOWN");
-        })
-        .catch(() => setStatus("UNKNOWN"))
-        .finally(() => setLoading(false));
+      // Un pago por transferencia puede confirmarse después de que el comprador regresa: se pregunta durante un minuto.
+      const check = async (attempt: number) => {
+        const result = await askPaymentStatus(transactionId, referenceCode);
+        if (!active) return;
+        setStatus(result);
+        setLoading(false);
+        if (result === 'APPROVED') {
+          try {
+            const key = 'pago-medido-' + referenceCode;
+            if (!sessionStorage.getItem(key)) {
+              sessionStorage.setItem(key, '1');
+              track('pago_wompi_confirmado_al_regresar');
+            }
+          } catch { /* Storage may be unavailable. */ }
+        } else if (result === 'PENDING' && attempt < 12) {
+          timer = setTimeout(() => void check(attempt + 1), 5000);
+        }
+      };
+      void check(1);
     } else {
       // ── Flujo PayU (legado): parámetros de URL ─────────────────────────────
       const state = searchParams?.get("transactionState");
-      let mapped: PaymentStatus = "UNKNOWN";
+      let mapped: ReturnStatus = "UNKNOWN";
       if (state === "4") mapped = "APPROVED";
       else if (state === "6") mapped = "DECLINED";
       else if (state === "7") mapped = "PENDING";
@@ -87,7 +82,7 @@ export default function ResponseClient() {
         fetch(`/api/orders/status/${encodeURIComponent(referenceCode)}`, { cache: "no-store" })
           .then((res) => (res.ok ? res.json() : null))
           .then((data) => {
-            if (data?.status) setStatus(data.status as PaymentStatus);
+            if (data?.status) setStatus(data.status === "SHIPPED" ? "APPROVED" : (data.status as ReturnStatus));
           })
           .catch(() => {})
           .finally(() => setLoading(false));
@@ -95,7 +90,12 @@ export default function ResponseClient() {
         setLoading(false);
       }
     }
-  }, [searchParams, referenceCode, transactionId, provider, wompiEnv]);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [searchParams, referenceCode, transactionId]);
 
   const whatsappUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
     `Hola! Acabo de realizar un pedido con referencia #${referenceCode ?? "—"} y quiero consultarlo.`

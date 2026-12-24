@@ -1,25 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
-import { verifyAdminToken } from '@/lib/auth';
-import { COOKIE_NAME } from '@/config/admin';
 import { prisma } from '@/lib/prisma';
-
-async function requireAdmin() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(COOKIE_NAME)?.value;
-  if (!token) return false;
-  try {
-    await verifyAdminToken(token);
-    return true;
-  } catch {
-    return false;
-  }
-}
+import { rejectWithoutPanelSession } from '@/lib/security/panelSession';
 
 export async function GET(req: NextRequest) {
-  if (!(await requireAdmin())) {
-    return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
-  }
+  const rejected = await rejectWithoutPanelSession(req);
+  if (rejected) return rejected;
 
   const storeId = req.nextUrl.searchParams.get('storeId') || 'default';
 

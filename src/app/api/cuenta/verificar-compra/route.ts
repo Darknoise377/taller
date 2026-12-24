@@ -1,9 +1,7 @@
 // src/app/api/cuenta/verificar-compra/route.ts
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
-import { verifyCustomerToken } from "@/lib/auth/jwt";
-import { CUSTOMER_COOKIE_NAME } from "@/config/admin";
+import { getCustomerFromCookie } from "@/lib/auth/customerSession";
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
@@ -13,27 +11,15 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "productId requerido" }, { status: 400 });
   }
 
-  const cookieStore = await cookies();
-  const token = cookieStore.get(CUSTOMER_COOKIE_NAME)?.value;
-
-  if (!token) {
-    return NextResponse.json({ purchased: false, authenticated: false });
-  }
-
-  let payload;
-  try {
-    payload = await verifyCustomerToken(token);
-  } catch {
+  const customer = await getCustomerFromCookie(req);
+  if (!customer) {
     return NextResponse.json({ purchased: false, authenticated: false });
   }
 
   // Check if this customer has a completed order containing the product
   const order = await prisma.order.findFirst({
     where: {
-      OR: [
-        { userId: payload.uid },
-        { customerEmail: payload.sub },
-      ],
+      userId: customer.uid,
       status: { in: ["APPROVED", "SHIPPED"] },
       products: {
         some: { productId },

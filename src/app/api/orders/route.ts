@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { PaymentMethod } from '@prisma/client';
 import { rateLimit } from '@/lib/rateLimit';
+import { getCustomerFromCookie } from '@/lib/auth/customerSession';
 import {
   createOrderWithStock,
   createOrderErrorToHttpMessage,
@@ -144,12 +145,15 @@ export async function POST(req: Request) {
       postalCode,
       phone,
       cedula,
+      userId: (await getCustomerFromCookie(req))?.uid,
       sellerId,
       promoCodeApplied,
       sendConfirmationEmail: true,
     });
 
-    return NextResponse.json(order, { status: 201 });
+    // Only what the buyer needs to go and pay: the full order carries the cost of each part and the seller.
+    const { id, referenceCode, status, total } = order;
+    return NextResponse.json({ id, referenceCode, status, total }, { status: 201 });
   } catch (error) {
     if (error instanceof CreateOrderError) {
       return NextResponse.json(

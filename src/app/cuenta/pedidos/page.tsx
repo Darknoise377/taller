@@ -135,7 +135,14 @@ export default function PedidosPage() {
 
       {orders.length === 0 ? (
         <div className="text-center py-16 text-gray-500 dark:text-slate-400">
-          <p className="mb-4">Aún no tienes pedidos.</p>
+          <p>Aún no tienes pedidos hechos con esta cuenta.</p>
+          <p className="mt-1 mb-4 text-sm">
+            ¿Compraste sin iniciar sesión?{" "}
+            <Link href="/seguimiento" className="underline">
+              Consulta tu pedido con el código que llegó a tu correo
+            </Link>
+            .
+          </p>
           <Link
             href="/products"
             className="px-5 py-2.5 rounded-lg bg-[#0A2A66] text-white text-sm font-medium hover:bg-[#0A2A66]/90 transition-colors"

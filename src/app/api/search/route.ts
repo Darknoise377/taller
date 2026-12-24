@@ -16,8 +16,9 @@ const SearchIntentSchema = z.object({
     .enum([...PRODUCT_CATEGORIES] as [string, ...string[]])
     .nullable()
     .describe('Categoría del producto si se puede inferir, o null'),
-  minPrice: z.number().nullable().describe('Precio mínimo en COP si se menciona, o null'),
-  maxPrice: z.number().nullable().describe('Precio máximo en COP si se menciona, o null'),
+  // The description goes before nullable(): after it, the field is sent as "anyOf" and Vertex AI rejects the whole request.
+  minPrice: z.number().describe('Precio mínimo en COP si se menciona, o null').nullable(),
+  maxPrice: z.number().describe('Precio máximo en COP si se menciona, o null').nullable(),
 });
 
 export async function GET(req: Request) {

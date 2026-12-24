@@ -29,7 +29,7 @@ export const orderService = {
    * Crea una nueva orden
    * 👇 MODIFICADO: Usa OrderCreatePayload y soporta sellerId / promoCodeApplied
    */
-  async createOrder(orderData: OrderCreatePayload): Promise<Order> {
+  async createOrder(orderData: OrderCreatePayload): Promise<Pick<Order, 'id' | 'referenceCode' | 'status' | 'total'>> {
     // El payload ya viene casi listo, solo normalizamos los productos
     const payload = {
       ...orderData,
@@ -59,7 +59,7 @@ export const orderService = {
       const error = await res.json();
       throw new Error(error.message || 'Error al crear la orden');
     }
-    return (await res.json()) as Order;
+    return await res.json();
   },
 
   /**

@@ -20,6 +20,41 @@ export type WompiWebhookPayload = {
   };
 };
 
+export type WompiTransaction = NonNullable<NonNullable<WompiWebhookPayload['data']>['transaction']> & {
+  id: string;
+  reference: string;
+};
+
+/**
+ * Asks Wompi about a payment. Null when it gives no answer: without the private key it says that no payment exists.
+ * The key also decides which of Wompi's two APIs is asked, so a test payment never counts in the real store.
+ */
+export async function fetchWompiTransaction(id: string): Promise<WompiTransaction | null> {
+  const key = process.env.WOMPI_PRIVATE_KEY?.trim();
+  if (!key) {
+    console.error('[Wompi] Falta WOMPI_PRIVATE_KEY: los pagos solo se confirman con el aviso de Wompi');
+    return null;
+  }
+
+  const base = key.startsWith('prv_test_') ? 'https://sandbox.wompi.co/v1' : 'https://production.wompi.co/v1';
+  try {
+    const res = await fetch(`${base}/transactions/${encodeURIComponent(id)}`, {
+      headers: { Authorization: `Bearer ${key}` },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) {
+      console.error(`[Wompi] La consulta del pago ${id} respondió ${res.status}`);
+      return null;
+    }
+    const { data } = (await res.json()) as { data?: Partial<WompiTransaction> };
+    return data?.id && data.reference ? (data as WompiTransaction) : null;
+  } catch (error) {
+    console.error(`[Wompi] No se pudo consultar el pago ${id}:`, error);
+    return null;
+  }
+}
+
 export function buildWompiIntegritySignature(input: {
   reference: string;
   amountInCents: number;

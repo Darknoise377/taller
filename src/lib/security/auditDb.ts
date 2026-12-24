@@ -9,7 +9,7 @@ type RequestActor = {
   role: AdminRole;
 };
 
-function getCookieValue(cookieHeader: string | null, cookieName: string): string | null {
+export function getCookieValue(cookieHeader: string | null, cookieName: string): string | null {
   if (!cookieHeader) return null;
   const entries = cookieHeader.split(";").map((part) => part.trim());
   const match = entries.find((entry) => entry.startsWith(`${cookieName}=`));

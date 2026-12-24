@@ -6,13 +6,14 @@ export async function GET(
   context: { params: Promise<{ referenceCode: string }> }
 ) {
   try {
-    const { referenceCode } = await context.params;
-    if (!referenceCode) {
+    const code = (await context.params).referenceCode?.trim().replace(/^#/, "");
+    if (!code) {
       return NextResponse.json({ message: "Referencia requerida" }, { status: 400 });
     }
 
-    const order = await prisma.order.findUnique({
-      where: { referenceCode },
+    // Web orders have a lowercase code and the AR-… ones an uppercase code; people type them either way.
+    const order = await prisma.order.findFirst({
+      where: { referenceCode: { in: [code, code.toLowerCase(), code.toUpperCase()] } },
       select: { referenceCode: true, status: true, updatedAt: true },
     });
 

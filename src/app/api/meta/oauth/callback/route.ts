@@ -1,5 +1,14 @@
-import { NextResponse } from 'next/server';
+/**
+ * GET /api/meta/oauth/callback
+ * Facebook sends the browser back here after the page is authorized.
+ *
+ * Only the administrator who started the connection can finish it: the code can come from any
+ * browser, and saving it would make the store publish on someone else's page.
+ */
+import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { getRequestActorFromCookie } from '@/lib/security/auditDb';
+import { META_STATE_COOKIE } from '@/lib/meta/oauthState';
 import {
   exchangeForLongLivedToken,
   fetchPageTokens,
@@ -8,21 +17,28 @@ import {
 
 const APP_URL = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL;
 
-export async function GET(req: Request) {
+export async function GET(req: NextRequest) {
   const url = new URL(req.url);
+  const finish = (result: string) => {
+    const res = NextResponse.redirect(new URL(`/admin/meta?${result}`, url.origin));
+    res.cookies.set(META_STATE_COOKIE, '', { path: '/api/meta/oauth', maxAge: 0 });
+    return res;
+  };
   const code = url.searchParams.get('code');
   const stateParam = url.searchParams.get('state');
   const error = url.searchParams.get('error');
 
-  if (error) {
-    const errorDesc = url.searchParams.get('error_description') || 'OAuth error';
-    return NextResponse.redirect(
-      `${APP_URL}/admin/settings?meta_error=${encodeURIComponent(errorDesc)}`
-    );
+  if (error || !code) {
+    return finish('meta_error=not_authorized');
   }
 
-  if (!code) {
-    return NextResponse.json({ error: 'Código de autorización faltante' }, { status: 400 });
+  if (!(await getRequestActorFromCookie(req))) {
+    return finish('meta_error=unauthorized');
+  }
+
+  const expectedState = req.cookies.get(META_STATE_COOKIE)?.value;
+  if (!expectedState || stateParam !== expectedState) {
+    return finish('meta_error=state_mismatch');
   }
 
   const APP_ID = process.env.META_APP_ID;
@@ -35,14 +51,7 @@ export async function GET(req: Request) {
     );
   }
 
-  let state: { storeId?: string } = {};
-  try {
-    state = stateParam ? JSON.parse(stateParam) : {};
-  } catch {
-    // ignore parse errors
-  }
-
-  const storeId = state.storeId;
+  const { storeId } = JSON.parse(expectedState) as { storeId?: string };
   if (!storeId) {
     return NextResponse.json({ error: 'storeId no proporcionado' }, { status: 400 });
   }
@@ -61,9 +70,7 @@ export async function GET(req: Request) {
   if (!tokenRes.ok) {
     const errorText = await tokenRes.text();
     console.error('OAuth token error:', errorText);
-    return NextResponse.redirect(
-      `${APP_URL}/admin/settings?meta_error=token_exchange_failed`
-    );
+    return finish('meta_error=token_exchange_failed');
   }
 
   const tokenData = await tokenRes.json();
@@ -71,16 +78,12 @@ export async function GET(req: Request) {
 
   const longLived = await exchangeForLongLivedToken(shortLivedToken);
   if (!longLived) {
-    return NextResponse.redirect(
-      `${APP_URL}/admin/settings?meta_error=long_lived_exchange_failed`
-    );
+    return finish('meta_error=long_lived_exchange_failed');
   }
 
   const pages = await fetchPageTokens(longLived.accessToken);
   if (!pages || pages.length === 0) {
-    return NextResponse.redirect(
-      `${APP_URL}/admin/settings?meta_error=no_pages_found`
-    );
+    return finish('meta_error=no_pages_found');
   }
 
   const page = pages[0];
@@ -109,7 +112,5 @@ export async function GET(req: Request) {
     },
   });
 
-  return NextResponse.redirect(
-    `${APP_URL}/admin/meta?meta_success=connected`
-  );
+  return finish('meta_success=connected');
 }

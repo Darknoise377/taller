@@ -14,6 +14,9 @@ export function shouldReleaseStockForStatus(status: OrderStatus): boolean {
 
 type Tx = Prisma.TransactionClient;
 
+/** Something changed after it was read: nothing was saved and the operation can start again. */
+export class OrderChangedError extends Error {}
+
 /**
  * Returns product + combo stock for an order. Idempotent via stockRestoredAt.
  * @returns true if stock was released in this call
@@ -74,21 +77,46 @@ export async function releaseOrderStock(
 }
 
 /**
- * Updates order status and releases stock when moving to a terminal failure state.
+ * Takes the units of an order whose stock is on sale, when its payment arrives late. All or nothing: the order
+ * either holds everything or nothing, so cancelling it later returns exactly what it took.
+ * @returns false if some unit is no longer available; then nothing is taken
  */
-export async function applyOrderStatusWithStockRelease(
-  orderId: number,
-  newStatus: OrderStatus,
-  extraData?: Prisma.OrderUpdateInput,
-): Promise<void> {
-  await prisma.$transaction(async (tx) => {
-    await tx.order.update({
-      where: { id: orderId },
-      data: { status: newStatus, ...extraData },
-    });
-
-    if (shouldReleaseStockForStatus(newStatus)) {
-      await releaseOrderStock(orderId, tx);
-    }
+export async function holdOrderStock(orderId: number, tx: Tx): Promise<boolean> {
+  const order = await tx.order.findUnique({
+    where: { id: orderId },
+    select: {
+      stockRestoredAt: true,
+      products: { select: { productId: true, quantity: true, product: { select: { stock: true } } } },
+      orderCombos: { select: { comboId: true, quantity: true, combo: { select: { stock: true } } } },
+    },
   });
+  if (!order?.stockRestoredAt) return true;
+
+  const available =
+    order.products.every((line) => line.product.stock >= line.quantity) &&
+    order.orderCombos.every((line) => line.combo.stock >= line.quantity);
+  if (!available) return false;
+
+  for (const line of order.products) {
+    const { count } = await tx.product.updateMany({
+      where: { id: line.productId, stock: { gte: line.quantity } },
+      data: { stock: { decrement: line.quantity } },
+    });
+    if (!count) throw new OrderChangedError();
+  }
+  for (const line of order.orderCombos) {
+    const { count } = await tx.combo.updateMany({
+      where: { id: line.comboId, stock: { gte: line.quantity } },
+      data: { stock: { decrement: line.quantity }, soldCount: { increment: line.quantity } },
+    });
+    if (!count) throw new OrderChangedError();
+  }
+
+  await enqueueStock(
+    tx,
+    order.products.map((line) => line.productId),
+    order.orderCombos.map((line) => line.comboId),
+  );
+  await tx.order.update({ where: { id: orderId }, data: { stockRestoredAt: null } });
+  return true;
 }

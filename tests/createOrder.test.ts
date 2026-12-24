@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { PaymentMethod } from '@prisma/client';
 import {
   consolidateProductLines,
   consolidateComboLines,
@@ -51,9 +52,9 @@ describe('generateBrandedReferenceCode', () => {
   });
 });
 
-it('rejects cash on delivery before reserving stock or creating an order', async () => {
-  await assert.rejects(createOrderWithStock({
-    paymentMethod: 'CONTRAENTREGA',
+it('accepts only the payment on offer, before reserving stock or creating an order', async () => {
+  for (const paymentMethod of Object.values(PaymentMethod).filter(method => method !== 'WOMPI')) await assert.rejects(createOrderWithStock({
+    paymentMethod,
     products: [{ productId: 'example', quantity: 1 }],
     customerName: 'Cliente', customerEmail: 'cliente@example.com',
     address: 'Calle 1', city: 'La Ceja', department: 'Antioquia', phone: '0000000',

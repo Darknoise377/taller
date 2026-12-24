@@ -3,8 +3,9 @@ import { cookies } from "next/headers";
 
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rateLimit";
-import { COOKIE_NAME, CUSTOMER_COOKIE_NAME } from "@/config/admin";
-import { verifyAdminToken, verifyCustomerToken } from "@/lib/auth/jwt";
+import { COOKIE_NAME } from "@/config/admin";
+import { getCustomerFromCookie } from "@/lib/auth/customerSession";
+import { verifyAdminToken } from "@/lib/auth/jwt";
 
 async function isAdminRequest(): Promise<boolean> {
   try {
@@ -83,22 +84,10 @@ export async function POST(req: Request) {
 
   try {
     // Require customer authentication
-    const cookieStore = await cookies();
-    const customerToken = cookieStore.get(CUSTOMER_COOKIE_NAME)?.value;
-
-    if (!customerToken) {
+    const customer = await getCustomerFromCookie(req);
+    if (!customer) {
       return NextResponse.json(
         { error: "Debes iniciar sesión para dejar una reseña." },
-        { status: 401 }
-      );
-    }
-
-    let customerPayload;
-    try {
-      customerPayload = await verifyCustomerToken(customerToken);
-    } catch {
-      return NextResponse.json(
-        { error: "Sesión inválida. Inicia sesión nuevamente." },
         { status: 401 }
       );
     }
@@ -132,10 +121,7 @@ export async function POST(req: Request) {
     // Verify that the customer has purchased this product
     const purchaseOrder = await prisma.order.findFirst({
       where: {
-        OR: [
-          { userId: customerPayload.uid },
-          { customerEmail: customerPayload.sub },
-        ],
+        userId: customer.uid,
         status: { in: ["APPROVED", "SHIPPED"] },
         products: {
           some: { productId },
@@ -155,7 +141,7 @@ export async function POST(req: Request) {
     const existing = await prisma.review.findFirst({
       where: {
         productId,
-        email: customerPayload.sub,
+        email: customer.sub,
       },
       select: { id: true },
     });
@@ -174,8 +160,8 @@ export async function POST(req: Request) {
         productId,
         rating: Math.round(rating),
         comment: comment ? comment.slice(0, 500) : null,
-        author: (customerPayload.name ?? customerPayload.sub).slice(0, 100),
-        email: customerPayload.sub,
+        author: (customer.name?.trim() || "Cliente").slice(0, 100),
+        email: customer.sub,
         approved: !requireApproval,
         verifiedPurchase: true,
       },

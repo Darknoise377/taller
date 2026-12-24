@@ -1,21 +1,11 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import { generateText } from 'ai';
-import { verifyAdminToken } from '@/lib/auth';
-import { COOKIE_NAME } from '@/config/admin';
 import { getAIModel } from '@/lib/ai-provider';
-
-async function requireAdmin() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(COOKIE_NAME)?.value;
-  if (!token) return null;
-  try { await verifyAdminToken(token); return true; } catch { return null; }
-}
+import { rejectWithoutPanelSession } from '@/lib/security/panelSession';
 
 export async function POST(req: Request) {
-  if (!(await requireAdmin())) {
-    return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
-  }
+  const rejected = await rejectWithoutPanelSession(req);
+  if (rejected) return rejected;
 
   const { name, description, productUrl } = await req.json();
 

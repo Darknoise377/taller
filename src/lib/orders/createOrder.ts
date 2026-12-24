@@ -1,7 +1,7 @@
 import { PaymentMethod, type Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { estimateShippingWithConfig } from '@/config/shippingRates';
-import { sendOrderCreatedEmail } from '@/lib/email/orderEmails';
+import { orderForEmail, sendOrderCreatedEmail } from '@/lib/email/orderEmails';
 import { buildWompiCheckoutUrl } from '@/lib/payments/wompi';
 import { applyFlashSalesToProducts } from '@/lib/store/productPrices';
 import { getShippingConfig } from '@/lib/store/getShippingConfig';
@@ -48,6 +48,8 @@ export type CreateOrderInput = {
   postalCode?: string | null;
   phone: string;
   cedula?: string | null;
+  /** Account of the signed-in buyer: the only thing that lets them see the order later. */
+  userId?: string | null;
   sellerId?: string | null;
   sellerCode?: string | null;
   promoCodeApplied?: string | null;
@@ -177,7 +179,7 @@ export function toAssistantOrderResult(
 }
 
 export async function createOrderWithStock(input: CreateOrderInput): Promise<CreateOrderResult> {
-  if (input.paymentMethod === PaymentMethod.CONTRAENTREGA) {
+  if (input.paymentMethod !== PaymentMethod.WOMPI) {
     throw new CreateOrderError(httpMessageForCode('PAYMENT_UNAVAILABLE'), 'PAYMENT_UNAVAILABLE');
   }
 
@@ -379,6 +381,11 @@ export async function createOrderWithStock(input: CreateOrderInput): Promise<Cre
     if (seller) sellerIdToStore = seller.id;
   }
 
+  // A session outlives its account, and an order cannot point to an account that no longer exists.
+  const account = input.userId
+    ? await prisma.user.findUnique({ where: { id: input.userId }, select: { id: true } })
+    : null;
+
   const totalToStore = normalizeAmount(finalTotal);
   const currency = dbProducts[0]?.currency ?? 'COP';
 
@@ -420,6 +427,7 @@ export async function createOrderWithStock(input: CreateOrderInput): Promise<Cre
         phone: input.phone.trim(),
         cedula: input.cedula?.trim() || null,
         promoCodeApplied: promoCodeToStore,
+        userId: account?.id,
         sellerId: sellerIdToStore,
         products: {
           create: Array.from(stockQuantities.entries()).map(([productId, quantity]) => {
@@ -449,38 +457,7 @@ export async function createOrderWithStock(input: CreateOrderInput): Promise<Cre
   const sendEmail = input.sendConfirmationEmail !== false;
   if (sendEmail) {
     try {
-      const productsForEmail = order.products.map((item) => ({
-        quantity: item.quantity,
-        product: {
-          name: item.product.name,
-          price: item.unitPrice,
-        },
-      }));
-
-      const combosForEmail = order.orderCombos.map((item) => ({
-        quantity: item.quantity,
-        combo: {
-          name: item.combo.name,
-          price: item.unitPrice,
-        },
-      }));
-
-      await sendOrderCreatedEmail({
-        referenceCode: order.referenceCode,
-        customerName: order.customerName,
-        customerEmail: order.customerEmail,
-        total: order.total,
-        shippingCost: order.shippingCost,
-        currency: order.currency,
-        paymentMethod: order.paymentMethod,
-        status: order.status,
-        products: productsForEmail,
-        combos: combosForEmail,
-        address: order.address,
-        city: order.city,
-        department: order.department ?? undefined,
-        phone: order.phone,
-      });
+      await sendOrderCreatedEmail(orderForEmail(order));
     } catch (mailError) {
       console.error('[createOrder] Email confirmation failed:', mailError);
     }

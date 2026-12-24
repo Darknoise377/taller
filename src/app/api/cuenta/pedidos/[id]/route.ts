@@ -1,12 +1,10 @@
 // src/app/api/cuenta/pedidos/[id]/route.ts
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
-import { verifyCustomerToken } from "@/lib/auth/jwt";
-import { CUSTOMER_COOKIE_NAME } from "@/config/admin";
+import { getCustomerFromCookie } from "@/lib/auth/customerSession";
 
 export async function GET(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
@@ -16,38 +14,46 @@ export async function GET(
     return NextResponse.json({ error: "ID inválido" }, { status: 400 });
   }
 
-  const cookieStore = await cookies();
-  const token = cookieStore.get(CUSTOMER_COOKIE_NAME)?.value;
-
-  if (!token) {
+  const customer = await getCustomerFromCookie(req);
+  if (!customer) {
     return NextResponse.json({ error: "No autenticado" }, { status: 401 });
   }
 
-  let payload;
-  try {
-    payload = await verifyCustomerToken(token);
-  } catch {
-    return NextResponse.json({ error: "Sesión inválida" }, { status: 401 });
-  }
-
   const order = await prisma.order.findFirst({
-    where: {
-      id: orderId,
-      OR: [
-        { userId: payload.uid },
-        { customerEmail: payload.sub },
-      ],
-    },
-    include: {
+    where: { id: orderId, userId: customer.uid },
+    select: {
+      id: true,
+      referenceCode: true,
+      status: true,
+      total: true,
+      currency: true,
+      paymentMethod: true,
+      createdAt: true,
+      updatedAt: true,
+      customerName: true,
+      customerEmail: true,
+      phone: true,
+      address: true,
+      city: true,
+      department: true,
+      postalCode: true,
+      trackingNumber: true,
+      trackingUrl: true,
       products: {
-        include: {
+        select: {
+          id: true,
+          quantity: true,
+          unitPrice: true,
           product: {
             select: { id: true, name: true, imageUrl: true, slug: true },
           },
         },
       },
       orderCombos: {
-        include: {
+        select: {
+          id: true,
+          quantity: true,
+          unitPrice: true,
           combo: {
             select: { id: true, name: true, imageUrl: true, slug: true },
           },

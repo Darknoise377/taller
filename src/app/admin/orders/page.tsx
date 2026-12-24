@@ -527,6 +527,13 @@ export default function OrdersPage() {
                   </Select.Option>
                 ))}
               </Select>
+              {status === 'APPROVED' && record.stockRestoredAt && (
+                <Tooltip title="El pago llegó cuando ya no había unidades suficientes para apartar. Revisa las existencias antes de prometer la entrega.">
+                  <Tag color="red" style={{ margin: '4px 0 0', fontSize: 10 }}>
+                    Sin unidades apartadas
+                  </Tag>
+                </Tooltip>
+              )}
             </div>
           );
         },

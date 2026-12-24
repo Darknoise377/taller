@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { rejectWithoutPanelSession } from '@/lib/security/panelSession';
 import {
   publishToFacebook,
   createInstagramMediaContainer,
@@ -73,6 +74,9 @@ async function processPublish(payload: {
 const validPlatforms = ['FACEBOOK', 'INSTAGRAM', 'BOTH'];
 
 export async function POST(req: Request) {
+  const rejected = await rejectWithoutPanelSession(req);
+  if (rejected) return rejected;
+
   try {
     const contentType = req.headers.get('content-type') || '';
 
@@ -159,6 +163,9 @@ if (!storeId || !caption) {
 }
 
 export async function PUT(req: Request) {
+  const rejected = await rejectWithoutPanelSession(req);
+  if (rejected) return rejected;
+
   try {
     const { postId, caption } = await req.json();
 
@@ -193,6 +200,9 @@ export async function PUT(req: Request) {
 }
 
 export async function GET(req: Request) {
+  const rejected = await rejectWithoutPanelSession(req);
+  if (rejected) return rejected;
+
   try {
     const { searchParams } = new URL(req.url);
     const postId = searchParams.get('postId');

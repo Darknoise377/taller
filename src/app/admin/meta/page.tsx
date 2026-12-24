@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import Image from 'next/image';
 import { Search } from 'lucide-react';
+import { metaConnectionError } from '@/lib/meta/oauthState';
 
 interface MetaStatus {
   connected: boolean;
@@ -178,6 +179,15 @@ export default function AdminMetaPage() {
     Promise.all([loadStatus(), loadProducts(), loadCombos(), loadFlashSales(), loadPosts()])
       .finally(() => setLoading(false));
   }, [loadStatus, loadProducts, loadCombos, loadFlashSales, loadPosts]);
+
+  // Facebook sends the browser back here with the result of the connection
+  useEffect(() => {
+    const result = new URLSearchParams(window.location.search);
+    if (result.has('meta_success')) showToast('Página de Facebook conectada', 'success');
+    else if (result.has('meta_error')) showToast(metaConnectionError(result.get('meta_error') ?? ''), 'error');
+    else return;
+    window.history.replaceState(null, '', window.location.pathname);
+  }, []);
 
   // Close dropdown when clicking outside
   useEffect(() => {

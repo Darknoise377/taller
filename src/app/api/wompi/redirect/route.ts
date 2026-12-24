@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { buildWompiIntegritySignature } from '@/lib/payments/wompi';
+import { isPaidOrder } from '@/lib/orders/wompiPayment';
+import { hasBuyerEmail } from '@/lib/email/orderEmails';
 
 export async function GET(req: NextRequest) {
   try {
@@ -24,6 +26,7 @@ export async function GET(req: NextRequest) {
       where: { referenceCode: ref },
       select: {
         referenceCode: true,
+        status: true,
         total: true,
         currency: true,
         customerEmail: true,
@@ -42,6 +45,9 @@ export async function GET(req: NextRequest) {
     redirectUrl.searchParams.set('referenceCode', order.referenceCode);
     redirectUrl.searchParams.set('provider', 'wompi');
 
+    // The same link can be opened again after paying.
+    if (isPaidOrder(order.status)) return NextResponse.redirect(redirectUrl);
+
     const integrity = buildWompiIntegritySignature({
       reference: order.referenceCode,
       amountInCents,
@@ -56,9 +62,12 @@ export async function GET(req: NextRequest) {
     checkoutUrl.searchParams.set('reference', order.referenceCode);
     checkoutUrl.searchParams.set('redirect-url', redirectUrl.toString());
     checkoutUrl.searchParams.set('signature:integrity', integrity);
-    checkoutUrl.searchParams.set('customer-data:email', order.customerEmail);
-    checkoutUrl.searchParams.set('customer-data:full-name', order.customerName);
-    checkoutUrl.searchParams.set('customer-data:phone-number', order.phone || '');
+    // Chat sales carry invented data where the seller had none: that buyer writes theirs in Wompi.
+    if (hasBuyerEmail(order.customerEmail)) {
+      checkoutUrl.searchParams.set('customer-data:email', order.customerEmail);
+      checkoutUrl.searchParams.set('customer-data:full-name', order.customerName);
+      checkoutUrl.searchParams.set('customer-data:phone-number', order.phone || '');
+    }
 
     return NextResponse.redirect(checkoutUrl.toString());
   } catch (error) {

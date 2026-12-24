@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { rejectWithoutPanelSession } from '@/lib/security/panelSession';
 
 export async function GET(req: Request) {
+  const rejected = await rejectWithoutPanelSession(req);
+  if (rejected) return rejected;
+
   try {
     const url = new URL(req.url);
     const storeId = url.searchParams.get('storeId');

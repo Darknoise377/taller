@@ -34,6 +34,8 @@ const accessRules: AccessRule[] = [
   { pathPrefix: "/admin/meli", requiredRole: "ADMIN" },
   { pathPrefix: "/api/admin/meli/", requiredRole: "ADMIN" },
   { pathPrefix: "/api/meli/", requiredRole: "ADMIN" },
+  { pathPrefix: "/admin/meta", requiredRole: "ADMIN" },
+  { pathPrefix: "/api/meta/", requiredRole: "ADMIN" },
   // ADMIN only (write)
   { pathPrefix: "/api/orders", methods: ["PATCH"], requiredRole: "ADMIN" },
   { pathPrefix: "/api/products", methods: ["POST", "PUT", "DELETE"], requiredRole: "ADMIN" },
@@ -178,6 +180,7 @@ export async function middleware(req: NextRequest) {
   const isProtectedApi = (
     pathname.startsWith("/api/admin/") ||
     pathname.startsWith("/api/meli/") ||
+    pathname.startsWith("/api/meta/") ||
     pathname.startsWith("/api/codes") ||
     pathname.startsWith("/api/orders") ||
     pathname.startsWith("/api/users") ||
@@ -186,8 +189,9 @@ export async function middleware(req: NextRequest) {
     pathname === "/api/cart"
   ) && !(
     pathname === "/api/admin/login" ||
-    // It redirects instead of answering, and checks the administrator itself.
+    // They redirect instead of answering, and check the administrator themselves.
     pathname === "/api/meli/callback" ||
+    pathname === "/api/meta/oauth/callback" ||
     isPublicOrdersCreate ||
     isPublicOrderStatus ||
     isCodesValidate ||
@@ -325,6 +329,7 @@ export const config = {
     "/cuenta/:path*",
     "/api/admin/:path*",
     "/api/meli/:path*",
+    "/api/meta/:path*",
     "/api/auth/:path*",
     "/api/cuenta/:path*",
     "/api/orders/:path*",

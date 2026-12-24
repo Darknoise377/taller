@@ -1,6 +1,7 @@
 import { Resend } from "resend";
 import { OrderStatus, PaymentMethod, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { absoluteUrl } from "@/lib/seo/urls";
 
 // ── Resend client ────────────────────────────────────────────────────────────
 
@@ -68,6 +69,41 @@ export type BaseOrderForEmail = {
   phone?: string;
 };
 
+/** Orders need an address, and a sale made by chat may not have the buyer's. Nobody can own this one. */
+export const chatSaleEmail = () => `whatsapp_${Date.now()}@sin-correo.invalid`;
+
+/** False for the address above and for the one that earlier chat sales used. */
+export const hasBuyerEmail = (email: string) => !/^whatsapp_\d+@(sin-correo\.invalid|tallerayr\.com)$/.test(email);
+
+/** The start of a web order's code is enough to tell it apart; the AR-… ones all start alike and are shown whole. */
+const shownCode = (referenceCode: string) => (referenceCode.startsWith("AR-") ? referenceCode : referenceCode.slice(0, 8).toUpperCase());
+
+type OrderWithLines = Omit<BaseOrderForEmail, "products" | "combos" | "department"> & {
+  department: string | null;
+  products: { quantity: number; unitPrice: number; product: { name: string } }[];
+  orderCombos: { quantity: number; unitPrice: number; combo: { name: string } }[];
+};
+
+/** The order as its emails show it, with the prices it was placed at. */
+export function orderForEmail(order: OrderWithLines): BaseOrderForEmail {
+  return {
+    referenceCode: order.referenceCode,
+    customerName: order.customerName,
+    customerEmail: order.customerEmail,
+    total: order.total,
+    shippingCost: order.shippingCost,
+    currency: order.currency,
+    paymentMethod: order.paymentMethod,
+    status: order.status,
+    products: order.products.map(({ quantity, unitPrice, product }) => ({ quantity, product: { name: product.name, price: unitPrice } })),
+    combos: order.orderCombos.map(({ quantity, unitPrice, combo }) => ({ quantity, combo: { name: combo.name, price: unitPrice } })),
+    address: order.address,
+    city: order.city,
+    department: order.department ?? undefined,
+    phone: order.phone,
+  };
+}
+
 type QueuedEmailJob = {
   id: string;
   type: "ORDER_CREATED" | "ORDER_STATUS_CHANGED";
@@ -118,7 +154,7 @@ function waUrl(referenceCode: string, customerName: string, phone?: string): str
   const number = (WHATSAPP_NUMBER || phone || "").replace(/\D/g, "");
   if (!number) return "";
   const msg = encodeURIComponent(
-    `¡Hola! Quiero obtener más detalles de mi pedido 🔧\nPedido: #${referenceCode.slice(0, 8).toUpperCase()}\nCliente: ${customerName}`
+    `¡Hola! Quiero obtener más detalles de mi pedido 🔧\nPedido: #${shownCode(referenceCode)}\nCliente: ${customerName}`
   );
   return `https://wa.me/${number}?text=${msg}`;
 }
@@ -228,7 +264,7 @@ function buildConfirmationEmail(order: BaseOrderForEmail): string {
     <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:20px;flex-wrap:wrap;gap:8px;">
       <div>
         <p style="margin:0;font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:1px;">Número de pedido</p>
-        <p style="margin:4px 0 0;font-size:20px;font-weight:700;color:#0A2A66;">#${esc(order.referenceCode.slice(0, 8).toUpperCase())}</p>
+        <p style="margin:4px 0 0;font-size:20px;font-weight:700;color:#0A2A66;">#${esc(shownCode(order.referenceCode))}</p>
       </div>
       <div style="text-align:right;">
         <p style="margin:0;font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:1px;">Método de pago</p>
@@ -261,6 +297,7 @@ function buildConfirmationEmail(order: BaseOrderForEmail): string {
   <div style="background:white;border-radius:16px;padding:24px 28px;box-shadow:0 1px 3px rgba(0,0,0,.08);margin-bottom:20px;">
     <p style="margin:0 0 18px;font-size:16px;font-weight:700;color:#0f172a;">¿Qué sigue con tu pedido?</p>
     ${stepsHtml(order.paymentMethod, order.status)}
+    <p style="margin:18px 0 0;font-size:14px;"><a href="${absoluteUrl(`/seguimiento?ref=${encodeURIComponent(order.referenceCode)}`)}" style="color:#0A2A66;font-weight:600;">Ver el estado de mi pedido →</a></p>
   </div>
   ${waBlock}
   <div style="text-align:center;color:#94a3b8;font-size:12px;">
@@ -304,7 +341,7 @@ function buildStatusEmail(params: StatusChangedPayload): string {
   </div>
   <div style="background:white;border-radius:16px;padding:28px;box-shadow:0 1px 3px rgba(0,0,0,.08);text-align:center;">
     <p style="font-size:16px;color:#475569;">Hola <strong>${esc(order.customerName)}</strong>,</p>
-    <p style="font-size:16px;color:#475569;">Tu pedido <strong>#${esc(order.referenceCode.slice(0, 8).toUpperCase())}</strong> fue actualizado:</p>
+    <p style="font-size:16px;color:#475569;">Tu pedido <strong>#${esc(shownCode(order.referenceCode))}</strong> fue actualizado:</p>
     <div style="display:inline-block;margin:20px 0;padding:12px 32px;border-radius:50px;background:${s.color}15;border:2px solid ${s.color};">
       <span style="font-size:20px;font-weight:700;color:${s.color};">${s.emoji} ${s.label}</span>
     </div>
@@ -382,6 +419,12 @@ export async function flushQueuedEmailsForOrder(referenceCode: string): Promise<
 
 // ── Core dispatch ──────────────────────────────────────────────────────────────
 
+/** The buyer with a hidden copy to the store, or only the store when the buyer's address is unknown. */
+function recipients(email: string): { to: string | string[]; bcc?: string[] } | null {
+  if (hasBuyerEmail(email)) return { to: email, bcc: internalBcc.length ? internalBcc : undefined };
+  return internalBcc.length ? { to: internalBcc } : null;
+}
+
 async function dispatchEmailJob(
   type: QueuedEmailJob["type"],
   payload: QueuedEmailJob["payload"]
@@ -394,18 +437,19 @@ async function dispatchEmailJob(
 
   if (type === "ORDER_CREATED") {
     const order = payload as BaseOrderForEmail;
+    const address = recipients(order.customerEmail);
+    if (!address) return;
     const isContraentrega = order.paymentMethod === "CONTRAENTREGA";
     const isPaid = order.status === "APPROVED";
     const subject = isContraentrega
-      ? `📥 Pedido recibido — Contraentrega #${order.referenceCode.slice(0, 8).toUpperCase()} | A&R`
+      ? `📥 Pedido recibido — Contraentrega #${shownCode(order.referenceCode)} | A&R`
       : isPaid
-        ? `✅ Pago confirmado — Pedido #${order.referenceCode.slice(0, 8).toUpperCase()} | A&R`
-        : `📥 Pedido recibido — Pago pendiente #${order.referenceCode.slice(0, 8).toUpperCase()} | A&R`;
+        ? `✅ Pago confirmado — Pedido #${shownCode(order.referenceCode)} | A&R`
+        : `📥 Pedido recibido — Pago pendiente #${shownCode(order.referenceCode)} | A&R`;
 
     const result = await resend.emails.send({
       from: FROM_EMAIL,
-      to: order.customerEmail,
-      bcc: internalBcc.length ? internalBcc : undefined,
+      ...address,
       replyTo: REPLY_TO || undefined,
       subject,
       html: buildConfirmationEmail(order),
@@ -418,6 +462,8 @@ async function dispatchEmailJob(
   // ORDER_STATUS_CHANGED
   const params = payload as StatusChangedPayload;
   const { order, newStatus } = params;
+  const address = recipients(order.customerEmail);
+  if (!address) return;
   const statusLabels: Record<string, string> = {
     APPROVED: "Aprobado", SHIPPED: "Enviado", DECLINED: "Rechazado", CANCELLED: "Cancelado",
   };
@@ -425,10 +471,9 @@ async function dispatchEmailJob(
 
   const result = await resend.emails.send({
     from: FROM_EMAIL,
-    to: order.customerEmail,
-    bcc: internalBcc.length ? internalBcc : undefined,
+    ...address,
     replyTo: REPLY_TO || undefined,
-    subject: `${label} — Pedido #${order.referenceCode.slice(0, 8).toUpperCase()} | A&R`,
+    subject: `${label} — Pedido #${shownCode(order.referenceCode)} | A&R`,
     html: buildStatusEmail(params),
   });
   if (result.error) throw new Error(JSON.stringify(result.error));
@@ -449,6 +494,19 @@ export async function sendOrderCreatedEmail(order: BaseOrderForEmail): Promise<v
     );
     throw error;
   }
+}
+
+/** A payment that needs someone at the store. The buyer never receives it. */
+export async function sendPaymentNotice(referenceCode: string, subject: string, message: string): Promise<void> {
+  console.error(`[Pagos] ${referenceCode}: ${message}`);
+  if (!isEmailConfigured() || !internalBcc.length) return;
+  const result = await getResend()!.emails.send({
+    from: FROM_EMAIL,
+    to: internalBcc,
+    subject: `⚠️ ${subject} — Pedido ${referenceCode} | A&R`,
+    html: `<p>${esc(message)}</p><p>Pedido: <strong>${esc(referenceCode)}</strong></p>`,
+  });
+  if (result.error) throw new Error(JSON.stringify(result.error));
 }
 
 export async function sendOrderStatusChangedEmail(params: {
