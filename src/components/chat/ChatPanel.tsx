@@ -6,7 +6,7 @@ import { DefaultChatTransport } from "ai";
 import type { UIMessage } from "ai";
 import { BotIcon, CloseIcon } from "@/components/chat/icons";
 import { CSRF_COOKIE_NAME, CSRF_HEADER_NAME } from "@/lib/csrf";
-import { CHAT_FRAME, CHAT_FRAME_SIZE } from "@/components/chat/frame";
+import { CHAT_FRAME } from "@/components/chat/frame";
 import { clearChatHistory, loadChatHistory, saveChatHistory } from "@/lib/chatHistory";
 
 function readCsrfCookie(): string | null {
@@ -108,8 +108,8 @@ function MessageText({ text }: { text: string }) {
 
 const SUGGESTIONS = [
   "¿Qué filtros de aceite tienen?",
-  "Necesito frenos para Honda CB125",
-  "¿Cuánto cuesta una llanta trasera?",
+  "Necesito frenos para Pulsar NS200",
+  "¿Cuánto cuesta un kit de arrastre?",
   "Quiero hacer un pedido",
 ];
 
@@ -126,6 +126,7 @@ export default function ChatPanel({ open, onClose, onAnswer, onHistoryChange }: 
   const [initialMessages] = useState<UIMessage[]>(loadChatHistory);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   const { messages, sendMessage, stop, status, setMessages } = useChat({
     transport: new DefaultChatTransport({
@@ -162,10 +163,10 @@ export default function ChatPanel({ open, onClose, onAnswer, onHistoryChange }: 
     if (open) bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [open, messages, isLoading]);
 
-  // Focus input when panel opens
+  // Ready to type when it opens. On a phone the keyboard would cover the conversation before anyone asks for it.
   useEffect(() => {
     if (!open) return;
-    const timer = setTimeout(() => inputRef.current?.focus(), 100);
+    const timer = setTimeout(() => (window.matchMedia("(pointer: coarse)").matches ? panelRef : inputRef).current?.focus(), 100);
     return () => clearTimeout(timer);
   }, [open]);
 
@@ -173,7 +174,7 @@ export default function ChatPanel({ open, onClose, onAnswer, onHistoryChange }: 
   const isEmpty = messages.length === 0;
 
   return (
-    <div className={CHAT_FRAME} style={CHAT_FRAME_SIZE}>
+    <div ref={panelRef} role="dialog" aria-label="Mecha, asesor virtual" tabIndex={-1} className={`${CHAT_FRAME} outline-none`}>
       {/* Header */}
       <div className="flex items-center gap-3 px-4 py-3 bg-[#0A2A66] text-white flex-shrink-0">
         <div className="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center flex-shrink-0">
@@ -188,7 +189,7 @@ export default function ChatPanel({ open, onClose, onAnswer, onHistoryChange }: 
             onClick={clearChat}
             title="Nueva conversación"
             aria-label="Nueva conversación"
-            className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-white/20 transition-colors flex-shrink-0 text-blue-200 hover:text-white text-xs font-bold"
+            className="size-10 md:size-7 flex items-center justify-center rounded-full hover:bg-white/20 transition-colors flex-shrink-0 text-blue-200 hover:text-white text-xs font-bold"
           >
             ↺
           </button>
@@ -196,7 +197,7 @@ export default function ChatPanel({ open, onClose, onAnswer, onHistoryChange }: 
         <button
           onClick={onClose}
           aria-label="Cerrar chat"
-          className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-white/20 transition-colors flex-shrink-0"
+          className="size-10 md:size-7 flex items-center justify-center rounded-full hover:bg-white/20 transition-colors flex-shrink-0"
         >
           <CloseIcon />
         </button>
@@ -225,7 +226,7 @@ export default function ChatPanel({ open, onClose, onAnswer, onHistoryChange }: 
                     setInput(s);
                     inputRef.current?.focus();
                   }}
-                  className="text-xs px-3 py-1.5 rounded-full border border-[#0A2A66]/30 text-[#0A2A66] dark:text-blue-300 dark:border-blue-700 hover:bg-[#0A2A66]/5 dark:hover:bg-blue-900/30 transition-colors"
+                  className="text-xs px-3 py-2.5 md:py-1.5 rounded-full border border-[#0A2A66]/30 text-[#0A2A66] dark:text-blue-300 dark:border-blue-700 hover:bg-[#0A2A66]/5 dark:hover:bg-blue-900/30 transition-colors"
                 >
                   {s}
                 </button>
@@ -316,14 +317,14 @@ export default function ChatPanel({ open, onClose, onAnswer, onHistoryChange }: 
           placeholder="Escribe tu pregunta..."
           disabled={isLoading}
           maxLength={500}
-          className="flex-1 text-sm bg-slate-100 dark:bg-slate-800 rounded-full px-4 py-2 outline-none focus:ring-2 focus:ring-[#0A2A66]/40 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 disabled:opacity-60"
+          className="min-w-0 flex-1 text-base md:text-sm bg-slate-100 dark:bg-slate-800 rounded-full px-4 py-2 outline-none focus:ring-2 focus:ring-[#0A2A66]/40 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 disabled:opacity-60"
         />
         {isLoading ? (
           <button
             type="button"
             onClick={stop}
             aria-label="Detener respuesta"
-            className="w-9 h-9 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-slate-500 hover:bg-red-100 hover:text-red-500 transition-colors flex-shrink-0"
+            className="size-11 md:size-9 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-slate-500 hover:bg-red-100 hover:text-red-500 transition-colors flex-shrink-0"
           >
             <SpinnerIcon />
           </button>
@@ -332,7 +333,7 @@ export default function ChatPanel({ open, onClose, onAnswer, onHistoryChange }: 
             type="submit"
             disabled={!input.trim()}
             aria-label="Enviar mensaje"
-            className="w-9 h-9 rounded-full bg-[#0A2A66] flex items-center justify-center text-white hover:bg-[#0d3580] transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex-shrink-0"
+            className="size-11 md:size-9 rounded-full bg-[#0A2A66] flex items-center justify-center text-white hover:bg-[#0d3580] transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex-shrink-0"
           >
             <SendIcon />
           </button>

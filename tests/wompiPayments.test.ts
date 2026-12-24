@@ -1,6 +1,7 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { NextRequest } from 'next/server';
 
 const EVENTS_SECRET = 'secreto-de-prueba';
@@ -20,7 +21,8 @@ let meanwhile: (() => void) | undefined;
 
 // ── A small database in memory, with the conditions and rollbacks these routes rely on ──
 
-const meets = (row: Row, where: Row = {}) => Object.entries(where).every(([field, want]) => {
+const meets = (row: Row, where: Row = {}): boolean => Object.entries(where).every(([field, want]) => {
+  if (field === 'OR') return (want as Row[]).some(option => meets(row, option));
   const have = row[field] as number;
   if (!want || typeof want !== 'object') return have === want;
   const rule = want as { gte?: number; lt?: number; not?: unknown; in?: unknown[] };
@@ -53,6 +55,7 @@ const table = (name: keyof typeof tables, undo?: (() => void)[]) => {
   };
   return {
     findUnique: async ({ where }: Args) => read(found(where)[0]),
+    findFirst: async ({ where }: Args) => read(found(where)[0]),
     findMany: async ({ where }: Args = {}) => found(where).map(read),
     update: async ({ where, data }: Args) => { const [row] = found(where); change(row, data); return read(row); },
     updateMany: async ({ where, data }: Args) => { if (name === 'product') { meanwhile?.(); meanwhile = undefined; } const rows = found(where); rows.forEach(row => change(row, data)); return { count: rows.length }; },
@@ -72,7 +75,8 @@ Object.assign(globalThis, { prisma: database });
 
 // ── The order under test, Wompi and the mailbox ──
 
-let wompi: { answer: Row | null; asked: string[] };
+/** `answer`: what Wompi says of the payment asked by its number. `found`: the payments it finds with the order's reference. */
+let wompi: { answer: Row | null; found: Row[]; error?: number; asked: string[] };
 let mailbox: { to: string[]; bcc: string[]; subject: string; html: string }[];
 
 function start(t: TestContext, order: Row = {}, stock = 0) {
@@ -86,7 +90,7 @@ function start(t: TestContext, order: Row = {}, stock = 0) {
       products: [{ productId: 'llanta', quantity: 1, unitPrice: 40000 }], orderCombos: [], ...order,
     }],
   };
-  wompi = { answer: null, asked: [] }; mailbox = [];
+  wompi = { answer: null, found: [], asked: [] }; mailbox = [];
   t.mock.method(globalThis, 'fetch', async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input);
     if (url.host === 'api.resend.com') {
@@ -95,10 +99,15 @@ function start(t: TestContext, order: Row = {}, stock = 0) {
       return Response.json({ id: 'correo' });
     }
     wompi.asked.push(url.host);
+    if (wompi.error) return new Response('', { status: wompi.error });
+    // Wompi does not document what each payment of this list carries: only what it can be searched by is given here.
+    if (url.searchParams.has('reference')) return Response.json({ data: wompi.found.map(({ id, status, reference }) => ({ id, status, reference })) });
+    wompi.answer = wompi.found.find(({ id }) => url.pathname.endsWith(`/${id}`)) ?? wompi.answer;
     return wompi.answer ? Response.json({ data: wompi.answer }) : Response.json({ error: { type: 'NOT_FOUND_ERROR' } }, { status: 404 });
   });
 }
 const order = () => tables.order[0];
+const ago = (hours: number) => new Date(Date.now() - hours * 3600_000);
 const units = () => tables.product[0].stock;
 const payment = (id: string, status: string, changes: Row = {}) => ({ id, status, reference: 'AR-100-ABCD', currency: 'COP', amount_in_cents: 5000000, ...changes });
 
@@ -272,7 +281,7 @@ test('vencer pedidos no pisa un pago: pregunta a Wompi y respeta el que acaba de
   const old = new Date(Date.now() - 72 * 3600_000);
   start(t, { createdAt: old });
   assert.deepEqual((await expireStalePendingWompiOrders()).referenceCodes, ['AR-100-ABCD']);
-  assert.deepEqual([order().status, units(), wompi.asked.length], ['CANCELLED', 1, 0], 'sin un pago empezado no hay nada que preguntar');
+  assert.deepEqual([order().status, units()], ['CANCELLED', 1]);
   t.mock.restoreAll();
 
   start(t, { createdAt: old, transactionId: 'transferencia' });
@@ -288,6 +297,99 @@ test('vencer pedidos no pisa un pago: pregunta a Wompi y respeta el que acaba de
   assert.deepEqual([order().status, units()], ['APPROVED', 0]);
 });
 
+test('un pedido que nadie empieza a pagar devuelve sus unidades después de una hora', async t => {
+  const { expireStalePendingWompiOrders } = await import('../src/lib/orders/expirePendingOrders');
+  start(t, { createdAt: ago(0.95) });
+  assert.deepEqual([(await expireStalePendingWompiOrders()).expired, order().status, units(), wompi.asked.length], [0, 'PENDING', 0, 0]);
+  order().createdAt = ago(1.05);
+  assert.deepEqual([(await expireStalePendingWompiOrders()).expired, order().status, units()], [1, 'CANCELLED', 1]);
+});
+
+test('antes de cancelar busca en Wompi los pagos del pedido, aunque el comprador no haya vuelto a la tienda', async t => {
+  const { expireStalePendingWompiOrders } = await import('../src/lib/orders/expirePendingOrders');
+  // Paying in cash at a bank agent, for example: the payment is open and nobody told the store.
+  start(t, { createdAt: ago(2) });
+  wompi.found = [payment('rechazado', 'DECLINED'), payment('en-efectivo', 'PENDING')];
+  assert.deepEqual([(await expireStalePendingWompiOrders()).expired, order().status, order().transactionId, units()], [0, 'PENDING', 'en-efectivo', 0]);
+  // Wompi no longer finds it: the payment that is known still counts, for two days.
+  Object.assign(wompi, { found: [], answer: null });
+  assert.equal((await expireStalePendingWompiOrders()).expired, 0);
+  order().createdAt = ago(49);
+  assert.deepEqual([(await expireStalePendingWompiOrders()).expired, order().status, units()], [1, 'CANCELLED', 1]);
+  t.mock.restoreAll();
+
+  // The notice of the payment never arrived.
+  start(t, { createdAt: ago(2) });
+  wompi.found = [payment('otro-pedido', 'APPROVED', { reference: 'AR-999-ZZZZ' }), payment('rechazado', 'DECLINED'), payment('pagado', 'APPROVED')];
+  assert.deepEqual([(await expireStalePendingWompiOrders()).expired, order().status, order().transactionId, units()], [0, 'APPROVED', 'pagado', 0]);
+  assert.match(mailbox[0].subject, /Pago confirmado/);
+  t.mock.restoreAll();
+
+  // The only attempt was rejected: the buyer learns it and can try again.
+  start(t, { createdAt: ago(2) });
+  wompi.found = [payment('rechazado', 'DECLINED')];
+  assert.deepEqual([(await expireStalePendingWompiOrders()).expired, order().status, units(), mailbox[0].to], [0, 'DECLINED', 1, [BUYER]]);
+});
+
+test('si no se puede preguntar a Wompi, espera dos días en vez de cancelar un pedido que quizá está pagado', async t => {
+  const { expireStalePendingWompiOrders } = await import('../src/lib/orders/expirePendingOrders');
+  const review = async () => [(await expireStalePendingWompiOrders()).expired, order().status];
+  // 503: Wompi is down. 401: its answer to a wrong key.
+  for (const error of [503, 401]) {
+    start(t, { createdAt: ago(2) });
+    wompi.error = error;
+    assert.deepEqual(await review(), [0, 'PENDING'], String(error));
+    Object.assign(wompi, { error: undefined, found: [payment('pagado', 'APPROVED')] });
+    assert.deepEqual(await review(), [0, 'APPROVED'], String(error));
+    t.mock.restoreAll();
+  }
+
+  start(t, { createdAt: ago(2) });
+  const key = process.env.WOMPI_PRIVATE_KEY;
+  delete process.env.WOMPI_PRIVATE_KEY;
+  try {
+    assert.deepEqual(await review(), [0, 'PENDING'], 'sin la clave');
+    order().createdAt = ago(49);
+    assert.deepEqual([...await review(), units(), wompi.asked.length], [1, 'CANCELLED', 1, 0]);
+  } finally { process.env.WOMPI_PRIVATE_KEY = key; }
+});
+
+test('un pago por otro valor no retiene las unidades ni se avisa más de una vez', async t => {
+  const { expireStalePendingWompiOrders } = await import('../src/lib/orders/expirePendingOrders');
+  start(t, { createdAt: ago(2) });
+  wompi.found = [payment('otro-valor', 'APPROVED', { amount_in_cents: 100 })];
+  assert.deepEqual([(await expireStalePendingWompiOrders()).expired, order().status, units()], [1, 'CANCELLED', 1]);
+  await expireStalePendingWompiOrders();
+  assert.deepEqual(mailbox.map(mail => mail.to), [[OWNER]]);
+});
+
+test('la revisión programada pide su clave y libera las unidades', async t => {
+  const { GET } = await import('../src/app/api/cron/expire-pending-orders/route');
+  start(t, { createdAt: ago(2) });
+  process.env.CRON_SECRET = 'clave-de-prueba';
+  t.after(() => { delete process.env.CRON_SECRET; });
+  const run = async (key: string) => GET(new NextRequest('https://tienda.test/api/cron/expire-pending-orders', { headers: { authorization: `Bearer ${key}` } }));
+  assert.deepEqual([(await run('otra')).status, units()], [401, 0]);
+  assert.deepEqual([await (await run('clave-de-prueba')).json(), units()], [{ ok: true, scanned: 1, expired: 1, referenceCodes: ['AR-100-ABCD'] }, 1]);
+});
+
+test('el correo del pedido dice cuánto tiempo se apartan los productos', async t => {
+  const { sendOrderCreatedEmail } = await import('../src/lib/email/orderEmails');
+  start(t);
+  await sendOrderCreatedEmail({ referenceCode: 'AR-100-ABCD', customerName: 'Cliente', customerEmail: BUYER, total: 50000, currency: 'COP', status: 'PENDING', paymentMethod: 'WOMPI', products: [] } as never);
+  assert.match(mailbox[0].html, /apartamos tus productos durante una hora/);
+});
+
+test('las tareas programadas abren rutas que existen, y ninguna corre dos veces', () => {
+  const { crons, schedules } = JSON.parse(readFileSync('vercel.json', 'utf8')) as { crons?: unknown; schedules: Record<string, { schedule: string; path: string; requestMethod: string }> };
+  assert.equal(crons, undefined, 'lo que se programa aquí ya está en schedules');
+  assert.deepEqual(Object.values(schedules).map(({ path }) => path).sort(), ['/api/cron/expire-pending-orders', '/api/cron/meli-sync']);
+  for (const { schedule, path, requestMethod } of Object.values(schedules)) {
+    assert.deepEqual([schedule, requestMethod], ['*/15 * * * *', 'GET'], path);
+    assert.match(readFileSync(`src/app${path}/route.ts`, 'utf8'), /export async function GET/);
+  }
+});
+
 test('un pedido ya pagado no abre otro cobro', async t => {
   const { GET } = await import('../src/app/api/wompi/redirect/route');
   const open = async () => new URL((await GET(new NextRequest('https://tienda.test/api/wompi/redirect?ref=AR-100-ABCD'))).headers.get('location')!);
@@ -298,6 +400,71 @@ test('un pedido ya pagado no abre otro cobro', async t => {
   }
   start(t);
   assert.equal((await open()).searchParams.get('reference'), 'AR-100-ABCD');
+});
+
+/** Where the buyer lands when opening our payment link. */
+async function openPayment(link = 'https://tienda.test/api/wompi/redirect?ref=AR-100-ABCD') {
+  const { GET } = await import('../src/app/api/wompi/redirect/route');
+  return new URL((await GET(new NextRequest(link))).headers.get('location')!);
+}
+
+test('un pago rechazado se puede intentar otra vez si todavía hay unidades', async t => {
+  const rejected = { status: 'DECLINED', transactionId: 'intento-1', stockRestoredAt: new Date() };
+  start(t, rejected, 1);
+  const again = await openPayment();
+  assert.deepEqual([again.host, again.searchParams.get('reference')], ['checkout.wompi.co', 'AR-100-ABCD']);
+
+  // Somebody else bought the unit that the rejection returned: nobody is charged for it.
+  tables.product[0].stock = 0;
+  const gone = await openPayment();
+  assert.deepEqual([gone.host, gone.pathname, gone.searchParams.get('agotado')], ['tienda.test', '/checkout/response', '1']);
+  order().status = 'CANCELLED';
+  assert.equal((await openPayment()).searchParams.get('agotado'), '1', 'un pedido vencido se comprueba igual');
+
+  // An order that still holds its unit can be paid although the shelf is empty.
+  Object.assign(order(), { status: 'PENDING', stockRestoredAt: null });
+  assert.equal((await openPayment()).host, 'checkout.wompi.co');
+});
+
+test('también cuenta las unidades de los combos', async t => {
+  start(t, { status: 'CANCELLED', stockRestoredAt: new Date(), products: [], orderCombos: [{ comboId: 'kit', quantity: 2, unitPrice: 25000 }] });
+  tables.combo = [{ id: 'kit', name: 'Kit', stock: 2 }];
+  assert.equal((await openPayment()).host, 'checkout.wompi.co');
+  tables.combo[0].stock = 1;
+  assert.equal((await openPayment()).searchParams.get('agotado'), '1');
+});
+
+test('el correo del rechazo lleva a intentar el pago otra vez', async t => {
+  start(t);
+  await notice('intento-1', 'DECLINED');
+  assert.ok(mailbox[0].html.includes('href="https://tienda.test/api/wompi/redirect?ref=AR-100-ABCD"'));
+});
+
+test('el seguimiento ofrece pagar solo lo que sigue sin pagar', async t => {
+  const { GET } = await import('../src/app/api/orders/status/[referenceCode]/route');
+  const payable = async (fields: Row) => {
+    start(t, fields);
+    const answer = await (await GET(new NextRequest('https://tienda.test/api/orders/status/x'), { params: Promise.resolve({ referenceCode: 'AR-100-ABCD' }) })).json() as Row;
+    t.mock.restoreAll();
+    assert.deepEqual(Object.keys(answer).sort(), ['payable', 'referenceCode', 'status', 'updatedAt'].filter(field => field !== 'updatedAt' || 'updatedAt' in answer), 'no enseña nada más del pedido');
+    return answer.payable;
+  };
+  for (const [expected, fields] of [
+    [true, { status: 'PENDING' }],
+    [false, { status: 'PENDING', transactionId: 'en-camino' }],
+    [true, { status: 'DECLINED', transactionId: 'intento-1' }],
+    [true, { status: 'CANCELLED' }],
+    [false, { status: 'CANCELLED', transactionId: 'pagado-y-devuelto' }],
+    [false, { status: 'APPROVED', transactionId: 'pagado' }],
+    [false, { status: 'SHIPPED', transactionId: 'pagado' }],
+    [false, { status: 'PENDING', paymentMethod: 'CONTRAENTREGA' }],
+  ] as const) assert.equal(await payable(fields), expected, JSON.stringify(fields));
+});
+
+test('los asistentes entregan nuestro enlace de pago, que comprueba el pedido antes de cobrar', async () => {
+  const { toAssistantOrderResult } = await import('../src/lib/orders/createOrder');
+  const { wompiPaymentUrl } = toAssistantOrderResult({ order: { referenceCode: 'AR-100-ABCD', total: 50000, currency: 'COP' } } as never, 'WOMPI');
+  assert.equal(wompiPaymentUrl, 'https://tienda.test/api/wompi/redirect?ref=AR-100-ABCD');
 });
 
 /** The payment link that the panel creates to sell by chat. */
@@ -341,7 +508,17 @@ test('un enlace de pago del panel lleva nuestra referencia y toma la unidad solo
   await notice('por-enlace', 'APPROVED', { reference: paid.referenceCode });
   assert.deepEqual([paid.row.status, units()], ['APPROVED', 3]);
 
+  // The panel sells on order what is not on the shelf: its link opens the payment also after a rejection.
+  const onOrder = await chatSale();
+  await notice('rechazado', 'DECLINED', { reference: onOrder.referenceCode });
+  tables.product[0].stock = 0;
+  assert.equal((await openPayment(onOrder.paymentUrl)).host, 'checkout.wompi.co');
+  tables.product[0].stock = 3;
+
   const ignored = await chatSale();
+  ignored.row.createdAt = ago(2);
+  assert.equal((await expireStalePendingWompiOrders()).expired, 0, 'no retiene unidades: sigue abierto dos días');
+  ignored.row.createdAt = ago(72);
   assert.deepEqual((await expireStalePendingWompiOrders()).referenceCodes, [ignored.referenceCode]);
   assert.deepEqual([ignored.row.status, units()], ['CANCELLED', 3], 'vencer un enlace no inventa unidades');
 });

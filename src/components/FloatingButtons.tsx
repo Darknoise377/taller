@@ -32,8 +32,31 @@ function BotIcon({ className = "w-5 h-5" }: { className?: string }) {
   );
 }
 
+/** One way to contact the store. */
+const OPTION = "flex w-full items-center gap-3 px-3 py-2.5 rounded-xl text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors group";
+
+function OptionContent({ icon, color, name, children }: { icon: React.ReactNode; color: string; name: string; children: string }) {
+  return (
+    <>
+      <span className={`w-10 h-10 rounded-xl bg-gradient-to-br ${color} flex items-center justify-center flex-shrink-0 shadow-md group-hover:scale-105 transition-transform`}>
+        {icon}
+      </span>
+      <span className="flex-1 min-w-0">
+        <span className="block text-sm font-semibold text-slate-800 dark:text-slate-100 leading-tight">{name}</span>
+        <span className="block text-xs text-slate-500 dark:text-slate-400 leading-tight">{children}</span>
+      </span>
+      <svg className="w-4 h-4 text-slate-300 dark:text-slate-600 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+        <path d="m9 18 6-6-6-6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </>
+  );
+}
+
+const Divider = ({ className = "" }) => <div className={`mx-3 h-px bg-slate-100 dark:bg-slate-700/60 ${className}`} />;
+
 export default function FloatingButtons() {
   const { isCartModalOpen } = useCart();
+  const [adviserOpen, setAdviserOpen] = useState(false);
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -49,6 +72,12 @@ export default function FloatingButtons() {
   useEffect(() => {
     window.dispatchEvent(new CustomEvent('wa-menu-change', { detail: { open: menuOpen } }));
   }, [menuOpen]);
+
+  useEffect(() => {
+    const follow = (event: Event) => setAdviserOpen((event as CustomEvent<{ open: boolean }>).detail.open);
+    window.addEventListener('ai-chat-change', follow);
+    return () => window.removeEventListener('ai-chat-change', follow);
+  }, []);
 
   // Close menu on outside click
   useEffect(() => {
@@ -78,7 +107,8 @@ export default function FloatingButtons() {
   return (
     <div
       hidden={isCartModalOpen}
-      className={`fixed ${position} md:bottom-6 pointer-events-none ${isCartModalOpen ? "hidden" : "flex"} flex-col items-end gap-3`}
+      // On a phone the adviser takes the place of these buttons while it is open.
+      className={`fixed ${position} md:bottom-6 pointer-events-none ${isCartModalOpen ? "hidden" : adviserOpen ? "hidden md:flex" : "flex"} flex-col items-end gap-3`}
     >
       {/* Back to top */}
       <button
@@ -123,25 +153,13 @@ export default function FloatingButtons() {
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={() => setMenuOpen(false)}
-                        className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors group"
+                        className={OPTION}
                       >
-                        <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center flex-shrink-0 shadow-md shadow-blue-500/20 group-hover:scale-105 transition-transform">
-                          <BotIcon className="w-5 h-5 text-white" />
-                        </span>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 leading-tight">
-                            Criss
-                          </p>
-                          <p className="text-xs text-slate-500 dark:text-slate-400 leading-tight">
-                            Asistente servicios virtuales y pedidos
-                          </p>
-                        </div>
-                        <svg className="w-4 h-4 text-slate-300 dark:text-slate-600 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                          <path d="m9 18 6-6-6-6" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
+                        <OptionContent icon={<BotIcon className="w-5 h-5 text-white" />} color="from-blue-500 to-indigo-600 shadow-blue-500/20" name="Criss">
+                          Asistente servicios virtuales y pedidos
+                        </OptionContent>
                       </a>
-
-                      <div className="mx-3 h-px bg-slate-100 dark:bg-slate-700/60" />
+                      <Divider />
                     </>
                   )}
 
@@ -151,23 +169,24 @@ export default function FloatingButtons() {
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => setMenuOpen(false)}
-                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors group"
+                    className={OPTION}
                   >
-                    <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#25D366] to-emerald-600 flex items-center justify-center flex-shrink-0 shadow-md shadow-green-500/20 group-hover:scale-105 transition-transform">
-                      <WaIcon className="w-5 h-5" />
-                    </span>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 leading-tight">
-                        Línea directa
-                      </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 leading-tight">
-                        Cotizaciones y consultas generales
-                      </p>
-                    </div>
-                    <svg className="w-4 h-4 text-slate-300 dark:text-slate-600 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                      <path d="m9 18 6-6-6-6" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
+                    <OptionContent icon={<WaIcon className="w-5 h-5" />} color="from-[#25D366] to-emerald-600 shadow-green-500/20" name="Línea directa">
+                      Cotizaciones y consultas generales
+                    </OptionContent>
                   </a>
+
+                  {/* The adviser of this page. Wide screens have its own button. */}
+                  <Divider className="md:hidden" />
+                  <button
+                    type="button"
+                    onClick={() => { setMenuOpen(false); window.dispatchEvent(new CustomEvent('open-ai-chat')); }}
+                    className={`${OPTION} md:hidden`}
+                  >
+                    <OptionContent icon={<BotIcon className="w-5 h-5 text-white" />} color="from-[#0A2A66] to-[#2E5FA7] shadow-[#0A2A66]/20" name="Mecha">
+                      Asesor virtual, sin salir de la página
+                    </OptionContent>
+                  </button>
                 </div>
               </div>
 

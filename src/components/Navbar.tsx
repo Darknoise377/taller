@@ -24,11 +24,13 @@ import {
 } from '@heroicons/react/24/outline';
 import { Package } from 'lucide-react';
 import MegaMenu from '@/components/home/MegaMenu';
-import { PRODUCT_CATEGORIES, PRODUCT_CATEGORY_LABELS } from '@/constants/productCategories';
+import { PRODUCT_CATEGORY_LABELS } from '@/constants/productCategories';
+import { useStoreCategories } from '@/hooks/useStoreCategories';
 
 const Navbar = () => {
   const { totalItems, openCartModal } = useCart();
   const { user } = useCustomerAuth();
+  const categories = useStoreCategories();
   const pathname = visiblePath(usePathname());
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
@@ -348,7 +350,7 @@ const Navbar = () => {
 
             {/* Lista de Categorías */}
             <nav className="p-3 space-y-1 flex-1">
-              {PRODUCT_CATEGORIES.map((cat) => (
+              {categories.map((cat) => (
                 <Link
                   key={cat}
                   href={`/products/category/${cat}`}

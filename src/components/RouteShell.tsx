@@ -3,14 +3,14 @@
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
-import type { ShippingConfig } from "@/config/shippingRates";
+import type { StorefrontData } from "./StorefrontShell";
 
 const StorefrontShell = dynamic(() => import("./StorefrontShell"));
 
-export default function RouteShell({ children, shipping, today }: { children: React.ReactNode; shipping: ShippingConfig; today: string }) {
+export default function RouteShell({ children, ...store }: { children: React.ReactNode } & StorefrontData) {
   const pathname = usePathname();
   if (pathname === "/admin" || pathname?.startsWith("/admin/")) {
     return <ErrorBoundary>{children}</ErrorBoundary>;
   }
-  return <StorefrontShell shipping={shipping} today={today}>{children}</StorefrontShell>;
+  return <StorefrontShell {...store}>{children}</StorefrontShell>;
 }

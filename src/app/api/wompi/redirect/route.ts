@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { buildWompiIntegritySignature } from '@/lib/payments/wompi';
 import { isPaidOrder } from '@/lib/orders/wompiPayment';
+import { ORDER_UNITS, PANEL_LINK, unitsAvailable } from '@/lib/orders/restoreStock';
 import { hasBuyerEmail } from '@/lib/email/orderEmails';
 
 export async function GET(req: NextRequest) {
@@ -32,6 +33,8 @@ export async function GET(req: NextRequest) {
         customerEmail: true,
         customerName: true,
         phone: true,
+        stockRestoredAt: true,
+        ...ORDER_UNITS,
       },
     });
 
@@ -47,6 +50,12 @@ export async function GET(req: NextRequest) {
 
     // The same link can be opened again after paying.
     if (isPaidOrder(order.status)) return NextResponse.redirect(redirectUrl);
+
+    // A rejected or expired order gave its units back: nobody pays for something that has been sold since.
+    if (order.stockRestoredAt && !order.referenceCode.startsWith(PANEL_LINK) && !unitsAvailable(order)) {
+      redirectUrl.searchParams.set('agotado', '1');
+      return NextResponse.redirect(redirectUrl);
+    }
 
     const integrity = buildWompiIntegritySignature({
       reference: order.referenceCode,

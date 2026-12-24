@@ -1,10 +1,10 @@
-import { OrderStatus, type Prisma } from '@prisma/client';
+import { OrderStatus, type PaymentMethod, type Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { orderForEmail, sendOrderCreatedEmail, sendOrderStatusChangedEmail, sendPaymentNotice } from '@/lib/email/orderEmails';
 import { mapWompiStatusToOrderStatus, type WompiTransaction } from '@/lib/payments/wompi';
 import { holdOrderStock, OrderChangedError, releaseOrderStock } from '@/lib/orders/restoreStock';
 
-const { APPROVED, DECLINED, PENDING, SHIPPED } = OrderStatus;
+const { APPROVED, CANCELLED, DECLINED, PENDING, SHIPPED } = OrderStatus;
 
 /** What the buyer is told about a payment, or why it could not be applied. */
 export type WompiPaymentResult = 'APPROVED' | 'DECLINED' | 'PENDING' | 'UNKNOWN_ORDER' | 'MISMATCH';
@@ -12,6 +12,12 @@ export type WompiPaymentResult = 'APPROVED' | 'DECLINED' | 'PENDING' | 'UNKNOWN_
 /** A paid order only moves forward: the notice of another attempt never takes it back. */
 export function isPaidOrder(status: OrderStatus): boolean {
   return status === APPROVED || status === SHIPPED;
+}
+
+/** Whether the buyer is offered to pay. Not twice: with a known payment, a pending order waits for it and a cancelled one may be a refund. */
+export function canStillBePaid(order: { status: OrderStatus; paymentMethod: PaymentMethod; transactionId: string | null }): boolean {
+  if (order.paymentMethod !== 'WOMPI') return false;
+  return order.status === DECLINED || (!order.transactionId && (order.status === PENDING || order.status === CANCELLED));
 }
 
 /** The payment is already saved when an email goes out: a failure here must not undo or repeat it. */

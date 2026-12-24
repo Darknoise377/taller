@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { BotIcon, CloseIcon } from "@/components/chat/icons";
-import { CHAT_FRAME, CHAT_FRAME_SIZE } from "@/components/chat/frame";
+import { CHAT_FRAME } from "@/components/chat/frame";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { loadChatHistory } from "@/lib/chatHistory";
 
@@ -14,7 +14,7 @@ const ChatPanel = dynamic(loadPanel, { ssr: false, loading: () => <ChatNotice>Ab
 
 function ChatNotice({ children }: { children: React.ReactNode }) {
   return (
-    <div role="status" className={CHAT_FRAME} style={CHAT_FRAME_SIZE}>
+    <div role="status" className={CHAT_FRAME}>
       <p className="px-4 py-6 text-center text-sm text-slate-600 dark:text-slate-300">{children}</p>
     </div>
   );
@@ -64,7 +64,7 @@ export default function ChatWidget() {
 
   return (
     <>
-      {/* ── Floating button (desktop). On phones the panel opens with the open-ai-chat event ── */}
+      {/* ── Floating button (desktop). Phones open the panel from FloatingButtons, with the open-ai-chat event ── */}
       {!hidden && <div className="hidden md:flex fixed md:bottom-6 left-6 z-40 flex-col items-start gap-2">
         {/* Tooltip bubble */}
         {showLabel && !open && (

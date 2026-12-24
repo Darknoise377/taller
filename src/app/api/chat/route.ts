@@ -12,6 +12,7 @@ import {
   generateBrandedReferenceCode,
   CreateOrderError,
 } from '@/lib/orders/createOrder';
+import { searchForAssistant, type AssistantSearch } from '@/lib/search/findProducts';
 import type { UIMessage, ModelMessage } from 'ai';
 
 export const maxDuration = 30;
@@ -161,96 +162,11 @@ const searchParamsSchema = z.object({
 
 type SearchParams = z.infer<typeof searchParamsSchema>;
 
-type SearchResult = {
-  found: boolean;
-  message?: string;
-  total?: number;
-  products: Array<{
-    id: string;
-    name: string;
-    price: string;
-    category: string;
-    stock: number;
-    sku: string | null;
-    url: string;
-  }>;
-};
-
-const searchProductsTool: Tool<SearchParams, SearchResult> = {
+const searchProductsTool: Tool<SearchParams, AssistantSearch> = {
   description:
     'Busca productos disponibles en el catálogo de la tienda por nombre, categoría o descripción. Úsalo cuando el cliente pregunte por un repuesto o accesorio.',
   inputSchema: searchParamsSchema,
-  execute: async ({ query, category, maxResults }: SearchParams): Promise<SearchResult> => {
-    const limit = maxResults ?? 5;
-    // Build search terms: query completa + palabras individuales + variante sin 's' final (plural→singular)
-    const words = query
-      .toLowerCase()
-      .split(/\s+/)
-      .filter((w) => w.length > 2);
-    const singulars = words.map((w) => (w.endsWith('s') ? w.slice(0, -1) : w));
-    const allTerms = [...new Set([...words, ...singulars])];
-
-    try {
-      const products = await prisma.product.findMany({
-        where: {
-          stock: { gt: 0 },
-          AND: [
-            {
-              OR: [
-                { name: { contains: query, mode: 'insensitive' } },
-                { description: { contains: query, mode: 'insensitive' } },
-                // Búsqueda por cada palabra individual (singular y plural)
-                ...allTerms.map((term) => ({ name: { contains: term, mode: 'insensitive' as const } })),
-                ...allTerms.map((term) => ({ description: { contains: term, mode: 'insensitive' as const } })),
-                ...(allTerms.length > 0 ? [{ tags: { hasSome: allTerms } }] : []),
-              ],
-            },
-            ...(category ? [{ category: category as never }] : []),
-          ],
-        },
-        take: limit,
-        select: {
-          id: true,
-          name: true,
-          price: true,
-          currency: true,
-          category: true,
-          stock: true,
-          sku: true,
-          slug: true,
-        },
-        orderBy: { stock: 'desc' },
-      });
-
-      if (products.length === 0) {
-        return {
-          found: false,
-          message: 'No se encontraron productos con ese criterio en este momento.',
-          products: [],
-        };
-      }
-
-      return {
-        found: true,
-        total: products.length,
-        products: products.map((p) => ({
-          id: p.id,
-          name: p.name,
-          price: new Intl.NumberFormat('es-CO', {
-            style: 'currency',
-            currency: p.currency ?? 'COP',
-            minimumFractionDigits: 0,
-          }).format(p.price),
-          category: p.category as string,
-          stock: p.stock,
-          sku: p.sku ?? null,
-          url: `/products/${p.slug ?? p.id}`,
-        })),
-      };
-    } catch {
-      return { found: false, message: 'Error al consultar el catálogo.', products: [] };
-    }
-  },
+  execute: (params) => searchForAssistant(params),
 };
 
 // ──────────────────────────────────────────────

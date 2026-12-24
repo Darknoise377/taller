@@ -120,12 +120,13 @@ function mapDbProductToClient(p: {
 export async function getProductsForHomeSearch(): Promise<HomeSearchCatalogItem[]> {
   return fromDatabase(async () => {
     const rows = await prisma.product.findMany({
-      select: { id: true, name: true, slug: true, images: true, price: true, category: true, brand: true, tags: true },
+      select: { id: true, name: true, sku: true, slug: true, images: true, price: true, category: true, brand: true, tags: true },
       orderBy: { createdAt: 'desc' },
     });
     return rows.map((p) => ({
       id: p.id,
       name: p.name,
+      sku: p.sku ?? undefined,
       slug: p.slug ?? undefined,
       image: (p.images as string[] | null)?.[0] ?? undefined,
       price: p.price ?? undefined,

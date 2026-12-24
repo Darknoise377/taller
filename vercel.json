@@ -1,11 +1,10 @@
 {
-  "crons": [
-    {
-      "path": "/api/cron/expire-pending-orders",
-      "schedule": "0 6 * * *"
-    }
-  ],
   "schedules": {
+    "expire-pending-orders": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/cron/expire-pending-orders",
+      "requestMethod": "GET"
+    },
     "meli-sync": {
       "schedule": "*/15 * * * *",
       "path": "/api/cron/meli-sync",

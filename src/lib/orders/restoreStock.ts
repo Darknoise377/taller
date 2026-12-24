@@ -12,7 +12,22 @@ export function shouldReleaseStockForStatus(status: OrderStatus): boolean {
   return STOCK_RELEASE_STATUSES.includes(status);
 }
 
+/** Payment links from the panel start like this. They also sell on order: they hold no units until they are paid, and there may be none. */
+export const PANEL_LINK = 'AR-WA-';
+
 type Tx = Prisma.TransactionClient;
+
+/** What an order needs from the shelf, and what the shelf has. */
+export const ORDER_UNITS = {
+  products: { select: { productId: true, quantity: true, product: { select: { stock: true } } } },
+  orderCombos: { select: { comboId: true, quantity: true, combo: { select: { stock: true } } } },
+} satisfies Prisma.OrderSelect;
+
+/** Whether every unit of the order is on sale right now. */
+export function unitsAvailable(order: Prisma.OrderGetPayload<{ select: typeof ORDER_UNITS }>): boolean {
+  return order.products.every((line) => line.product.stock >= line.quantity) &&
+    order.orderCombos.every((line) => line.combo.stock >= line.quantity);
+}
 
 /** Something changed after it was read: nothing was saved and the operation can start again. */
 export class OrderChangedError extends Error {}
@@ -84,18 +99,10 @@ export async function releaseOrderStock(
 export async function holdOrderStock(orderId: number, tx: Tx): Promise<boolean> {
   const order = await tx.order.findUnique({
     where: { id: orderId },
-    select: {
-      stockRestoredAt: true,
-      products: { select: { productId: true, quantity: true, product: { select: { stock: true } } } },
-      orderCombos: { select: { comboId: true, quantity: true, combo: { select: { stock: true } } } },
-    },
+    select: { stockRestoredAt: true, ...ORDER_UNITS },
   });
   if (!order?.stockRestoredAt) return true;
-
-  const available =
-    order.products.every((line) => line.product.stock >= line.quantity) &&
-    order.orderCombos.every((line) => line.combo.stock >= line.quantity);
-  if (!available) return false;
+  if (!unitsAvailable(order)) return false;
 
   for (const line of order.products) {
     const { count } = await tx.product.updateMany({

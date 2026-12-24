@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as React from 'react';
 import { renderToString } from 'react-dom/server';
 import { AppRouterContext, type AppRouterInstance } from 'next/dist/shared/lib/app-router-context.shared-runtime';
@@ -22,4 +23,18 @@ const menu = (address: string) => renderToString(createElement(AppRouterContext.
 test('el servidor escribe el menú de la portada igual que lo verá el teléfono', () => {
   assert.equal(menu('/index'), menu('/'));
   assert.notEqual(menu('/products'), menu('/'));
+});
+
+// The adviser's own button only exists on wide screens: phones open it from the contact buttons.
+test('quien visita desde el teléfono puede abrir el asesor', () => {
+  assert.match(readFileSync('src/components/FloatingButtons.tsx', 'utf8'), /new CustomEvent\(['"]open-ai-chat['"]\)/);
+});
+
+// On a short phone the adviser reaches the top of the screen: under the header, nobody could touch its close button.
+test('en el teléfono el asesor va sobre el encabezado, y el carrito y los filtros sobre el asesor', () => {
+  const layer = (file: string, classes: RegExp) => Number(readFileSync(file, 'utf8').match(classes)?.[1]);
+  const adviser = layer('src/components/chat/frame.ts', /pop-in fixed [^"]*? z-\[?(\d+)/);
+  assert.ok(adviser > layer('src/components/Navbar.tsx', /<header className="[^"]*? z-\[?(\d+)/), 'encabezado');
+  assert.ok(adviser < layer('src/components/CartModal.tsx', /"fixed inset-0 z-\[?(\d+)/), 'carrito');
+  assert.ok(adviser < layer('src/app/products/products-client.tsx', /md:hidden fixed inset-0 z-\[?(\d+)/), 'filtros');
 });

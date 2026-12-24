@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { chatSaleEmail } from '@/lib/email/orderEmails';
+import { PANEL_LINK } from '@/lib/orders/restoreStock';
 import { rejectWithoutPanelSession } from '@/lib/security/panelSession';
 
 export async function POST(req: Request) {
@@ -52,7 +53,7 @@ export async function POST(req: Request) {
     const currency = product.currency || 'COP';
 
     // Generar código de referencia único tipo AR-WA-XXXXX
-    const referenceCode = `AR-WA-${Date.now().toString(36).toUpperCase()}-${Math.random()
+    const referenceCode = `${PANEL_LINK}${Date.now().toString(36).toUpperCase()}-${Math.random()
       .toString(36)
       .slice(2, 6)
       .toUpperCase()}`;

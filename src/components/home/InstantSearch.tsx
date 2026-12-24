@@ -9,49 +9,11 @@ import {
   ArrowTrendingUpIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
-import type { HomeSearchCatalogItem } from '@/lib/seo/searchSuggestions';
+import { loadSuggestions, type Suggestions } from '@/lib/search/suggestions';
 import { makeProductPlaceholder } from '@/lib/placeholder';
 
-const MAX_RESULTS = 8;
 const MAX_RECENT = 5;
-
-interface Suggestions {
-  popular: string[];
-  find: (query: string) => HomeSearchCatalogItem[];
-}
-
-let loading: Promise<Suggestions> | null = null;
-
-/** The product list and the search library arrive when somebody is about to search, not with every visit to the home page. */
-function loadSuggestions(): Promise<Suggestions> {
-  loading ??= Promise.all([
-    import('fuse.js'),
-    fetch('/api/search/catalog').then((res) => {
-      if (!res.ok) throw new Error('No se pudo cargar la lista del buscador');
-      return res.json() as Promise<HomeSearchCatalogItem[]>;
-    }),
-  ]).then(([{ default: Fuse }, products]) => {
-    const fuse = new Fuse(products, {
-      keys: [
-        { name: 'name', weight: 0.5 },
-        { name: 'category', weight: 0.2 },
-        { name: 'brand', weight: 0.2 },
-        { name: 'tags', weight: 0.1 },
-      ],
-      threshold: 0.35,
-      minMatchCharLength: 2,
-    });
-    const terms = products.slice(0, 50).flatMap((p) => [p.brand?.toLowerCase(), p.category?.replace(/_/g, ' ')]);
-    return {
-      popular: Array.from(new Set(terms)).filter((term): term is string => Boolean(term)).slice(0, 8),
-      find: (query: string) => fuse.search(query, { limit: MAX_RESULTS }).map((result) => result.item),
-    };
-  }).catch((error) => {
-    loading = null; // the next attempt starts again
-    throw error;
-  });
-  return loading;
-}
+const NOTHING: ReturnType<Suggestions['find']> = { exact: true, items: [] };
 
 export default function InstantSearch() {
   const [query, setQuery] = useState('');
@@ -75,8 +37,8 @@ export default function InstantSearch() {
     loadSuggestions().then(setSuggestions, () => setFailed(true));
   };
 
-  const results = useMemo(
-    () => (suggestions && query.trim().length >= 2 ? suggestions.find(query) : []),
+  const { exact, items: results } = useMemo(
+    () => (suggestions && query.trim().length >= 2 ? suggestions.find(query) : NOTHING),
     [suggestions, query]
   );
 
@@ -137,7 +99,7 @@ export default function InstantSearch() {
     <div ref={containerRef} className="relative w-full">
       {/* Search Input */}
       <div className={`relative transition-all duration-300 ${isFocused ? 'scale-[1.01]' : ''}`}>
-        <MagnifyingGlassIcon className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 dark:text-white/40 pointer-events-none" />
+        <MagnifyingGlassIcon className="absolute z-10 left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 dark:text-white/40 pointer-events-none" />
         <input
           ref={inputRef}
           value={query}
@@ -190,7 +152,7 @@ export default function InstantSearch() {
             {results.length > 0 && (
               <div className="p-2">
                 <p className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Productos
+                  {exact ? 'Productos' : 'Lo más parecido'}
                 </p>
                 {results.map((item) => (
                   <button

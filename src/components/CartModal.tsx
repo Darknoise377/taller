@@ -91,7 +91,7 @@ export default function CartModal() {
   return (
     <div
       className={
-        "fixed inset-0 z-50 flex justify-end bg-black/60 transition-opacity duration-200 " +
+        "fixed inset-0 z-[60] flex justify-end bg-black/60 transition-opacity duration-200 " +
         (overlayActive ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none")
       }
       onMouseDown={(e) => {

@@ -68,6 +68,8 @@ interface FormInputProps {
   onChange: (e: ChangeEvent<HTMLInputElement>) => void;
   placeholder?: string;
   type?: string;
+  /** What the phone or the browser fills in from what it knows about the person. */
+  autoComplete: string;
   required?: boolean;
   className?: string;
   pattern?: string;
@@ -81,6 +83,7 @@ const FormInput: React.FC<FormInputProps> = ({
   onChange,
   placeholder,
   type = 'text',
+  autoComplete,
   required = false,
   className = '',
   pattern,
@@ -94,6 +97,7 @@ const FormInput: React.FC<FormInputProps> = ({
       id={name}
       name={name}
       type={type}
+      autoComplete={autoComplete}
       value={value}
       onChange={onChange}
       placeholder={placeholder || `Escribe tu ${label.toLowerCase()}...`}
@@ -138,9 +142,7 @@ const CheckoutPage: React.FC = () => {
     error: string | null;
   }>({ loading: false, error: null });
 
-  // --- Stock reservation: availability check + countdown ---
   const [stockWarnings, setStockWarnings] = useState<string[]>([]);
-  const [countdownSeconds, setCountdownSeconds] = useState(15 * 60);
 
   const freeShippingThreshold = shippingConfig.freeShippingThreshold;
   const productAndComboTotal = cartTotal + comboTotal;
@@ -262,16 +264,6 @@ const CheckoutPage: React.FC = () => {
       })
       .catch(() => {});
   }, [isCartLoaded, items]);
-
-  // 15-minute countdown to encourage completing the purchase
-  useEffect(() => {
-    if (!isCartLoaded || totalItems === 0) return;
-    setCountdownSeconds(15 * 60);
-    const interval = setInterval(() => {
-      setCountdownSeconds((t) => (t > 0 ? t - 1 : 0));
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [isCartLoaded, totalItems]);
 
   // --- Handlers ---
 
@@ -509,6 +501,7 @@ const CheckoutPage: React.FC = () => {
                   <FormInput
                     label="Nombre Completo"
                     name="fullName"
+                    autoComplete="name"
                     value={shippingInfo.fullName}
                     onChange={handleShippingChange}
                     required
@@ -517,6 +510,7 @@ const CheckoutPage: React.FC = () => {
                   <FormInput
                     label="Correo Electrónico"
                     name="email"
+                    autoComplete="email"
                     type="email"
                     value={shippingInfo.email}
                     onChange={handleShippingChange}
@@ -525,6 +519,7 @@ const CheckoutPage: React.FC = () => {
                   <FormInput
                     label="Teléfono"
                     name="phone"
+                    autoComplete="tel"
                     type="tel"
                     value={shippingInfo.phone}
                     onChange={handleShippingChange}
@@ -533,6 +528,7 @@ const CheckoutPage: React.FC = () => {
                   <FormInput
                     label="Dirección"
                     name="address"
+                    autoComplete="address-line1"
                     value={shippingInfo.address}
                     onChange={handleShippingChange}
                     required
@@ -547,6 +543,7 @@ const CheckoutPage: React.FC = () => {
                     <select
                       id="select-state"
                       name="state"
+                      autoComplete="address-level1"
                       value={shippingInfo.state}
                       onChange={handleShippingChange}
                       required
@@ -569,6 +566,7 @@ const CheckoutPage: React.FC = () => {
                     <select
                       id="select-city"
                       name="city"
+                      autoComplete="address-level2"
                       value={shippingInfo.city}
                       onChange={handleShippingChange}
                       required
@@ -587,6 +585,7 @@ const CheckoutPage: React.FC = () => {
                   <FormInput
                     label="Código Postal (Opcional)"
                     name="zipCode"
+                    autoComplete="postal-code"
                     value={shippingInfo.zipCode}
                     onChange={handleShippingChange}
                   />
@@ -616,29 +615,6 @@ const CheckoutPage: React.FC = () => {
                 <h2 className="text-2xl font-bold text-gray-900 dark:text-slate-100 mb-4 border-b border-gray-200 dark:border-slate-800 pb-3">
                   Resumen del Pedido
                 </h2>
-
-                {/* Countdown timer */}
-                {(() => {
-                  const min = Math.floor(countdownSeconds / 60);
-                  const sec = countdownSeconds % 60;
-                  return countdownSeconds > 0 ? (
-                    <div className="mb-3 flex items-center gap-2 text-xs bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700/40 text-amber-700 dark:text-amber-400 rounded-lg px-3 py-2">
-                      <svg className="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6l4 2m-4-8a9 9 0 100 18A9 9 0 0012 3z" /></svg>
-                      <span>
-                        Completa tu pedido en{' '}
-                        <strong>
-                          {min}:{sec.toString().padStart(2, '0')}
-                        </strong>{' '}
-                        para asegurar tu stock
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="mb-3 flex items-center gap-2 text-xs bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-700/40 text-red-700 dark:text-red-400 rounded-lg px-3 py-2">
-                      <svg className="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" /></svg>
-                      <span>Tiempo de reserva expirado. Verifica disponibilidad antes de continuar.</span>
-                    </div>
-                  );
-                })()}
 
                 {/* Lista de Items (de V1, sin cambios) */}
                 <div className="max-h-72 sm:max-h-80 overflow-y-auto">
@@ -690,6 +666,7 @@ const CheckoutPage: React.FC = () => {
                     <input
                       type="text"
                       id="promo-code"
+                      autoComplete="off"
                       value={inputCode}
                       onChange={(e) =>
                         setInputCode(e.target.value.toUpperCase())
@@ -852,6 +829,9 @@ const CheckoutPage: React.FC = () => {
                     ? 'Procesando...'
                     : 'Pagar con Wompi'}
                 </button>
+                <p className="mt-3 text-center text-sm text-gray-600 dark:text-slate-400">
+                  Al pulsar el botón apartamos tus productos durante una hora para que termines el pago.
+                </p>
 
                 {/* Trust badges */}
                 <div className="mt-6 pt-4 border-t border-gray-200 dark:border-slate-700">

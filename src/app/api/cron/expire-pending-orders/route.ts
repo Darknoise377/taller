@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { expireStalePendingWompiOrders } from '@/lib/orders/expirePendingOrders';
-import { bulkSyncAutoSchedule } from '@/lib/meli/sync';
+import { drainMeliJobs } from '@/lib/meli/jobs';
 
 function isAuthorized(req: NextRequest): boolean {
   const secret = process.env.CRON_SECRET;
@@ -12,10 +12,8 @@ function isAuthorized(req: NextRequest): boolean {
 }
 
 /**
- * GET /api/cron/expire-pending-orders
- * Vercel Cron (Single free cron for Hobby plan):
- * 1. Cancels stale WOMPI PENDING orders and restores local stock.
- * 2. Automatically syncs pending/modified products and combos with MeLi, and pulls new orders.
+ * GET /api/cron/expire-pending-orders (vercel.json, every 15 minutes)
+ * Cancels the orders that nobody paid and puts their units back on sale, also in Mercado Libre.
  */
 export async function GET(req: NextRequest) {
   if (!isAuthorized(req)) {
@@ -23,25 +21,11 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const wompiResult = await expireStalePendingWompiOrders();
+    const result = await expireStalePendingWompiOrders();
+    // What fails here stays queued for meli-sync.
+    await drainMeliJobs().catch((error) => console.warn('[cron/expire-pending-orders] Mercado Libre queda para después:', error));
 
-    // Also run MeLi auto-sync during this scheduled job
-    let meliSyncResult: unknown = null;
-    try {
-      meliSyncResult = await bulkSyncAutoSchedule();
-    } catch (meliErr) {
-      console.warn('[cron/expire-pending-orders] MeLi sync warning:', meliErr);
-    }
-
-    return NextResponse.json(
-      {
-        ok: true,
-        ...wompiResult,
-        meliSync: meliSyncResult,
-        expireHours: process.env.PENDING_WOMPI_ORDER_EXPIRE_HOURS ?? 48,
-      },
-      { status: 200 },
-    );
+    return NextResponse.json({ ok: true, ...result });
   } catch (error) {
     console.error('[cron/expire-pending-orders]', error);
     return NextResponse.json({ message: 'Error interno' }, { status: 500 });

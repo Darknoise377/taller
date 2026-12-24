@@ -11,6 +11,7 @@ import { getBaseUrl, getBaseUrlAsUrl } from "@/lib/site";
 import { SITE_NAME, SITE_DESCRIPTION, SITE_KEYWORDS } from "@/lib/seo/brand";
 import { DEFAULT_SHIPPING_CONFIG, colombiaDay } from "@/config/shippingRates";
 import { getShippingConfig } from "@/lib/store/getShippingConfig";
+import { getStoreCategories } from "@/lib/store/getStoreCategories";
 
 // Every page knows the day it was written: none may keep a finished campaign for long.
 export const revalidate = 3600;
@@ -126,10 +127,13 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const shipping = await getShippingConfig().catch((error) => {
-    console.error("Error loading store settings:", error);
-    return DEFAULT_SHIPPING_CONFIG;
-  });
+  const [shipping, categories] = await Promise.all([
+    getShippingConfig().catch((error) => {
+      console.error("Error loading store settings:", error);
+      return DEFAULT_SHIPPING_CONFIG;
+    }),
+    getStoreCategories(),
+  ]);
 
 return (
     <html lang="es" suppressHydrationWarning>
@@ -155,7 +159,7 @@ return (
             type="application/ld+json"
             dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }}
           />
-          <RouteShell shipping={shipping} today={colombiaDay()}>{children}</RouteShell>
+          <RouteShell shipping={shipping} categories={categories} today={colombiaDay()}>{children}</RouteShell>
           <Toaster position="top-center" richColors closeButton />
           {process.env.NODE_ENV === 'production' && <SpeedInsights />}
           {process.env.NODE_ENV === 'production' && <Analytics />}

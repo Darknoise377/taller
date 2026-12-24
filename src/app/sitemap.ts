@@ -2,7 +2,7 @@ import type { MetadataRoute } from 'next';
 import { prisma } from '@/lib/prisma';
 import { getBaseUrl } from '@/lib/site';
 import { getComboSlugsForSitemap } from '@/lib/seo/queries';
-import { PRODUCT_CATEGORIES } from '@/constants/productCategories';
+import { getStoreCategories } from '@/lib/store/getStoreCategories';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 3600; // regenerar cada hora en runtime
@@ -22,7 +22,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${baseUrl}/terms`, changeFrequency: 'yearly', priority: 0.3, lastModified: new Date() },
   ];
 
-  const categoryRoutes: MetadataRoute.Sitemap = PRODUCT_CATEGORIES.map((category) => ({
+  const categoryRoutes: MetadataRoute.Sitemap = (await getStoreCategories()).map((category) => ({
     url: `${baseUrl}/products/category/${category}`,
     changeFrequency: 'weekly' as const,
     priority: 0.75,

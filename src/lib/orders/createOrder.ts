@@ -2,7 +2,7 @@ import { PaymentMethod, type Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { estimateShippingWithConfig } from '@/config/shippingRates';
 import { orderForEmail, sendOrderCreatedEmail } from '@/lib/email/orderEmails';
-import { buildWompiCheckoutUrl } from '@/lib/payments/wompi';
+import { payLink } from '@/lib/payments/wompi';
 import { applyFlashSalesToProducts } from '@/lib/store/productPrices';
 import { getShippingConfig } from '@/lib/store/getShippingConfig';
 import { calculateDiscountedTotal, clampPercentage, normalizeAmount } from '@/utils/formatCurrency';
@@ -67,7 +67,6 @@ export type CreatedOrder = Prisma.OrderGetPayload<{
 
 export type CreateOrderResult = {
   order: CreatedOrder;
-  wompiPaymentUrl?: string;
 };
 
 const orderInclude = {
@@ -162,7 +161,7 @@ export function toAssistantOrderResult(
   result: CreateOrderResult,
   paymentMethod: PaymentMethod,
 ): AssistantOrderResult {
-  const { order, wompiPaymentUrl } = result;
+  const { order } = result;
   const totalFormatted = new Intl.NumberFormat('es-CO', {
     style: 'currency',
     currency: order.currency,
@@ -174,7 +173,7 @@ export function toAssistantOrderResult(
     referenceCode: order.referenceCode,
     total: totalFormatted,
     paymentMethod: paymentMethod === 'WOMPI' ? 'Pago online (Wompi)' : 'Contraentrega',
-    wompiPaymentUrl,
+    wompiPaymentUrl: payLink(order.referenceCode),
   };
 }
 
@@ -463,20 +462,8 @@ export async function createOrderWithStock(input: CreateOrderInput): Promise<Cre
     }
   }
 
-  const wompiPaymentUrl =
-    input.paymentMethod === 'WOMPI'
-      ? buildWompiCheckoutUrl({
-          referenceCode: order.referenceCode,
-          total: order.total,
-          currency: order.currency,
-          customerEmail: order.customerEmail,
-          customerName: order.customerName,
-          phone: order.phone,
-        })
-      : undefined;
-
   // A serverless shutdown cannot lose work already committed with the sale.
   void drainMeliJobs(6).catch(err => console.warn('[createOrder] MeLi pendiente de sincronización', err));
 
-  return { order, wompiPaymentUrl };
+  return { order };
 }

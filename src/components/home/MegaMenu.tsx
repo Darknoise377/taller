@@ -7,8 +7,8 @@ import {
   ChevronDownIcon,
   Squares2X2Icon,
 } from '@heroicons/react/24/outline';
+import { useStoreCategories } from '@/hooks/useStoreCategories';
 import {
-  PRODUCT_CATEGORIES,
   PRODUCT_CATEGORY_LABELS,
   PRODUCT_CATEGORY_DESCRIPTIONS,
   type ProductCategory,
@@ -32,6 +32,7 @@ const CATEGORY_IMAGES: Partial<Record<ProductCategory, string>> = {
 };
 
 export default function MegaMenu() {
+  const categories = useStoreCategories();
   const [isOpen, setIsOpen] = useState(false);
   const [hoveredCategory, setHoveredCategory] = useState<ProductCategory | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -67,8 +68,8 @@ export default function MegaMenu() {
   };
 
   // Split categories into 2 columns
-  const leftCategories = PRODUCT_CATEGORIES.slice(0, Math.ceil(PRODUCT_CATEGORIES.length / 2));
-  const rightCategories = PRODUCT_CATEGORIES.slice(Math.ceil(PRODUCT_CATEGORIES.length / 2));
+  const leftCategories = categories.slice(0, Math.ceil(categories.length / 2));
+  const rightCategories = categories.slice(leftCategories.length);
 
   return (
     <div

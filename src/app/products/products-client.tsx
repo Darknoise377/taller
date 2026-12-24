@@ -13,11 +13,11 @@ import {
 
 import type { Product as ProductType } from "@/types/product";
 import {
-  PRODUCT_CATEGORIES,
   catalogHref,
   getProductCategoryDescription,
   getProductCategoryLabel,
 } from "@/constants/productCategories";
+import { useStoreCategories } from "@/hooks/useStoreCategories";
 import { ProductCard } from "../../components/ProductCard";
 
 // --- Constants ---
@@ -87,6 +87,8 @@ export default function ProductsClient({
   const [leaving, startLeaving] = useTransition();
   const [products, setProducts] = useState<ProductType[]>(initialProducts ?? []);
   const [totalCount, setTotalCount] = useState<number>(initialTotal ?? initialProducts?.length ?? 0);
+  const [onlyAlike, setOnlyAlike] = useState(false);
+  const categories = useStoreCategories();
   const [page, setPage] = useState<number>(1);
   const [loading, setLoading] = useState<boolean>(false);
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
@@ -160,7 +162,8 @@ export default function ProductsClient({
         if (selectedCategory && selectedCategory !== "all") params.set("category", selectedCategory);
         if (selectedSize && selectedSize !== "all") params.set("size", selectedSize);
         if (selectedColor && selectedColor !== "all") params.set("color", selectedColor);
-        params.set("sort", sortBy === "relevance" ? "newest" : sortBy);
+        const searching = Boolean(debouncedSearchTerm) || debouncedModel !== "all";
+        params.set("sort", sortBy === "relevance" && !searching ? "newest" : sortBy);
         if (minPrice) params.set("minPrice", minPrice);
         if (maxPrice) params.set("maxPrice", maxPrice);
         params.set("page", String(p));
@@ -190,6 +193,8 @@ export default function ProductsClient({
 
         if (typeof data.total === "number") {
           setTotalCount(data.total);
+          const alike = data.exact === false && data.total > 0;
+          setOnlyAlike(alike);
           const query = (debouncedSearchTerm || (debouncedModel === "all" ? "" : debouncedModel)).trim();
           const key = query.length >= 2 ? params.toString() : '';
           if (!append && lastLoggedSearch.current !== key) {
@@ -197,7 +202,8 @@ export default function ProductsClient({
             if (key) void fetch('/api/analytics/search', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ query, results: data.total }),
+              // The panel counts as «sin resultados» what they look for and the store does not have.
+              body: JSON.stringify({ query, results: alike ? 0 : data.total }),
             }).catch(() => {});
           }
         }
@@ -287,6 +293,7 @@ export default function ProductsClient({
   const handlePriceChange = (min: string, max: string) => updateURLParams({ minPrice: min, maxPrice: max });
 
   const visibleProducts = products;
+  const wanted = [searchTerm, selectedModel === "all" ? "" : selectedModel].join(" ").trim();
 
   const uniqueSizes = useMemo(
     () => Array.from(new Set(products.flatMap((p) => p.sizes ?? []))).filter(Boolean),
@@ -316,6 +323,7 @@ export default function ProductsClient({
     () => (selectedCategory !== "all" ? getProductCategoryLabel(selectedCategory) : null),
     [selectedCategory]
   );
+  const missing = wanted || selectedCategoryLabel;
   const selectedCategoryDescription = useMemo(
     () => (selectedCategory !== "all" ? getProductCategoryDescription(selectedCategory) : null),
     [selectedCategory]
@@ -381,7 +389,7 @@ export default function ProductsClient({
             >
               Todos
             </button>
-            {PRODUCT_CATEGORIES.map((cat) => (
+            {categories.map((cat) => (
               <button
                 key={cat}
                 type="button"
@@ -472,6 +480,13 @@ export default function ProductsClient({
           </div>
         )}
 
+        {!loading && onlyAlike && (
+          <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-100">
+            <p>Nada coincide con todo lo que escribiste. Esto es lo más parecido: revisa que sirva para tu moto.</p>
+            <AskByWhatsApp wanted={wanted} />
+          </div>
+        )}
+
         {/* Pillar 3: Initial skeleton */}
         {loading && products.length === 0 && <SkeletonGrid count={8} />}
 
@@ -536,8 +551,9 @@ export default function ProductsClient({
               </div>
               <p className="text-xl font-black text-slate-800 dark:text-slate-200">Sin resultados</p>
               <p className="text-slate-500 dark:text-slate-400 mt-2 max-w-sm text-sm leading-relaxed">
-                Prueba cambiando los filtros o el término de búsqueda.
+                {missing ? "Escríbenos por WhatsApp y te ayudamos a encontrarlo." : "Prueba cambiando los filtros."}
               </p>
+              {missing && <div className="mt-6"><AskByWhatsApp wanted={missing} /></div>}
               {areFiltersActive && (
                 <button
                   onClick={handleResetFilters}
@@ -557,7 +573,7 @@ export default function ProductsClient({
             <button
               type="button"
               aria-label="Cerrar filtros"
-              className="fade-in md:hidden fixed inset-0 z-50 bg-black/50"
+              className="fade-in md:hidden fixed inset-0 z-[60] bg-black/50"
               onClick={() => setShowMobileFilters(false)}
             />
             <div
@@ -610,6 +626,19 @@ export default function ProductsClient({
           </>
         )}
     </div>
+  );
+}
+
+function AskByWhatsApp({ wanted }: { wanted: string }) {
+  return (
+    <a
+      href={`https://wa.me/573015271104?text=${encodeURIComponent(`Hola, busco «${wanted}» y no lo encuentro en la página. ¿Lo tienen?`)}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex min-h-[44px] items-center rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-emerald-800"
+    >
+      Preguntar por WhatsApp
+    </a>
   );
 }
 

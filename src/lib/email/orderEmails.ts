@@ -2,6 +2,7 @@ import { Resend } from "resend";
 import { OrderStatus, PaymentMethod, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { absoluteUrl } from "@/lib/seo/urls";
+import { payLink } from "@/lib/payments/wompi";
 
 // ── Resend client ────────────────────────────────────────────────────────────
 
@@ -258,7 +259,7 @@ function buildConfirmationEmail(order: BaseOrderForEmail): string {
     </div>
     <p style="margin:0 0 4px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#64748b;">TALLER DE MOTOS A&amp;R</p>
     <h1 style="margin:0;font-size:24px;font-weight:700;color:#0f172a;">${isContraentrega ? "¡Pedido registrado!" : isPaid ? "¡Gracias por tu compra!" : "¡Pedido recibido!"}</h1>
-    <p style="margin:8px 0 0;color:#64748b;font-size:14px;">${isContraentrega ? "Hemos registrado tu pedido con pago contraentrega." : isPaid ? "Tu pago fue confirmado. ¡Pronto tendrás tu pedido!" : "Recibimos tu orden. El pago está pendiente de confirmación en Wompi."}</p>
+    <p style="margin:8px 0 0;color:#64748b;font-size:14px;">${isContraentrega ? "Hemos registrado tu pedido con pago contraentrega." : isPaid ? "Tu pago fue confirmado. ¡Pronto tendrás tu pedido!" : "Recibimos tu orden y apartamos tus productos durante una hora mientras haces el pago."}</p>
   </div>
   <div style="background:white;border-radius:16px;padding:28px;box-shadow:0 1px 3px rgba(0,0,0,.08);margin-bottom:20px;">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:20px;flex-wrap:wrap;gap:8px;">
@@ -328,6 +329,11 @@ function buildStatusEmail(params: StatusChangedPayload): string {
       </div>`
     : "";
 
+  const retryBlock = newStatus === "DECLINED" && order.paymentMethod === "WOMPI"
+    ? `<p style="margin:0 0 18px;font-size:14px;color:#475569;">Puedes intentar el pago otra vez, con el mismo medio o con otro, mientras queden unidades.</p>
+       <a href="${payLink(order.referenceCode)}" style="display:inline-block;padding:13px 28px;border-radius:12px;background:#0A2A66;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;">Intentar el pago otra vez</a>`
+    : "";
+
   return `<!DOCTYPE html>
 <html lang="es">
 <head><meta charset="UTF-8"></head>
@@ -346,6 +352,7 @@ function buildStatusEmail(params: StatusChangedPayload): string {
       <span style="font-size:20px;font-weight:700;color:${s.color};">${s.emoji} ${s.label}</span>
     </div>
     ${trackingBlock}
+    ${retryBlock}
   </div>
   <div style="text-align:center;margin-top:24px;color:#94a3b8;font-size:12px;">
     <p>© ${new Date().getFullYear()} Taller de Motos A&amp;R.</p>

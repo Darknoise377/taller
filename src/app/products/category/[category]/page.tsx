@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import ProductsClient from '../../products-client';
 import { getCatalogProducts } from '@/lib/seo/queries';
+import { getStoreCategories } from '@/lib/store/getStoreCategories';
 import { getProductCategoryLabel, isProductCategory, getProductCategoryDescription } from '@/constants/productCategories';
 import { getBaseUrl } from '@/lib/site';
 import { SITE_NAME } from '@/lib/seo/brand';
@@ -23,7 +24,10 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     return { title: 'Categoría no encontrada' };
   }
   const label = getProductCategoryLabel(category);
+  const empty = !(await getStoreCategories()).includes(category);
   return {
+    // It stays open for old links, but Google does not offer it.
+    robots: empty ? { index: false, follow: true } : undefined,
     title: `${label} para moto`,
     description: `Compra ${label.toLowerCase()} para moto con stock visible y envíos a Colombia. ${SITE_NAME}, La Ceja.`,
     alternates: { canonical: `/products/category/${category}` },

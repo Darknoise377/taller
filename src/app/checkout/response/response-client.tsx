@@ -30,10 +30,17 @@ const STEPS_PENDING = [
   { emoji: "🎉", label: "¡Entregado!", done: false },
 ];
 
+/** The order is not paid and nothing is on its way. */
+const UNPAID = {
+  DECLINED: { title: "Pago rechazado", text: "Tu pedido sigue guardado. Puedes intentarlo otra vez, con el mismo medio de pago o con otro, mientras queden unidades.", pay: "Intentar el pago otra vez" },
+  WAITING: { title: "Tu pedido está sin pagar", text: "Puedes pagarlo ahora, mientras queden unidades.", pay: "Pagar ahora" },
+  SOLD_OUT: { title: "Ya no quedan unidades", text: "Lo que pediste se agotó y por eso no abrimos el pago. Escríbenos y te ayudamos a encontrar una opción.", pay: null },
+} as const;
+
 export default function ResponseClient() {
   const searchParams = useSearchParams();
 
-  const [status, setStatus] = useState<ReturnStatus>("UNKNOWN");
+  const [status, setStatus] = useState<ReturnStatus | keyof typeof UNPAID>("UNKNOWN");
   const [loading, setLoading] = useState(true);
 
   const referenceCode = useMemo(() => searchParams?.get("referenceCode"), [searchParams]);
@@ -43,7 +50,10 @@ export default function ResponseClient() {
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
-    if (transactionId && referenceCode) {
+    if (searchParams?.get("agotado")) {
+      setStatus("SOLD_OUT");
+      setLoading(false);
+    } else if (transactionId && referenceCode) {
       // ── Flujo Wompi: verificación server-side ──────────────────────────────
       // Un pago por transferencia puede confirmarse después de que el comprador regresa: se pregunta durante un minuto.
       const check = async (attempt: number) => {
@@ -82,7 +92,8 @@ export default function ResponseClient() {
         fetch(`/api/orders/status/${encodeURIComponent(referenceCode)}`, { cache: "no-store" })
           .then((res) => (res.ok ? res.json() : null))
           .then((data) => {
-            if (data?.status) setStatus(data.status === "SHIPPED" ? "APPROVED" : (data.status as ReturnStatus));
+            if (data?.payable) setStatus(data.status === "DECLINED" ? "DECLINED" : "WAITING");
+            else if (data?.status) setStatus(data.status === "SHIPPED" ? "APPROVED" : (data.status as ReturnStatus));
           })
           .catch(() => {})
           .finally(() => setLoading(false));
@@ -181,21 +192,29 @@ export default function ResponseClient() {
         );
 
       case "DECLINED":
+      case "WAITING":
+      case "SOLD_OUT": {
+        const { title, text, pay } = UNPAID[status];
+        const waiting = status === "WAITING";
+        const Icon = waiting ? ClockIcon : XCircleIcon;
         return (
           <div className="text-center">
-            <div className="w-20 h-20 bg-red-100 dark:bg-red-900/30 rounded-full flex items-center justify-center mx-auto mb-4">
-              <XCircleIcon className="w-12 h-12 text-red-600 dark:text-red-400" />
+            <div className={`w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-4 ${waiting ? "bg-yellow-100 dark:bg-yellow-900/30" : "bg-red-100 dark:bg-red-900/30"}`}>
+              <Icon className={`w-12 h-12 ${waiting ? "text-yellow-600 dark:text-yellow-400" : "text-red-600 dark:text-red-400"}`} />
             </div>
-            <h1 className="text-2xl font-bold text-red-700 dark:text-red-400 mb-2">
-              Pago rechazado
-            </h1>
-            <p className="text-slate-600 dark:text-slate-300 text-sm mb-2">
-              La orden{" "}
-              <span className="font-semibold">#{referenceCode}</span> no pudo ser procesada.
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-1">{title}</h1>
+            <p className="text-slate-600 dark:text-slate-300 text-sm mb-4 break-words">
+              Orden <span className="font-semibold">#{referenceCode}</span>
             </p>
-            <p className="text-slate-500 dark:text-slate-400 text-sm mb-6">
-              Por favor intenta nuevamente o usa otro método de pago.
-            </p>
+            <p className="text-slate-600 dark:text-slate-300 text-sm mb-6">{text}</p>
+            {pay && referenceCode && (
+              <a
+                href={`/api/wompi/redirect?ref=${encodeURIComponent(referenceCode)}`}
+                className="flex min-h-[48px] items-center justify-center w-full bg-[#0A2A66] dark:bg-[#2E5FA7] text-white px-5 py-3 rounded-xl text-base font-semibold hover:opacity-90 transition mb-3"
+              >
+                {pay}
+              </a>
+            )}
             <a
               href={whatsappUrl}
               target="_blank"
@@ -210,6 +229,7 @@ export default function ResponseClient() {
             </a>
           </div>
         );
+      }
 
       case "PENDING":
         return (

@@ -29,14 +29,14 @@ export async function GET() {
 
   const wompiConfigured = Boolean(
     process.env.WOMPI_PUBLIC_KEY &&
-      process.env.WOMPI_INTEGRITY_SECRET
+      process.env.WOMPI_INTEGRITY_SECRET &&
+      process.env.WOMPI_EVENTS_SECRET &&
+      process.env.WOMPI_PRIVATE_KEY
   );
 
-  const smtpConfigured = Boolean(
-    process.env.SMTP_HOST &&
-      process.env.SMTP_USER &&
-      process.env.SMTP_PASS &&
-      process.env.SMTP_FROM
+  const emailConfigured = Boolean(
+    process.env.RESEND_API_KEY &&
+      process.env.RESEND_FROM_EMAIL
   );
 
   const ok = database === 'up';
@@ -51,7 +51,7 @@ export async function GET() {
         cloudinary: cloudinaryConfigured ? 'configured' : 'missing-config',
         payu: payuConfigured ? 'configured' : 'missing-config',
         wompi: wompiConfigured ? 'configured' : 'missing-config',
-        smtp: smtpConfigured ? 'configured' : 'missing-config',
+        email: emailConfigured ? 'configured' : 'missing-config',
       },
     },
     {

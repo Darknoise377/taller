@@ -843,8 +843,7 @@ useEffect(() => {
                 icon={<ShopOutlined style={{ color: '#0284c7', fontSize: 15 }} />}
                 onClick={(e) => {
                   e.stopPropagation();
-                  const targetUrl = record.slug ? `/producto/${record.slug}` : `/search?q=${encodeURIComponent(record.name)}`;
-                  window.open(targetUrl, '_blank', 'noopener,noreferrer');
+                  window.open(`/products/${record.slug ?? record.id}`, '_blank', 'noopener,noreferrer');
                 }}
               />
             </Tooltip>

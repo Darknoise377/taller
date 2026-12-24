@@ -15,6 +15,8 @@ interface TrackedOrder {
   referenceCode: string;
   status: OrderStatus;
   updatedAt: string;
+  /** Whether it can still be paid online. */
+  payable?: boolean;
 }
 
 const STATUS_CONFIG: Record<
@@ -228,8 +230,22 @@ export default function SeguimientoPage() {
 
             {isStopped && (
               <p className="text-sm text-red-500 dark:text-red-400 bg-red-50 dark:bg-red-900/20 rounded-xl px-4 py-3">
-                {result.status === "DECLINED" ? "El pago de este pedido fue rechazado." : "Este pedido fue cancelado."} Si tienes dudas, contáctanos por WhatsApp.
+                {result.status === "DECLINED" ? "El pago de este pedido fue rechazado." : result.payable ? "Este pedido se canceló sin recibir el pago." : "Este pedido fue cancelado."}{" "}
+                {result.payable ? "Puedes pagarlo ahora si todavía quedan unidades." : "Si tienes dudas, contáctanos por WhatsApp."}
               </p>
+            )}
+
+            {result.status === "PENDING" && !result.payable && (
+              <p className="text-sm text-slate-600 dark:text-slate-300">Tu pago está en camino. Te avisamos por correo cuando se confirme.</p>
+            )}
+
+            {result.payable && (
+              <a
+                href={`/api/wompi/redirect?ref=${encodeURIComponent(result.referenceCode)}`}
+                className="flex min-h-[48px] items-center justify-center rounded-xl bg-[#0A2A66] dark:bg-[#2E5FA7] px-4 py-3 text-base font-semibold text-white transition-opacity hover:opacity-90"
+              >
+                {result.status === "DECLINED" ? "Intentar el pago otra vez" : "Pagar ahora"}
+              </a>
             )}
 
             {/* Last update */}

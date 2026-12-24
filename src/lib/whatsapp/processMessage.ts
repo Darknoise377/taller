@@ -12,8 +12,7 @@ import {
   generateBrandedReferenceCode,
   CreateOrderError,
 } from '@/lib/orders/createOrder';
-import { calculateDisplayPrices, formatCurrency } from '@/utils/formatCurrency';
-
+import { searchForAssistant, type AssistantSearch } from '@/lib/search/findProducts';
 
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL ?? 'https://www.motoservicioayr.com';
 
@@ -98,21 +97,6 @@ const searchParamsSchema = z.object({
 });
 
 type SearchParams = z.infer<typeof searchParamsSchema>;
-
-type SearchResult = {
-  found: boolean;
-  message?: string;
-  total?: number;
-  products: Array<{
-    id: string;
-    name: string;
-    price: string;
-    category: string;
-    stock: number;
-    sku: string | null;
-    url: string;
-  }>;
-};
 
 // ── createOrder ─────────────────────────────────────────────────────────────
 
@@ -206,96 +190,10 @@ export function makeCreateOrderTool(sessionId: number): Tool<CreateOrderParams, 
 
 // ── searchProducts ────────────────────────────────────────────────────────────
 
-export const searchProductsTool: Tool<SearchParams, SearchResult> = {
+export const searchProductsTool: Tool<SearchParams, AssistantSearch> = {
   description: 'Busca productos en el catálogo de la tienda. Úsalo siempre que el cliente pregunte por un repuesto.',
   inputSchema: searchParamsSchema,
-  execute: async ({ query, category, maxResults }: SearchParams): Promise<SearchResult> => {
-    const limit = maxResults ?? 3;
-    const words = query.toLowerCase().split(/\s+/).filter((w) => w.length > 2);
-    const singulars = words.map((w) => (w.endsWith('s') ? w.slice(0, -1) : w));
-    const allTerms = [...new Set([...words, ...singulars])];
-
-    try {
-      const products = await prisma.product.findMany({
-        where: {
-          stock: { gt: 0 },
-          AND: [
-            {
-              OR: [
-                { name: { contains: query, mode: 'insensitive' } },
-                { description: { contains: query, mode: 'insensitive' } },
-                ...allTerms.map((t) => ({ name: { contains: t, mode: 'insensitive' as const } })),
-                ...allTerms.map((t) => ({ description: { contains: t, mode: 'insensitive' as const } })),
-                ...(allTerms.length > 0 ? [{ tags: { hasSome: allTerms } }] : []),
-              ],
-            },
-            ...(category ? [{ category: category as never }] : []),
-          ],
-        },
-        take: limit,
-        select: { id: true, name: true, price: true, currency: true, category: true, stock: true, sku: true, slug: true },
-        orderBy: { stock: 'desc' },
-      });
-
-      if (products.length === 0) {
-        return { found: false, message: 'No se encontraron productos con ese criterio.', products: [] };
-      }
-
-      // Aplicar Flash Sales activas
-      const now = new Date();
-      const activeFlashSales = await prisma.flashSale.findMany({
-        where: {
-          isActive: true,
-          startTime: { lte: now },
-          OR: [{ endTime: null }, { endTime: { gte: now } }],
-        },
-        select: {
-          discount: true,
-          mode: true,
-          targetPrice: true,
-          appliesTo: true,
-          targetCategories: true,
-          targetProductIds: true,
-        },
-      });
-
-      return {
-        found: true,
-        total: products.length,
-        products: products.map((p) => {
-          let displayPrice = p.price;
-          for (const sale of activeFlashSales) {
-            let applies = false;
-            if (sale.appliesTo === 'ALL') applies = true;
-            else if (sale.appliesTo === 'CATEGORY' && sale.targetCategories.includes(p.category as string)) applies = true;
-            else if (sale.appliesTo === 'PRODUCT' && sale.targetProductIds.includes(p.id)) applies = true;
-
-            if (applies) {
-              const result = calculateDisplayPrices({
-                basePrice: p.price,
-                discountPercentage: sale.discount,
-                mode: sale.mode,
-                targetPrice: sale.targetPrice,
-              });
-              displayPrice = result.displayPrice;
-              break;
-            }
-          }
-          return {
-            id: p.id,
-            name: p.name,
-            price: formatCurrency(displayPrice, (p.currency ?? 'COP') as 'COP'),
-            category: p.category as string,
-            stock: p.stock,
-            sku: p.sku ?? null,
-            url: `${BASE_URL}/products/${p.slug ?? p.id}`,
-          };
-        }),
-      };
-    } catch {
-      return { found: false, message: 'Error al consultar el catálogo.', products: [] };
-    }
-  },
+  execute: (params) => searchForAssistant(params, BASE_URL),
 };
 
 // Few-shot examples: teach the model the correct patterns for introduction,
