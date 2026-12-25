@@ -4,6 +4,7 @@ import ComboDetailClient from './combo-detail-client';
 import { getComboBySlugForSeo } from '@/lib/seo/queries';
 import { getBaseUrl } from '@/lib/site';
 import { SITE_NAME } from '@/lib/seo/brand';
+import { sharePicture } from '@/lib/seo/share';
 import { toAbsoluteImageUrl } from '@/lib/seo/urls';
 
 export const revalidate = 600;
@@ -37,15 +38,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       url: `/combos/${combo.slug}`,
       type: 'website',
       locale: 'es_CO',
-      images: image
-        ? [{ url: toAbsoluteImageUrl(image), width: 1200, height: 630, alt: combo.name }]
-        : undefined,
+      images: [sharePicture(image, combo.name)],
     },
     twitter: {
       card: 'summary_large_image',
       title: combo.name,
       description,
-      images: image ? [toAbsoluteImageUrl(image)] : undefined,
     },
   };
 }

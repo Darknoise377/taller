@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ChevronRightIcon } from "@heroicons/react/24/outline";
 
 import { SITE_NAME } from '@/lib/seo/brand';
+import { STORE_PICTURE } from '@/lib/seo/share';
 
 export const metadata: Metadata = {
   title: 'Términos y condiciones',
@@ -17,6 +18,7 @@ export const metadata: Metadata = {
     url: '/terms',
     type: 'website',
     locale: 'es_CO',
+    images: [STORE_PICTURE],
   },
 };
 

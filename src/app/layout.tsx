@@ -9,6 +9,7 @@ import { Toaster } from 'sonner';
 import { ThemeProvider } from "./theme-provider";
 import { getBaseUrl, getBaseUrlAsUrl } from "@/lib/site";
 import { SITE_NAME, SITE_DESCRIPTION, SITE_KEYWORDS } from "@/lib/seo/brand";
+import { STORE_PICTURE } from "@/lib/seo/share";
 import { DEFAULT_SHIPPING_CONFIG, colombiaDay } from "@/config/shippingRates";
 import { getShippingConfig } from "@/lib/store/getShippingConfig";
 import { getStoreCategories } from "@/lib/store/getStoreCategories";
@@ -103,20 +104,12 @@ export const metadata: Metadata = {
     url: "/",
     title: `${SITE_NAME} | Repuestos y Servicio Técnico`,
     description: SITE_DESCRIPTION,
-    images: [
-      {
-        url: `${baseUrl}/og-home.jpg`,
-        width: 1200,
-        height: 630,
-        alt: SITE_NAME,
-      },
-    ],
+    images: [STORE_PICTURE],
   },
   twitter: {
     card: "summary_large_image",
     title: `${SITE_NAME} | Repuestos y Servicio Técnico`,
     description: SITE_DESCRIPTION,
-    images: [`${baseUrl}/og-home.jpg`],
     creator: '@motoservicioayr',
     site: '@motoservicioayr',
   },

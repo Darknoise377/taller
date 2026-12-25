@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { SITE_NAME, SITE_DESCRIPTION } from '@/lib/seo/brand';
+import { STORE_PICTURE } from '@/lib/seo/share';
 
 export const metadata: Metadata = {
   title: 'Combos y ofertas especiales',
@@ -10,6 +11,7 @@ export const metadata: Metadata = {
     url: '/combos',
     type: 'website',
     locale: 'es_CO',
+    images: [STORE_PICTURE],
   },
 };
 

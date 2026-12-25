@@ -17,7 +17,7 @@ const { createElement } = React;
 const shelf = ['frenos', 'aceites_lubricantes', 'frenos', null].map((category, index) => ({ id: `p${index}`, slug: `pieza-${index}`, category, createdAt: new Date(0), updatedAt: new Date(0) }));
 let down = false;
 Object.assign(globalThis, { prisma: {
-  product: { findMany: async () => { if (down) throw new Error('la base no responde'); return shelf; } },
+  product: { findMany: async () => { if (down) throw new Error('la base no responde'); return shelf; }, count: async () => shelf.length },
   combo: { findMany: async () => [] },
 } });
 

@@ -3,6 +3,7 @@ import ProductsClient from './products-client';
 import { getCatalogProducts } from '@/lib/seo/queries';
 import { getBaseUrl } from '@/lib/site';
 import { SITE_NAME, SITE_DESCRIPTION } from '@/lib/seo/brand';
+import { STORE_PICTURE } from '@/lib/seo/share';
 
 // Saved page: filters and searches are resolved in the browser, and a price or stock change renews it (see refreshStorefront).
 export const revalidate = 600;
@@ -18,6 +19,7 @@ export const metadata: Metadata = {
     url: '/products',
     type: 'website',
     locale: 'es_CO',
+    images: [STORE_PICTURE],
   },
   twitter: {
     card: 'summary_large_image',

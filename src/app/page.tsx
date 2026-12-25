@@ -10,6 +10,7 @@ import {
   getModelsForHome,
 } from '@/lib/seo/queries';
 import { SITE_NAME, SITE_DESCRIPTION, SITE_KEYWORDS } from '@/lib/seo/brand';
+import { STORE_PICTURE } from '@/lib/seo/share';
 import { getBaseUrl } from '@/lib/site';
 
 export const revalidate = 600;
@@ -25,7 +26,7 @@ export const metadata: Metadata = {
     url: '/',
     type: 'website',
     locale: 'es_CO',
-    images: [{ url: '/og-home.jpg', width: 1200, height: 630, alt: `${SITE_NAME} | Repuestos y servicio técnico en La Ceja` }],
+    images: [STORE_PICTURE],
   },
 };
 

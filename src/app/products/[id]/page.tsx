@@ -7,6 +7,7 @@ import type { Product } from "@/types/product";
 import { cache } from "react";
 import { getBaseUrl } from "@/lib/site";
 import { SITE_NAME } from "@/lib/seo/brand";
+import { sharePicture } from "@/lib/seo/share";
 import { getProductCategoryLabel, isProductCategory } from "@/constants/productCategories";
 import { isUUID } from "@/lib/seo/slug";
 import { fromDatabase } from "@/lib/seo/queries";
@@ -130,13 +131,6 @@ export async function generateMetadata(
   const description =
     product.description?.slice(0, 150) ||
     `Compra ${product.name} al mejor precio en nuestra tienda.`;
-  const baseUrl = getBaseUrl();
-
-  const firstImage = product.images?.[0] || product.imageUrl || "/placeholder.png";
-  const ogImage = firstImage.startsWith("http")
-    ? firstImage
-    : `${baseUrl}${firstImage.startsWith("/") ? "" : "/"}${firstImage}`;
-
   const canonicalSlug = product.slug ?? product.id;
 
   return {
@@ -150,20 +144,12 @@ export async function generateMetadata(
       description,
       url: `/products/${canonicalSlug}`,
       // type se define como "product" en `other` (valor no-estándar no soportado por el tipo TS de Next.js)
-      images: [
-        {
-          url: ogImage,
-          width: 1200,
-          height: 630,
-          alt: product.name,
-        },
-      ],
+      images: [sharePicture(product.images?.[0] || product.imageUrl, product.name)],
     },
     twitter: {
       card: "summary_large_image",
       title: product.name,
       description,
-      images: [ogImage],
     },
     // Meta tags de producto para Facebook / Google Shopping
     other: {

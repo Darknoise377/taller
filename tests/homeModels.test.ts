@@ -108,7 +108,7 @@ test('Google recibe cada moto con su título, su dirección y una foto', async (
   assert.equal(about.title, 'Repuestos para Pulsar NS200');
   assert.equal(about.alternates?.canonical, '/repuestos/pulsar-ns200');
   assert.match(String(about.description), /^Repuestos para Pulsar NS200.* sistema eléctrico y filtros/);
-  assert.deepEqual(about.openGraph?.images, ['/relay.jpg']);
+  assert.deepEqual(about.openGraph?.images, [{ url: '/relay.jpg', alt: 'Repuestos para Pulsar NS200' }]);
 });
 
 test('Google puede entrar a las páginas de las motos y las encuentra en el mapa', async () => {

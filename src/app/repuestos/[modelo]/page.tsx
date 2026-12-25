@@ -6,6 +6,7 @@ import PartsIndex from './PartsIndex';
 import { ProductCard } from '@/components/ProductCard';
 import { getProductCategoryLabel } from '@/constants/productCategories';
 import { SITE_NAME } from '@/lib/seo/brand';
+import { sharePicture } from '@/lib/seo/share';
 import { getModelParts, getModelsForHome } from '@/lib/seo/queries';
 import { getBaseUrl } from '@/lib/site';
 
@@ -39,7 +40,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       url: `/repuestos/${modelo}`,
       type: 'website',
       locale: 'es_CO',
-      images: photo ? [photo] : undefined,
+      images: [sharePicture(photo, title)],
     },
     twitter: { card: 'summary_large_image' },
   };
