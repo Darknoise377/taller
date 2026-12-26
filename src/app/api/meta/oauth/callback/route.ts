@@ -44,17 +44,10 @@ export async function GET(req: NextRequest) {
   const APP_ID = process.env.META_APP_ID;
   const APP_SECRET = process.env.META_APP_SECRET;
 
-  if (!APP_ID || !APP_SECRET) {
-    return NextResponse.json(
-      { error: 'Credenciales META no configuradas' },
-      { status: 500 }
-    );
-  }
+  if (!APP_ID || !APP_SECRET) return finish('meta_error=not_configured');
 
   const { storeId } = JSON.parse(expectedState) as { storeId?: string };
-  if (!storeId) {
-    return NextResponse.json({ error: 'storeId no proporcionado' }, { status: 400 });
-  }
+  if (!storeId) return finish('meta_error=state_mismatch');
 
   const params = new URLSearchParams({
     client_id: APP_ID,
@@ -86,7 +79,9 @@ export async function GET(req: NextRequest) {
     return finish('meta_error=no_pages_found');
   }
 
-  const page = pages[0];
+  // Who manages several pages goes on with the one that was connected.
+  const before = await prisma.metaToken.findUnique({ where: { storeId }, select: { pageId: true } });
+  const page = pages.find(({ pageId }) => pageId === before?.pageId) ?? pages[0];
   const instagramAccountId = await fetchInstagramAccountId(
     page.pageAccessToken,
     page.pageId

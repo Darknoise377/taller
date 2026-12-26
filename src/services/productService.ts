@@ -59,7 +59,8 @@ export async function uploadImage(file: File): Promise<{ url: string; public_id:
     body: formData,
   });
 
-  if (!res.ok) throw new Error('Error al subir la imagen');
+  if (res.status === 413) throw new Error('El archivo pesa más de 4 MB, que es lo que recibe la tienda.');
+  if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? 'No se pudo subir el archivo. Intenta otra vez.');
   const data = await res.json();
 
   // ⚡ Normalizamos siempre a { url, public_id }

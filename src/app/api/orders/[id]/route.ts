@@ -1,311 +1,106 @@
-// src/app/api/orders/[id]/route.ts
+import { NextResponse, type NextRequest } from 'next/server';
+import { OrderStatus } from '@prisma/client';
+import { z } from 'zod';
+import { hasRole } from '@/config/adminMenu';
+import { OrderStatusLabels } from '@/constants/order';
+import { orderForEmail, sendOrderStatusChangedEmail } from '@/lib/email/orderEmails';
+import { holdOrderStock, OrderChangedError, releaseOrderStock, shouldReleaseStockForStatus } from '@/lib/orders/restoreStock';
+import { canTransitionOrderStatus } from '@/lib/orders/status';
+import { toShip } from '@/lib/panel/orders';
+import { ORDER_VIEW, orderView } from '@/lib/panel/orderView';
+import { prisma } from '@/lib/prisma';
+import { getRequestActorFromCookie, writeSecurityAuditLog } from '@/lib/security/auditDb';
 
-import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { Prisma, OrderStatus } from "@prisma/client";
-import { sendOrderStatusChangedEmail } from "@/lib/email/orderEmails";
-import { canTransitionOrderStatus } from "@/lib/orders/status";
-import { releaseOrderStock, shouldReleaseStockForStatus } from "@/lib/orders/restoreStock";
-import { getRequestActorFromCookie, writeSecurityAuditLog } from "@/lib/security/auditDb";
+type Context = { params: Promise<{ id: string }> };
+const refuse = (error: string, status: number) => NextResponse.json({ error }, { status });
 
-/**
- * ✅ GET /api/orders/[id]
- * Obtiene una orden específica por su ID
- */
-export async function GET(
-  _req: NextRequest,
-  context: { params: Promise<{ id: string }> }
-) {
+const needed = (max: number, missing: string) => z.string().trim().min(1, missing).max(max);
+const optional = (max: number) => z.string().trim().max(max).nullable().transform((text) => text || null);
+/** The buyer opens it from the email and from the account: only an address of the web. */
+const webAddress = optional(500).transform((text, context) => {
+  if (!text) return null;
+  const written = /^[a-z]+:/i.test(text) ? text : `https://${text}`;
+  if (/^https?:\/\/[^/\s]+\.[^/\s]+/i.test(written) && URL.canParse(written)) return new URL(written).href;
+  context.addIssue({ code: 'custom', message: 'El enlace para rastrear no es una dirección válida.' });
+  return z.NEVER;
+});
+const changes = z.object({
+  status: z.nativeEnum(OrderStatus),
+  trackingNumber: optional(80), trackingUrl: webAddress,
+  customerName: needed(200, 'Falta el nombre.'), phone: needed(30, 'Falta el celular.'), address: needed(500, 'Falta la dirección.'), city: needed(200, 'Falta la ciudad.'),
+  department: optional(200), postalCode: optional(20), cedula: optional(30),
+}).partial();
+
+async function readRequest(req: NextRequest, { params }: Context) {
+  const { id } = await params;
+  const actor = await getRequestActorFromCookie(req);
+  return {
+    orderId: /^\d{1,9}$/.test(id) ? Number(id) : 0, actor,
+    audit: (reason: string, metadata: Record<string, unknown>) => writeSecurityAuditLog({
+      action: 'SENSITIVE_ACTION', path: `/api/orders/${id}`, method: req.method, actorId: actor?.id, actorEmail: actor?.email, actorRole: actor?.role, reason, metadata,
+      ip: req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown', userAgent: req.headers.get('user-agent') ?? 'unknown',
+    }),
+  };
+}
+
+/** The state of an order, its tracking number or the data to send it. The buyer receives an email when the state changes. */
+export async function PATCH(req: NextRequest, context: Context) {
   try {
-    const { id } = await context.params;
-    const order = await prisma.order.findUnique({
-      where: { id: Number(id) },
-      include: { products: { include: { product: true } } },
-    });
+    const { orderId, actor, audit } = await readRequest(req, context);
+    if (!actor || !hasRole(actor.role, 'ADMIN')) return refuse('Tu usuario no puede cambiar pedidos.', 403);
+    const read = changes.safeParse(await req.json());
+    if (!read.success) return refuse(read.error.issues[0]?.message ?? 'Revisa los datos.', 400);
+    const { status, ...data } = read.data;
 
-    if (!order) {
-      return NextResponse.json(
-        { message: `Orden con ID ${id} no encontrada` },
-        { status: 404 }
-      );
+    const before = await prisma.order.findUnique({ where: { id: orderId }, select: { status: true, paymentMethod: true } });
+    if (!before) return refuse('Ese pedido no existe.', 404);
+    if (status && !canTransitionOrderStatus(before.status, status) && !(status === 'SHIPPED' && toShip(before))) {
+      return refuse(before.status === 'PENDING' ? 'Este pedido todavía no tiene el pago confirmado.' : `Un pedido ${OrderStatusLabels[before.status].toLowerCase()} no puede pasar a ${OrderStatusLabels[status].toLowerCase()}.`, 400);
     }
 
-    return NextResponse.json(order, { status: 200 });
+    const order = await prisma.$transaction(async (tx) => {
+      // Wompi or another person may have changed it after it was read.
+      const { count } = await tx.order.updateMany({ where: { id: orderId, status: before.status }, data: { ...data, ...(status && { status }) } });
+      if (!count) throw new OrderChangedError();
+      if (status && shouldReleaseStockForStatus(status)) await releaseOrderStock(orderId, tx);
+      // A payment link holds nothing until it is paid, also when the money came another way. Without units, the order stays marked.
+      if (status === 'APPROVED') await holdOrderStock(orderId, tx);
+      return tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { ...ORDER_VIEW, currency: true } });
+    });
+    await audit('Updated order', { orderId, status: order.status });
+
+    let unsent = false;
+    if (order.status !== before.status) {
+      await sendOrderStatusChangedEmail({ order: orderForEmail(order), previousStatus: before.status, newStatus: order.status, trackingNumber: order.trackingNumber, trackingUrl: order.trackingUrl })
+        .catch((error) => { unsent = true; console.error('No salió el correo del cambio de estado:', error); });
+    }
+    return NextResponse.json({ ...orderView(order), unsent });
   } catch (error) {
-    console.error(`❌ Error al obtener orden:`, error);
-    return NextResponse.json(
-      { message: "Error interno del servidor" },
-      { status: 500 }
-    );
+    if (error instanceof OrderChangedError) return refuse('El pedido cambió mientras lo mirabas. Actualiza y revísalo otra vez.', 409);
+    console.error('❌ Error al actualizar el pedido:', error);
+    return refuse('No se pudo guardar. Intenta otra vez.', 500);
   }
 }
 
-/**
- * ✅ PATCH /api/orders/[id]
- * Actualiza parcialmente una orden (estado, datos de pago, etc.)
- */
-export async function PATCH(
-  req: NextRequest,
-  context: { params: Promise<{ id: string }> }
-) {
+/** Takes an order out of the records. Its units go back on sale if it still held them. */
+export async function DELETE(req: NextRequest, context: Context) {
   try {
-    const actor = await getRequestActorFromCookie(req);
-    const requestIp = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
-    const userAgent = req.headers.get("user-agent") ?? "unknown";
-    const { id } = await context.params;
-    const numericId = Number(id);
-    if (!Number.isInteger(numericId) || numericId <= 0) {
-      return NextResponse.json({ message: "ID inválido" }, { status: 400 });
-    }
-
-    const body = await req.json();
-    const { trackingNumber, trackingUrl } = body;
-    let previousOrderForEmail:
-      | {
-          referenceCode: string;
-          customerName: string;
-          customerEmail: string;
-          total: number;
-          currency: string;
-          paymentMethod: "PAYU" | "CONTRAENTREGA" | "WOMPI" | "MERCADO_LIBRE";
-          status: OrderStatus;
-          products: { quantity: number; product: { name: string; price: number } }[];
-        }
-      | null = null;
-
-    const dataToUpdate: Prisma.OrderUpdateInput = {};
-    const {
-      status,
-      transactionId,
-      paymentNetwork,
-      rawResponse,
-      customerName,
-      customerEmail,
-      address,
-      city,
-      department,
-      postalCode,
-      phone,
-      cedula,
-    } = body;
-
-    // ✅ Validar el estado si viene en el body
-    if (status) {
-      if (!Object.values(OrderStatus).includes(status)) {
-        return NextResponse.json(
-          { message: `Estado '${status}' inválido` },
-          { status: 400 }
-        );
-      }
-
-      const existingOrder = await prisma.order.findUnique({
-        where: { id: numericId },
-        select: {
-          referenceCode: true,
-          customerName: true,
-          customerEmail: true,
-          total: true,
-          currency: true,
-          paymentMethod: true,
-          status: true,
-          products: {
-            select: {
-              quantity: true,
-              product: {
-                select: {
-                  name: true,
-                  price: true,
-                },
-              },
-            },
-          },
-        },
-      });
-
-      if (!existingOrder) {
-        return NextResponse.json(
-          { message: `Orden con ID ${id} no encontrada` },
-          { status: 404 }
-        );
-      }
-
-      if (!canTransitionOrderStatus(existingOrder.status, status)) {
-        return NextResponse.json(
-          { message: `Transición de estado inválida: ${existingOrder.status} -> ${status}` },
-          { status: 400 }
-        );
-      }
-
-      previousOrderForEmail = existingOrder;
-      dataToUpdate.status = status;
-    }
-
-    if (transactionId) dataToUpdate.transactionId = transactionId;
-    if (paymentNetwork) dataToUpdate.paymentNetwork = paymentNetwork;
-    if (rawResponse) dataToUpdate.rawResponse = rawResponse;
-    if (typeof customerName === "string") dataToUpdate.customerName = customerName;
-    if (typeof customerEmail === "string") dataToUpdate.customerEmail = customerEmail;
-    if (typeof address === "string") dataToUpdate.address = address;
-    if (typeof city === "string") dataToUpdate.city = city;
-    if (typeof department === "string") dataToUpdate.department = department;
-    if (typeof postalCode === "string") dataToUpdate.postalCode = postalCode;
-    if (typeof phone === "string") dataToUpdate.phone = phone;
-    if (typeof cedula === "string") dataToUpdate.cedula = cedula;
-
-    // Also persist into dedicated columns if provided (nullable allowed)
-    if (Object.prototype.hasOwnProperty.call(body, 'trackingNumber')) {
-      dataToUpdate.trackingNumber = trackingNumber ?? null;
-    }
-    if (Object.prototype.hasOwnProperty.call(body, 'trackingUrl')) {
-      dataToUpdate.trackingUrl = trackingUrl ?? null;
-    }
-
-    // Persist tracking info inside rawResponse to avoid a DB migration.
-    if (typeof trackingNumber === 'string' || typeof trackingUrl === 'string') {
-      try {
-        const existing = await prisma.order.findUnique({ where: { id: numericId }, select: { rawResponse: true } });
-        const base = existing && typeof existing.rawResponse === 'object' && !Array.isArray(existing.rawResponse) ? (existing.rawResponse as Record<string, unknown>) : {};
-        const tracking = {
-          ...(base.tracking && typeof base.tracking === 'object' ? (base.tracking as Record<string, unknown>) : {}),
-          ...(typeof trackingNumber === 'string' ? { number: trackingNumber } : {}),
-          ...(typeof trackingUrl === 'string' ? { url: trackingUrl } : {}),
-        };
-        dataToUpdate.rawResponse = { ...base, tracking } as Prisma.InputJsonValue;
-      } catch (err) {
-        console.error('Error persisting tracking info to rawResponse:', err);
-      }
-    }
-
-    const statusChangingToRelease =
-      typeof status === "string" &&
-      shouldReleaseStockForStatus(status as OrderStatus);
-
-    const updatedOrder = await prisma.$transaction(async (tx) => {
-      const updated = await tx.order.update({
-        where: { id: numericId },
-        data: dataToUpdate,
-        include: { products: { include: { product: true } } },
-      });
-
-      if (statusChangingToRelease && previousOrderForEmail) {
-        await releaseOrderStock(numericId, tx);
-      }
-
-      return updated;
+    const { orderId, actor, audit } = await readRequest(req, context);
+    if (!actor || !hasRole(actor.role, 'SUPERADMIN')) return refuse('Solo el administrador principal elimina pedidos.', 403);
+    const order = await prisma.$transaction(async (tx) => {
+      const found = await tx.order.findUnique({ where: { id: orderId }, select: { referenceCode: true } });
+      if (!found) return null;
+      await releaseOrderStock(orderId, tx);
+      await tx.orderCombo.deleteMany({ where: { orderId } });
+      await tx.orderProduct.deleteMany({ where: { orderId } });
+      await tx.order.delete({ where: { id: orderId } });
+      return found;
     });
-
-    await writeSecurityAuditLog({
-      action: "SENSITIVE_ACTION",
-      path: `/api/orders/${numericId}`,
-      method: "PATCH",
-      actorId: actor?.id,
-      actorEmail: actor?.email,
-      actorRole: actor?.role,
-      reason: "Updated order",
-      ip: requestIp,
-      userAgent,
-      metadata: { orderId: numericId, status: updatedOrder.status },
-    });
-
-    if (
-      previousOrderForEmail &&
-      previousOrderForEmail.status !== updatedOrder.status
-    ) {
-      try {
-        // Prefer explicit tracking values from the request body, fall back to stored rawResponse.tracking
-        const rawTracking = (updatedOrder.rawResponse && typeof updatedOrder.rawResponse === 'object') ? (updatedOrder.rawResponse as Record<string, Record<string, string>>).tracking : null;
-        const trackedNumber = typeof trackingNumber === 'string' ? trackingNumber : (rawTracking?.number ?? null);
-        const trackedUrl = typeof trackingUrl === 'string' ? trackingUrl : (rawTracking?.url ?? null);
-
-        await sendOrderStatusChangedEmail({
-          order: {
-            ...previousOrderForEmail,
-            status: updatedOrder.status,
-          },
-          previousStatus: previousOrderForEmail.status,
-          newStatus: updatedOrder.status,
-          trackingNumber: trackedNumber ?? undefined,
-          trackingUrl: trackedUrl ?? undefined,
-        });
-      } catch (mailError) {
-        console.error("Error enviando email de cambio de estado manual:", mailError);
-      }
-    }
-
-    return NextResponse.json(updatedOrder, { status: 200 });
+    if (!order) return refuse('Ese pedido no existe.', 404);
+    await audit('Deleted order', { orderId, referenceCode: order.referenceCode });
+    return NextResponse.json({ ok: true });
   } catch (error) {
-    console.error(`❌ Error al actualizar orden:`, error);
-    return NextResponse.json(
-      { message: "Error interno del servidor" },
-      { status: 500 }
-    );
+    console.error('❌ Error al eliminar el pedido:', error);
+    return refuse('No se pudo eliminar. Intenta otra vez.', 500);
   }
 }
-
-/**
- * ✅ DELETE /api/orders/[id]
- * Elimina una orden y sus productos asociados
- */
-export async function DELETE(
-  req: NextRequest,
-  context: { params: Promise<{ id: string }> }
-) {
-  try {
-    const actor = await getRequestActorFromCookie(req);
-    const requestIp = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
-    const userAgent = req.headers.get("user-agent") ?? "unknown";
-    const { id } = await context.params;
-    const numericId = Number(id);
-    if (!Number.isInteger(numericId) || numericId <= 0) {
-      return NextResponse.json({ message: "ID inválido" }, { status: 400 });
-    }
-
-    const deletedOrder = await prisma.$transaction(async (tx) => {
-      const orderToDelete = await tx.order.findUnique({
-        where: { id: numericId },
-        select: { id: true, referenceCode: true },
-      });
-
-      if (!orderToDelete) {
-        throw new Error(`La orden ${id} no existe`);
-      }
-
-      await releaseOrderStock(numericId, tx);
-
-      await tx.orderCombo.deleteMany({ where: { orderId: numericId } });
-      await tx.orderProduct.deleteMany({ where: { orderId: numericId } });
-      await tx.order.delete({ where: { id: numericId } });
-
-      return orderToDelete;
-    });
-
-    await writeSecurityAuditLog({
-      action: "SENSITIVE_ACTION",
-      path: `/api/orders/${numericId}`,
-      method: "DELETE",
-      actorId: actor?.id,
-      actorEmail: actor?.email,
-      actorRole: actor?.role,
-      reason: "Deleted order",
-      ip: requestIp,
-      userAgent,
-      metadata: { orderId: numericId, referenceCode: deletedOrder.referenceCode },
-    });
-
-    return NextResponse.json(
-      {
-        message: `Orden ${id} eliminada correctamente`,
-        deleted: deletedOrder,
-      },
-      { status: 200 }
-    );
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Error desconocido";
-    if (message.includes("no existe")) {
-      return NextResponse.json({ message }, { status: 404 });
-    }
-    console.error(`❌ Error al eliminar orden:`, error);
-    return NextResponse.json({ message: "Error interno del servidor" }, { status: 500 });
-  }
-}
-

@@ -7,7 +7,7 @@ import { CUSTOMER_COOKIE_NAME } from "@/config/admin";
 import { z } from "zod";
 
 const updateProfileSchema = z.object({
-  name: z.string().trim().min(1, "El nombre es requerido").max(200),
+  name: z.string().trim().min(1, "Escribe tu nombre.").max(200),
   phone: z.string().trim().max(30).optional().or(z.literal("")),
   address: z.string().trim().max(500).optional().or(z.literal("")),
   city: z.string().trim().max(200).optional().or(z.literal("")),
@@ -31,7 +31,7 @@ async function getAuthUser() {
 export async function GET() {
   const payload = await getAuthUser();
   if (!payload) {
-    return NextResponse.json({ error: "No autenticado" }, { status: 401 });
+    return NextResponse.json({ error: "Tu sesión terminó. Vuelve a entrar." }, { status: 401 });
   }
 
   const user = await prisma.user.findUnique({
@@ -40,7 +40,7 @@ export async function GET() {
   });
 
   if (!user) {
-    return NextResponse.json({ error: "Usuario no encontrado" }, { status: 404 });
+    return NextResponse.json({ error: "No encontramos tu cuenta." }, { status: 404 });
   }
 
   return NextResponse.json(user);
@@ -50,12 +50,12 @@ export async function GET() {
 export async function PUT(req: Request) {
   const payload = await getAuthUser();
   if (!payload) {
-    return NextResponse.json({ error: "No autenticado" }, { status: 401 });
+    return NextResponse.json({ error: "Tu sesión terminó. Vuelve a entrar." }, { status: 401 });
   }
 
   const parseResult = updateProfileSchema.safeParse(await req.json());
   if (!parseResult.success) {
-    const error = parseResult.error.issues[0]?.message ?? "Datos inválidos";
+    const error = parseResult.error.issues[0]?.message ?? "Revisa los datos que escribiste.";
     return NextResponse.json({ error }, { status: 400 });
   }
   const { name, phone, address, city, department, postalCode, cedula } = parseResult.data;

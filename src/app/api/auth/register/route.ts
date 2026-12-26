@@ -17,7 +17,7 @@ export async function POST(req: Request) {
     });
     if (!limit.ok) {
       return NextResponse.json(
-        { error: "Demasiados intentos. Intenta más tarde." },
+        { error: "Demasiados intentos. Espera unos minutos y vuelve a probar." },
         { status: 429 },
       );
     }
@@ -34,14 +34,14 @@ export async function POST(req: Request) {
 
     if (!email || !password) {
       return NextResponse.json(
-        { error: "Email y contraseña son requeridos" },
+        { error: "Escribe tu correo y una contraseña." },
         { status: 400 },
       );
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) {
-      return NextResponse.json({ error: "Formato de email inválido" }, { status: 400 });
+      return NextResponse.json({ error: "Revisa tu correo: parece que le falta algo." }, { status: 400 });
     }
 
     if (password.length < 8) {
@@ -54,7 +54,7 @@ export async function POST(req: Request) {
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) {
       return NextResponse.json(
-        { error: "Ya existe una cuenta con este email" },
+        { error: "Ya hay una cuenta con este correo. Entra con tu contraseña o pide una nueva." },
         { status: 409 },
       );
     }
@@ -82,6 +82,6 @@ export async function POST(req: Request) {
     );
   } catch (error) {
     console.error("[/api/auth/register]", error);
-    return NextResponse.json({ error: "Error interno del servidor" }, { status: 500 });
+    return NextResponse.json({ error: "No pudimos crear tu cuenta. Intenta otra vez." }, { status: 500 });
   }
 }

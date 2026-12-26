@@ -46,7 +46,7 @@ export async function PUT(req: Request) {
 
   const parsed = configUpdate.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
-    return NextResponse.json({ error: 'Revisa los importes, las cuotas y el tipo de publicación.' }, { status: 400 });
+    return NextResponse.json({ error: 'Revisa los valores de los ajustes.' }, { status: 400 });
   }
 
   const {

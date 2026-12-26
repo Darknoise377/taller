@@ -32,7 +32,7 @@ test('la tarifa cotizada ya incluye el cargo fijo, incluso si se supera el umbra
   assert.equal(result.hasFreeShipping, true);
   await assert.rejects(solvePrice(1900, 'gold_special', { ...config, fixedCostMode: 'unconfirmed' }, async () => {
     throw new Error('No debe consultar la API');
-  }), /Clasifica/);
+  }), /Di en Ajustes qué cubre el costo fijo/);
 });
 
 test('el envío de un pack verificado se reparte sin duplicarlo ni perder pesos por redondeo', () => {

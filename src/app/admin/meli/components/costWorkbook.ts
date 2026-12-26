@@ -31,7 +31,7 @@ export async function costWorkbook(lines:CostLine[]) {
         if (i===5 || i===7) {
           cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFDBF5EB'}};
           cell.dataValidation={type:'whole',operator:'between',allowBlank:true,formulae:[i===5?1:0,100000000000],
-            showErrorMessage:true,errorTitle:'Valor inválido',error:'Ingresa pesos enteros. Solo la preparación puede ser cero.'};
+            showErrorMessage:true,errorTitle:'Revisa el valor',error:'Escribe pesos, sin puntos ni centavos. Solo la preparación puede ser 0.'};
         }
       }
     }
@@ -43,7 +43,7 @@ export async function downloadCosts(lines:CostLine[]) {
   const book = await costWorkbook(lines);
   const link=document.createElement('a');
   link.href=URL.createObjectURL(new Blob([await book.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
-  link.download='costos_meli.xlsx';
+  link.download='costos-mercado-libre.xlsx';
   link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),5000);
 }
@@ -51,9 +51,9 @@ export async function downloadCosts(lines:CostLine[]) {
 export async function readCosts(buffer:ArrayBuffer,lines:CostLine[]) {
   const {default:ExcelJS} = await import('exceljs');
   const book = new ExcelJS.Workbook();
-  const invalid = 'Usa la plantilla de costos sin cambiar los nombres de hojas o columnas.';
-  if (buffer.byteLength>3000000) throw Error('El archivo supera los 3 MB.');
-  try {await book.xlsx.load(buffer);} catch {throw Error('No se pudo leer el archivo. Selecciona una plantilla .xlsx válida.');}
+  const invalid = 'Al Excel le cambiaron las hojas o los títulos. Descárgalo de nuevo y llénalo.';
+  if (buffer.byteLength>3000000) throw Error('El archivo pesa más de 3 MB.');
+  try {await book.xlsx.load(buffer);} catch {throw Error('Ese archivo no es el Excel de esta pantalla. Descárgalo de nuevo y llénalo.');}
   if (book.worksheets.length!==2) throw Error(invalid);
   const rows:{kind:CostLine['kind'];line:number;cells:unknown[]}[]=[];
   for (const kind of kinds) {

@@ -4,7 +4,6 @@ import { useCallback, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useTheme } from 'next-themes';
 import { ChevronDownIcon, HeartIcon, HomeIcon, MoonIcon, ShoppingCartIcon, SunIcon, UserIcon, WrenchScrewdriverIcon } from '@heroicons/react/24/outline';
 import { HelpOptions, WhatsAppIcon } from '@/components/HelpMenu';
 import PartsMenu from '@/components/PartsMenu';
@@ -14,6 +13,7 @@ import Sheet from '@/components/Sheet';
 import { useCart } from '@/hooks/useCart';
 import { useCustomerAuth } from '@/context/CustomerAuthContext';
 import { useDismiss } from '@/hooks/useDismiss';
+import { useThemeSwitch } from '@/hooks/useThemeSwitch';
 import { useWishlist } from '@/hooks/useWishlist';
 import { isCheckoutPath, visiblePath } from '@/utils/routeUtils';
 import { shareHeight } from '@/utils/shareHeight';
@@ -42,15 +42,7 @@ export function FavoritesLink({ count }: { count: number }) {
 }
 
 function ThemeButton() {
-  const { resolvedTheme, setTheme } = useTheme();
-  const change = () => {
-    // Without this, every card would change colour at its own pace.
-    const still = document.createElement('style');
-    still.textContent = '*,*::before,*::after{transition:none!important}';
-    document.head.append(still);
-    setTheme(resolvedTheme === 'dark' ? 'light' : 'dark');
-    setTimeout(() => still.remove(), 100);
-  };
+  const change = useThemeSwitch();
   return (
     <button type="button" onClick={change} aria-label="Cambiar entre fondo claro y oscuro" className={ICON}>
       <MoonIcon aria-hidden="true" className="size-5 dark:hidden" />

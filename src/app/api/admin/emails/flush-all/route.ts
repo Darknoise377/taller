@@ -21,7 +21,7 @@ export async function POST(req: Request) {
       ip,
       userAgent,
     });
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
+    return NextResponse.json({ error: 'Solo un administrador puede reenviar correos.' }, { status: 403 });
   }
 
   try {
@@ -53,6 +53,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, processed }, { status: 200 });
   } catch (error) {
     console.error('Error flushing all queued emails:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    return NextResponse.json({ error: 'No se pudieron enviar los correos. Intenta otra vez en un momento.' }, { status: 500 });
   }
 }

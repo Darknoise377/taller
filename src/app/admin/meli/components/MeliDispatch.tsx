@@ -1,35 +1,44 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Checkbox, Input, Select, Tag, message } from 'antd';
+import { Alert, Button, Checkbox, Input, Select, Tag } from 'antd';
 import { DownloadOutlined, ReloadOutlined } from '@ant-design/icons';
 import { dispatchBatch, dispatchLabels, dispatchRows, type DispatchData } from '@/lib/meli/dispatch';
+import { hourWords, wholeDay } from '@/lib/panel/period';
 import { channel, dateLabel, useChannel } from './channelTools';
 import { LabelButton } from './LabelButton';
+import { message } from './notify';
+import { readableName } from '@/lib/catalog/partName';
+import { plural } from '../../ui/charts';
 
 const endpoint='/api/admin/meli/dispatch';
-const time=(value:number|null|undefined)=>value==null?'Sin consultar':dateLabel(new Date(value).toISOString());
+/** With its day: the list is printed, and tomorrow «hoy» would be another one. */
+const written=(value:number)=>wholeDay(value)+', '+hourWords(value);
+/** «40 min», «3 h 20 min» or «4 días». */
+function lasts(ms:number) {
+  const minutes=Math.ceil(ms/60000);
+  return minutes<60?minutes+' min':minutes<2880?Math.floor(minutes/60)+' h '+minutes%60+' min':Math.floor(minutes/1440)+' días';
+}
 type Row=ReturnType<typeof dispatchRows>[number];
-const colors={prepare:'cyan',issues:'red',transit:'blue',delivered:'green',full:'purple',unknown:'default'};
+const colors={prepare:'gold',issues:'red',transit:'blue',delivered:'green',full:'purple',unknown:'default'};
 
 function due(row:Row,now:number) {
-  if (row.deadline==null) return 'Plazo sin confirmar';
-  const minutes=Math.ceil(Math.abs(row.deadline-now)/60000);
-  const duration=minutes<60?minutes+' min':Math.floor(minutes/60)+' h '+minutes%60+' min';
-  return row.late?'Vencido hace '+duration:row.today?'Hoy · Faltan '+duration:'Próximo despacho';
+  if (row.deadline==null) return 'Sin hora límite todavía';
+  const left=lasts(Math.abs(row.deadline-now));
+  return row.late?'Se pasó hace '+left:row.today?'Entrégalo hoy, quedan '+left:'Tienes '+left;
 }
 
 async function exportPickList(rows:Row[]) {
   const {default:ExcelJS}=await import('exceljs');
   const book=new ExcelJS.Workbook();
-  const sheet=book.addWorksheet('Preparación',{views:[{state:'frozen',ySplit:1}]});
-  const headers=['Envío','Límite Bogotá','Orden','Publicación','Artículo','Unidades','Estado','Consulta Bogotá'];
+  const sheet=book.addWorksheet('Lista de empaque',{views:[{state:'frozen',ySplit:1}]});
+  const headers=['Repuesto','Unidades','Entregar antes de','Estado','Venta','Envío','Publicación','Consultado'];
   sheet.addRow(headers);
   for (const r of rows) for (const o of r.orders) for (const line of o.lines)
-    sheet.addRow([r.shipmentId,r.deadline==null?'Sin confirmar':time(r.deadline),o.id,line.itemId,
-      (line.variationId?line.title+' · Variante '+line.variationId:line.title),line.quantity,r.reason,time(r.reading?.checkedAt)]);
+    sheet.addRow([readableName(line.title)+(line.variationId?', variante '+line.variationId:''),line.quantity,
+      r.deadline==null?'Sin hora límite':written(r.deadline),r.reason,o.id,r.shipmentId,line.itemId,r.reading?.checkedAt?written(r.reading.checkedAt):'Sin consultar']);
   sheet.autoFilter='A1:H1';
-  [22,30,25,20,48,14,26,30].forEach((width,i)=>{sheet.getColumn(i+1).width=width;});
+  [52,12,28,32,24,22,20,28].forEach((width,i)=>{sheet.getColumn(i+1).width=width;});
   const head=sheet.getRow(1);
   head.height=26;
   head.font={bold:true,color:{argb:'FFFFFFFF'}};
@@ -37,7 +46,7 @@ async function exportPickList(rows:Row[]) {
   sheet.eachRow(row=>{row.alignment={vertical:'middle',wrapText:true};});
   const link=document.createElement('a');
   link.href=URL.createObjectURL(new Blob([await book.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
-  link.download='preparacion_meli.xlsx';
+  link.download='lista-de-empaque.xlsx';
   link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),30000);
 }
@@ -61,11 +70,11 @@ export default function MeliDispatch({inspect,open,sync,syncing,control}:Props) 
   if (!data) return board.status;
   const tabs=[
     {key:'all',name:'Todos',count:rows.length},
-    {key:'late',name:'Vencidos',count:rows.filter(r=>r.late).length},
-    {key:'today',name:'Vencen hoy',count:rows.filter(r=>r.today).length},
+    {key:'late',name:'Atrasados',count:rows.filter(r=>r.late).length},
+    {key:'today',name:'Para hoy',count:rows.filter(r=>r.today).length},
     {key:'prepare',name:'Por despachar',count:rows.filter(r=>r.stage==='prepare').length},
     {key:'issues',name:'Por revisar',count:rows.filter(r=>r.stage==='issues').length},
-    {key:'unknown',name:'Sin verificar',count:rows.filter(r=>r.stage==='unknown').length},
+    {key:'unknown',name:'Sin consultar',count:rows.filter(r=>r.stage==='unknown').length},
   ];
   const reset=()=>{more(12);choose([]);};
   const filterBy=(value:string)=>{select(value);reset();};
@@ -81,31 +90,31 @@ export default function MeliDispatch({inspect,open,sync,syncing,control}:Props) 
     work('refresh');fail('');choose([]);
     try {
       const result=await channel<{checked:number;failed:number}>({action:'refresh',ids},undefined,endpoint);
-      if (result.failed) fail(result.failed+' envíos sin verificar. Revisa la conexión y vuelve a consultar.');
-      else message.success('Envíos consultados · '+result.checked);
+      if (result.failed) fail('No pudimos consultar '+plural(result.failed,'envío','envíos')+'. Intenta otra vez en un momento.');
+      else message.success('Consultamos '+plural(result.checked,'envío','envíos')+'.');
       tick(Date.now());board.refresh();
     } catch(e) {fail((e as Error).message);}
     finally {work('');}
   }
   return <div className="meli-control mg-area md-dispatch">
     <div className="mc-heading">
-      <div><h2>Despachos y seguimiento</h2><small>Una fila por envío · Horarios de Bogotá · {data.orders.length} órdenes importadas</small></div>
+      <div><h2>Despachos</h2><small>Cada paquete, lo que lleva y hasta cuándo puedes entregarlo.</small></div>
       <div className="mc-actions">
-        <Button onClick={async()=>{reset();await sync();board.refresh();}} disabled={!!busy} loading={syncing}>Importar órdenes</Button>
+        <Button onClick={async()=>{reset();await sync();board.refresh();}} disabled={!!busy} loading={syncing}>Traer las ventas nuevas</Button>
         <Button type="primary" icon={<ReloadOutlined/>} disabled={!next.length || !!busy || syncing}
-          loading={busy==='refresh'} onClick={()=>refresh(next)}>Actualizar envíos ({next.length})</Button>
+          loading={busy==='refresh'} onClick={()=>refresh(next)}>{next.length?'Consultar '+plural(next.length,'envío','envíos'):'Consultar envíos'}</Button>
       </div>
     </div>
-    <div className="md-stats" role="group" aria-label="Filtrar despachos por prioridad">
+    <div className="md-stats" role="group" aria-label="Qué paquetes ver">
       {tabs.map(t=><button type="button" key={t.key} aria-pressed={filter===t.key} data-stage={t.key}
         onClick={()=>filterBy(t.key)}><small>{t.name}</small><b>{t.count}</b></button>)}
     </div>
-    {!!data.omitted && <Alert type="warning" showIcon message={data.omitted+' órdenes sin cuenta, moneda o envío verificable. Importa las órdenes para revisar los datos.'}/>}
+    {!!data.omitted && <Alert type="warning" showIcon message={plural(data.omitted,'venta no tiene','ventas no tienen')+' datos de envío. Trae las ventas nuevas para completarlos.'}/>}
     {error && <Alert type="warning" message={error} showIcon/>}
     <section>
       <div className="mc-heading">
         <div className="mc-actions mc-tools">
-          <Input allowClear aria-label="Buscar despachos" placeholder="Orden, envío, guía o artículo" value={query}
+          <Input allowClear aria-label="Buscar despachos" placeholder="Repuesto, venta, envío o guía" value={query}
             onChange={e=>{search(e.target.value);reset();}}/>
           <Select aria-label="Estado del envío" value={filter} onChange={filterBy}
             options={[...tabs.map(t=>({value:t.key,label:t.name})),...['transit','delivered','full'].map(v=>({value:v,label:dispatchLabels[v as Row['stage']]}))]}/>
@@ -113,50 +122,49 @@ export default function MeliDispatch({inspect,open,sync,syncing,control}:Props) 
         <div className="mc-actions">
           <Button icon={<DownloadOutlined/>} loading={busy==='excel'} disabled={!!busy || !pending.length} onClick={async()=>{
             work('excel');
-            try {await exportPickList(pending);} catch {message.error('No se pudo exportar la lista de preparación.');}
+            try {await exportPickList(pending);} catch {message.error('No se pudo preparar la lista. Intenta otra vez.');}
             finally {work('');}
-          }}>Preparación ({pending.length})</Button>
+          }}>Lista de empaque</Button>
           {!!toPrint.length && <LabelButton ids={toPrint} disabled={!!busy}/>}
         </div>
       </div>
-      <small>Se actualizan hasta {dispatchBatch} envíos por consulta, primero los menos recientes del filtro. El Excel reúne los paquetes por despachar de este filtro. Selecciona hasta {dispatchBatch} etiquetas para descargarlas juntas.</small>
+      {rows.length>0 && <small>Se consultan {dispatchBatch} envíos cada vez, primero los que llevan más tiempo sin mirar. Marca hasta {dispatchBatch} paquetes para imprimir sus etiquetas juntas.</small>}
       {visible.slice(0,limit).map(row=><article key={row.key} className="md-shipment" data-late={row.late}>
         <div className="md-heading">
           <div className="mc-actions">
-            {row.canPrint && <Checkbox aria-label={'Seleccionar envío '+row.key} checked={toPrint.includes(row.key)}
+            {row.canPrint && <Checkbox aria-label={'Marcar el paquete con '+row.orders.flatMap(o=>o.lines.map(l=>readableName(l.title))).join(', ')} checked={toPrint.includes(row.key)}
               disabled={!!busy || toPrint.length>=dispatchBatch && !toPrint.includes(row.key)}
               onChange={e=>choose(e.target.checked?[...toPrint,row.key]:toPrint.filter(id=>id!==row.key))}/>}
-            <b>{row.shipmentId?'Envío #'+row.shipmentId:'Orden #'+row.orders[0].id}</b>
-            <Tag color={colors[row.stage]}>{dispatchLabels[row.stage]}</Tag>
+            <Tag color={colors[row.stage]}>{row.stage==='delivered'?'Entregado':row.stage==='full'?'Lo envía Mercado Libre':dispatchLabels[row.stage]}</Tag>
+            {row.stage==='prepare' && <b className={row.late?'mc-negative':''}>{due(row,now)}</b>}
           </div>
-          <small>{row.reading?.checkedAt?'Última consulta válida · '+time(row.reading.checkedAt):row.reading?'Consulta fallida':'Sin consultar'}</small>
+          {row.reading?.checkedAt && <small>Consultado {dateLabel(row.reading.checkedAt)}</small>}
         </div>
         <div className="md-body">
           <div className="md-items">
             {row.orders.map(o=><div key={o.id}>
-              <button type="button" onClick={()=>open(o.id)}>Ver orden #{o.id}</button>
-              {o.lines.map((l,i)=><div key={i}><b>{l.quantity??'?'} × </b>{l.title}<small>{l.itemId}{l.variationId?' · Variante '+l.variationId:''}</small></div>)}
+              {o.lines.map((l,i)=><div key={i}><b>{l.quantity??'?'} × {readableName(l.title)}</b>{l.variationId && <small>Variante {l.variationId}</small>}</div>)}
+              <button type="button" onClick={()=>open(o.id)}>Ver la venta {o.id}</button>
             </div>)}
           </div>
           <div className="md-status">
-            {row.stage==='prepare' && <><b className={row.late?'mc-negative':''}>{due(row,now)}</b>
-              {row.deadline!=null && <small>{time(row.deadline)}</small>}</>}
             <span>{row.reason}</span>
-            {row.reading?.tracking && <small>Guía · {row.reading.tracking}</small>}
-            {row.reading?.logistic==='fulfillment' && row.stage!=='full' && <small>Envío Full</small>}
+            {row.stage==='prepare' && row.deadline!=null && <small>Hasta {dateLabel(row.deadline)}</small>}
+            {row.reading?.tracking && <small>Guía {row.reading.tracking}</small>}
+            {row.reading?.logistic==='fulfillment' && row.stage!=='full' && <small>Lo envía Mercado Libre</small>}
           </div>
           <div className="md-actions">
             {row.canPrint && <LabelButton ids={[row.key]} disabled={!!busy}/>}
-            {row.shipmentId && <Button disabled={!!busy || syncing} onClick={()=>refresh([row.key])}>Consultar envío</Button>}
+            {row.shipmentId && <Button disabled={!!busy || syncing} onClick={()=>refresh([row.key])}>Consultar</Button>}
             {row.orders.filter(o=>o.stockState==='review_return').map(o=>
-              <Button key={o.id} onClick={()=>inspect(o.id)}>Devolución #{o.id}</Button>)}
+              <Button key={o.id} onClick={()=>inspect(o.id)}>Recibir la devolución</Button>)}
             {row.orders.some(o=>['shortage','unmapped'].includes(o.stockState)) &&
-              <Button onClick={control}>Revisar en Control</Button>}
+              <Button onClick={control}>Revisar sus unidades</Button>}
           </div>
         </div>
       </article>)}
-      {!visible.length && <div className="mc-empty">{rows.length?'Sin envíos para este filtro.':'Importa las órdenes para consultar los despachos.'}</div>}
-      {visible.length>limit && <Button onClick={()=>more(limit+12)}>Mostrar más · {limit} de {visible.length}</Button>}
+      {!visible.length && <div className="mc-empty">{rows.length?'No hay paquetes aquí.':'Trae las ventas nuevas para ver los despachos.'}</div>}
+      {visible.length>limit && <Button onClick={()=>more(limit+12)}>Mostrar más, van {limit} de {visible.length}</Button>}
     </section>
   </div>;
 }

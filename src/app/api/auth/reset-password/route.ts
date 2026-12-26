@@ -8,7 +8,7 @@ import { z } from "zod";
 const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
 
 const resetPasswordSchema = z.object({
-  token: z.string().trim().min(1, "Token requerido"),
+  token: z.string().trim().min(1, "Abre el enlace que te enviamos al correo."),
   password: z.string().min(8, "Mínimo 8 caracteres").max(128),
 });
 
@@ -21,14 +21,14 @@ export async function POST(req: Request) {
     });
     if (!limit.ok) {
       return NextResponse.json(
-        { error: "Demasiados intentos. Intenta más tarde." },
+        { error: "Demasiados intentos. Espera unos minutos y vuelve a probar." },
         { status: 429 },
       );
     }
 
     const parseResult = resetPasswordSchema.safeParse(await req.json());
     if (!parseResult.success) {
-      const error = parseResult.error.issues[0]?.message ?? "Datos inválidos";
+      const error = parseResult.error.issues[0]?.message ?? "Revisa la contraseña que escribiste.";
       return NextResponse.json({ error }, { status: 400 });
     }
     const { token, password } = parseResult.data;
@@ -49,7 +49,7 @@ export async function POST(req: Request) {
 
     if (!user) {
       return NextResponse.json(
-        { error: "El enlace es inválido o ya expiró. Solicita uno nuevo." },
+        { error: "Este enlace ya no sirve. Pide uno nuevo." },
         { status: 400 },
       );
     }
@@ -68,6 +68,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("[reset-password]", err);
-    return NextResponse.json({ error: "Error interno" }, { status: 500 });
+    return NextResponse.json({ error: "No pudimos guardar tu contraseña. Intenta otra vez." }, { status: 500 });
   }
 }

@@ -7,6 +7,7 @@ const META_CONNECTION_ERRORS: Record<string, string> = {
   unauthorized: 'Tu sesión terminó antes de completar la conexión. Entra de nuevo y repite la conexión.',
   state_mismatch: 'La conexión venció o se empezó en otro navegador. Vuelve a pulsar Conectar.',
   no_pages_found: 'La cuenta de Facebook no administra ninguna página.',
+  not_configured: 'Falta guardar en Vercel los datos de la aplicación de Facebook.',
 };
 
 /** The address can be written by anyone, so its text is never shown: only the messages above. */

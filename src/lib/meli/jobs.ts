@@ -30,29 +30,29 @@ async function run(job: Job): Promise<string | void> {
     case 'MELI_ORDER_RETRY':
     case 'MELI_ORDERS_V2': {
       const orderId = data.orderId || id;
-      if (!orderId || !/^\d+$/.test(orderId)) throw new Error('Orden sin identificador válido');
+      if (!orderId || !/^\d+$/.test(orderId)) throw new Error('El aviso no dice de qué venta es');
       await processMeliOrder(orderId);
       return;
     }
     case 'MELI_SHIPMENTS': {
-      if (!id || !/^\d+$/.test(id)) throw new Error('Envío inválido');
+      if (!id || !/^\d+$/.test(id)) throw new Error('El aviso no dice de qué envío es');
       const orders = await prisma.meliOrder.findMany({ where: { shipmentId: id }, select: { meliOrderId: true } });
       if (!orders.length) {
         // The shipment often arrives before its order. If the order never comes, it is not a store sale.
-        if (job.attempts + 1 >= ATTEMPTS) return 'El envío no corresponde a una orden de la tienda';
-        throw new Error('Envío aún sin orden asociada');
+        if (job.attempts + 1 >= ATTEMPTS) return 'El envío no es de una venta de esta cuenta';
+        throw new Error('El envío llegó antes que su venta');
       }
       for (const o of orders) await processMeliOrder(o.meliOrderId);
       const account=await prisma.meliToken.findUnique({where:{id:1},select:{meliUserId:true,siteId:true}});
       if (account?.siteId==='MCO') {
         const result=await refreshShipments(account.meliUserId,[id]);
-        if (result.failed) throw new Error('Estado de envío pendiente de verificación');
+        if (result.failed) throw new Error('No se pudo consultar cómo va el envío');
       }
       return;
     }
     case 'MELI_ITEMS': {
-      if (!id || !/^MCO\d+$/.test(id)) throw new Error('Publicación inválida');
-      if (!await prisma.meliListing.count({ where: { meliItemId: id } })) return 'Publicación sin vínculo en la tienda';
+      if (!id || !/^MCO\d+$/.test(id)) throw new Error('El aviso no dice de qué publicación es');
+      if (!await prisma.meliListing.count({ where: { meliItemId: id } })) return 'La publicación no está unida a un repuesto de la tienda';
       const item = await meliApi.getItem(id);
       await prisma.meliListing.updateMany({ where: { meliItemId: id }, data: {
         status: mapApiStatusToDb(item.status),
@@ -63,9 +63,9 @@ async function run(job: Job): Promise<string | void> {
     case 'MELI_STOCK':
       if (data.productId) await updateStockAndPrice(data.productId, false);
       else if (data.comboId) await updateComboStockAndPrice(data.comboId, false);
-      else throw new Error('Movimiento de inventario incompleto');
+      else throw new Error('No se sabe a qué repuesto le cambiaron las unidades');
       return;
-    default: throw new Error('Tipo de aviso pendiente de integración');
+    default: throw new Error('Es un aviso que la tienda no usa');
   }
 }
 

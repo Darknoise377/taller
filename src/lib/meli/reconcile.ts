@@ -14,7 +14,7 @@ export async function reconcileOrders() {
     for (const order of page.results) ids.add(String(order.id));
     offset += page.results.length;
     if (offset >= page.paging.total) break;
-    if (!page.results.length) throw new Error('MeLi devolvió una página incompleta');
+    if (!page.results.length) throw new Error('Mercado Libre no entregó todas las ventas. Intenta otra vez');
   }
   const synced = await prisma.$transaction(async tx => {
     const changed = await tx.meliConfig.updateMany({

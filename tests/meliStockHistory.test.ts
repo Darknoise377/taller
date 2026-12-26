@@ -77,7 +77,7 @@ test('un cambio de kit impide automatizar el promedio aunque estén todas las ho
   const stats=inventoryStats(data,plan.window);
   assert.equal(stats.get('MCO12')!.average,null);
   assert.equal(portfolio(plan,7,goals,{},stats)[0].source,'Pendiente');
-  assert.ok(withStockSignals(plan,stats).signals.some(s=>s.reason.includes('composición del combo')));
+  assert.ok(withStockSignals(plan,stats).signals.some(s=>s.reason.includes('lo que trae el combo')));
 });
 
 test('las líneas repetidas del mismo repuesto comparten existencias al calcular kits completos',()=>{

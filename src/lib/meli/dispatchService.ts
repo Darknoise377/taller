@@ -25,17 +25,17 @@ async function localOrders(sellerId:string,ids?:string[]) {
     const payload=row.rawPayload as unknown as Sale;
     if (String(payload?.id)!==row.meliOrderId || String(payload?.seller?.id)!==sellerId || payload.currency_id!=='COP' ||
         (row.shipmentId && String(payload.shipping?.id)!==row.shipmentId)) {
-      if (ids) throw new DispatchError('No se pudo verificar la cuenta o el envío de una orden.');
+      if (ids) throw new DispatchError('No se pudo leer una de las ventas. Toca «Traer las ventas nuevas» e intenta otra vez.');
       omitted++;
       continue;
     }
     orders.push({id:row.meliOrderId,shipmentId:row.shipmentId,status:row.status,stockState:row.stockState,
       packId:payload.pack_id==null?null:String(payload.pack_id),date:payload.date_created??null,refunded:hasRefund(payload),
-      lines:(payload.order_items??[]).map(l=>({title:l.item?.title||'Sin título',itemId:l.item?.id??'',
+      lines:(payload.order_items??[]).map(l=>({title:l.item?.title||'Sin nombre',itemId:l.item?.id??'',
         variationId:l.item?.variation_id==null?null:String(l.item.variation_id),
         quantity:Number.isSafeInteger(l.quantity) && l.quantity>0?l.quantity:null}))});
   }
-  if (ids && ids.some(id=>!orders.some(o=>o.shipmentId===id))) throw new DispatchError('Envío sin órdenes verificadas.');
+  if (ids && ids.some(id=>!orders.some(o=>o.shipmentId===id))) throw new DispatchError('Ese envío no tiene ventas en esta cuenta.');
   const relevant=(o:DispatchOrder)=>o.status==='paid'||o.status==='partially_refunded'||o.stockState==='review_return';
   const active=new Set(orders.filter(relevant).map(o=>o.shipmentId).filter(Boolean));
   return {omitted,orders:ids?orders:orders.filter(o=>relevant(o) || !!o.shipmentId && active.has(o.shipmentId))};
@@ -55,7 +55,7 @@ export async function dispatchBoard(sellerId:string):Promise<DispatchData> {
 export function validateShipment(live:MeliShipmentResponse,id:string,sellerId:string) {
   const sender=live.sender_id??live.sender?.id;
   if (String(live.id)!==id || !live.status || (sender!=null && String(sender)!==sellerId))
-    throw new DispatchError('El envío no coincide con la cuenta conectada.');
+    throw new DispatchError('Ese envío no es de la cuenta conectada.');
 }
 
 async function updateShipment(sellerId:string,shipmentId:string) {
@@ -117,8 +117,8 @@ function sameItems(local:DispatchOrder,live:MeliOrderResponse) {
 
 export async function labelPDF(sellerId:string,ids:string[]) {
   const {orders}=await localOrders(sellerId,ids);
-  if (orderProblem(orders)) throw new DispatchError('Hay pedidos por revisar. Comprueba pagos e inventario.');
-  if (orders.length>30) throw new DispatchError('Selecciona menos envíos por descarga.');
+  if (orderProblem(orders)) throw new DispatchError('Una de las ventas tiene algo por revisar. Mírala en Despachos antes de imprimir.');
+  if (orders.length>30) throw new DispatchError('Marca menos paquetes: caben hasta 30 ventas a la vez.');
   const packs=new Set<string>();
   for (let i=0;i<orders.length;i+=dispatchBatch) {
     await Promise.all(orders.slice(i,i+dispatchBatch).map(async order=>{
@@ -126,7 +126,7 @@ export async function labelPDF(sellerId:string,ids:string[]) {
       if (String(live.id)!==order.id || String(live.seller?.id)!==sellerId || live.currency_id!=='COP' ||
           String(live.shipping?.id)!==order.shipmentId || live.status!=='paid' || hasRefund(live) ||
           (live.pack_id==null?null:String(live.pack_id))!==order.packId || !sameItems(order,live))
-        throw new DispatchError('Cambió una venta. Importa las órdenes antes de descargar la etiqueta.');
+        throw new DispatchError('Una de las ventas cambió. Toca «Traer las ventas nuevas» antes de imprimir.');
       if (live.pack_id!=null) packs.add(String(live.pack_id));
     }));
   }
@@ -135,12 +135,12 @@ export async function labelPDF(sellerId:string,ids:string[]) {
     const members=orders.filter(o=>o.packId===packId);
     if (!pack.orders?.length || pack.orders.length!==members.length ||
         members.some(row=>!pack.orders.some(o=>row.id===String(o.id))))
-      throw new DispatchError('El paquete está incompleto. Importa todas sus órdenes antes de continuar.');
+      throw new DispatchError('Al paquete le falta una venta. Toca «Traer las ventas nuevas» antes de imprimir.');
   }));
   await Promise.all(ids.map(async id=>{
     const live=await meliApi.getShipment(id);
     validateShipment(live,id,sellerId);
-    if (!printableShipment(live)) throw new DispatchError('Una etiqueta ya no está disponible. Actualiza los envíos seleccionados.');
+    if (!printableShipment(live)) throw new DispatchError('Una de las etiquetas ya no se puede imprimir. Consulta los envíos otra vez.');
   }));
   return meliApi.getShippingPDF(ids);
 }

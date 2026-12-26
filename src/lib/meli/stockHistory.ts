@@ -59,11 +59,11 @@ export function withStockSignals(plan:Plan, stats:Map<string,StockSummary>):Plan
     const s=stats.get(row.itemId);
     if (!s) continue;
     if (s.changed) extra.push({kind:'Datos',priority:2,title:row.name,itemId:row.itemId,
-      reason:'Cambió el vínculo o la composición del combo durante el período.',
-      action:'Comprueba el historial antes de comparar su rotación.'});
+      reason:'En estos días cambió el repuesto o lo que trae el combo.',
+      action:'Mira sus unidades por día antes de comparar.'});
     if (s.zeros>0 && row.units>0) extra.push({kind:'Reposición',priority:2,title:row.name,itemId:row.itemId,
-      reason:s.zeros+' de '+s.observed+' lecturas sin stock local en una publicación con ventas.',
-      action:'Verifica los días con faltantes. Las ventas pueden subestimar la demanda.'});
+      reason:'Estuvo agotado '+s.zeros+' de '+s.observed+' horas anotadas.',
+      action:'Pudo venderse más. Mira en qué días faltó.'});
   }
   return extra.length ? {...plan,signals:[...plan.signals,...extra].sort((a,b)=>a.priority-b.priority)} : plan;
 }

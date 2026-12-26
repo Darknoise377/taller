@@ -53,33 +53,34 @@ export function validateChange(proposal:PriceProposal) {
   const q = proposal;
   if (![q.current,q.price,q.cost,q.base].every(v=>Number.isFinite(v) && v>0) ||
     ![q.fee,q.operating,q.shipping,q.maxChange,q.target].every(v=>Number.isFinite(v) && v>=0) ||
-    q.target>60 || q.maxChange>30) throw new ChannelError('El precio o los costos están incompletos.');
-  if (q.current===q.price) return 'Ya está en el precio sugerido.';
+    q.target>60 || q.maxChange>30) throw new ChannelError('Falta el precio o algún costo.');
+  if (q.current===q.price) return 'Ya tiene el precio que conviene.';
   if (Math.abs(q.price-q.current)*100>q.current*q.maxChange+1e-6)
-    return 'La variación supera el límite permitido. Revisa los costos y el precio actual.';
+    return 'Cambiaría más de lo que permitiste. Sube el límite o revisa los costos.';
   const net = q.price-q.fee-q.shipping-q.operating;
   if (net+1e-6<q.base || (net-q.cost)*100+1e-6<q.target*q.price)
-    return 'La cotización no alcanza el ingreso base o el margen mínimo.';
+    return 'Con ese precio no alcanzas la ganancia que pediste.';
   return null;
 }
 
 async function ownLive(itemId:string,seller:string) {
   const live = await meliApi.getItem(itemId);
   if (live.id!==itemId || String(live.seller_id)!==seller || live.currency_id!=='COP')
-    throw new ChannelError('No se pudo confirmar la cuenta, la moneda o la publicación.');
+    throw new ChannelError('No pudimos confirmar que la publicación sea de tu cuenta.');
   return live;
 }
 
 async function checkedLive(itemId:string,seller:string) {
   const live = await ownLive(itemId,seller);
   if (live.status!=='active' || !Number.isSafeInteger(live.available_quantity) || live.available_quantity<=0 || live.variations?.length || live.sub_status?.length)
-    throw new ChannelError('Solo se ajustan publicaciones activas, sin restricciones ni variantes y con stock.');
+    throw new ChannelError('Solo se cambia el precio de publicaciones activas, con unidades y sin variantes.');
   const sale = await meliApi.salePrice(itemId);
-  if (sale.currency_id!=='COP' || sale.amount!==live.price || live.deal_ids?.length ||
-      (live.original_price!=null && live.original_price!==live.price) ||
+  if (live.deal_ids?.length || (live.original_price!=null && live.original_price!==live.price) ||
       (sale.regular_amount!=null && sale.regular_amount!==sale.amount) ||
       sale.metadata?.promotion_id || sale.metadata?.promotion_type)
-    throw new ChannelError('El precio tiene una promoción o difiere del precio de venta. Revisa la publicación en MeLi.');
+    throw new ChannelError('La publicación tiene una promoción. Revísala en Mercado Libre.');
+  if (sale.currency_id!=='COP' || sale.amount!==live.price)
+    throw new ChannelError('Mercado Libre la vende hoy a otro precio que el de la publicación. Revísala allá.');
   return live;
 }
 
@@ -91,8 +92,8 @@ function logistics(live:Awaited<ReturnType<typeof checkedLive>>) {
 function localInputs(row:Listing) {
   const offer = offerOf(row);
   const product = row.product ?? row.combo;
-  if (!product?.meliExport || offer.stock<=0) throw new ChannelError('Activa la exportación y comprueba el stock antes de cotizar.');
-  if (offer.cost==null || offer.cost<=0) throw new ChannelError('Completa la compra de cada componente antes de cotizar.');
+  if (!product?.meliExport || offer.stock<=0) throw new ChannelError('Marca el repuesto para Mercado Libre y revisa que le queden unidades.');
+  if (offer.cost==null || offer.cost<=0) throw new ChannelError('Falta el costo de compra del repuesto o de algo que trae el combo.');
   const composition = JSON.stringify(offer.components.sort((a,b)=>a.id.localeCompare(b.id)));
   return {cost:offer.cost,base:priceBasis(product.price,offer.cost),type:product.meliListingType,composition,name:offer.name};
 }
@@ -104,7 +105,7 @@ async function calculate(itemId:string,seller:string,target:number,maxChange:num
   const category = live.category_id || row.meliCategoryId || '';
   const current = await officialPrice(base,type,category,live,live.price);
   const quote = await officialPrice(base,type,category,live,undefined,{cost,percent:target});
-  if (quote.pricingKey!==current.pricingKey) throw new ChannelError('Los ajustes cambiaron durante la consulta. Vuelve a cotizar.');
+  if (quote.pricingKey!==current.pricingKey) throw new ChannelError('Los ajustes cambiaron mientras se calculaba. Calcula el precio otra vez.');
   const contribution = quote.net-cost;
   const proposal:PriceProposal = {itemId,name,current:live.price,price:quote.meliPrice,cost,base,
     fee:quote.fee,shipping:quote.shipping,operating:quote.operating,source:quote.freightSource,
@@ -120,14 +121,14 @@ export async function propose(itemId:string,sellerId:string,target:number,maxCha
   if (blocked) return {proposal,blocked};
   if (row.priceGuard) {
     const previous = await prisma.meliPriceReview.findUnique({where:{id:row.priceGuard}});
-    if (previous?.status!=='applied' || previous.sellerId!==sellerId) throw new ChannelError('Verifica primero el ajuste pendiente.');
+    if (previous?.status!=='applied' || previous.sellerId!==sellerId) throw new ChannelError('Comprueba primero el cambio anterior.');
   }
   await prisma.meliPriceReview.deleteMany({where:{sellerId,status:'proposed',createdAt:{lt:new Date(Date.now()-86400000)}}});
   const review = await prisma.meliPriceReview.create({data:{sellerId,itemId,proposal,previousGuard:row.priceGuard}});
   return {id:review.id,proposal,expiresAt:review.createdAt.getTime()+expiry};
 }
 
-const changed = 'Cambió la publicación, el costo o la tarifa. Vuelve a cotizar.';
+const changed = 'Cambió la publicación, el costo o lo que cobra Mercado Libre. Calcula el precio otra vez.';
 function equalProposal(a:PriceProposal,b:PriceProposal) {
   // JSONB can round the last bit of derived percentages. Compare their source amounts exactly.
   return (Object.keys(b) as (keyof PriceProposal)[]).every(k=>k==='margin' || k==='change' || a[k]===b[k]);
@@ -145,7 +146,7 @@ async function settle(id:string, itemId:string, price:number, status:string, gua
 export async function applyReview(id:string,sellerId:string) {
   const review = await prisma.meliPriceReview.findFirstOrThrow({where:{id,sellerId}});
   if (review.status!=='proposed' || Date.now()-review.createdAt.getTime()>=expiry)
-    throw new ChannelError('La propuesta venció o ya fue usada. Vuelve a cotizar.');
+    throw new ChannelError('Ese cálculo ya venció. Calcula el precio otra vez.');
   const prior = review.proposal as PriceProposal;
   const {itemId} = review;
   const {proposal,quote,row} = await calculate(itemId,sellerId,prior.target,prior.maxChange);
@@ -165,7 +166,7 @@ export async function applyReview(id:string,sellerId:string) {
     if (!claim.count) throw new ChannelError(changed);
     const lock = await tx.meliListing.updateMany({where:{id:row.id,meliItemId:itemId,priceGuard:review.previousGuard,
       OR:[{priceBusyUntil:null},{priceBusyUntil:{lt:new Date()}}]},data:{priceGuard:id}});
-    if (!lock.count) throw new ChannelError('Otra sincronización está en curso. Vuelve a cotizar.');
+    if (!lock.count) throw new ChannelError('Se están enviando cambios de esta publicación. Intenta en un momento.');
   });
   try {
     const response = await meliApi.updateItem(itemId,{price:prior.price});
@@ -175,9 +176,9 @@ export async function applyReview(id:string,sellerId:string) {
   } catch(e) {
     if (e instanceof MeliApiError && [400,401,403,404,409,422,429].includes(e.status)) {
       await settle(id,itemId,prior.current,'rejected',review.previousGuard);
-      throw new ChannelError('MeLi rechazó el cambio de precio. Revisa la publicación.');
+      throw new ChannelError('Mercado Libre no aceptó el precio. Revisa la publicación.');
     }
-    throw new ChannelError('Resultado sin confirmar. Usa Verificar precio antes de volver a cotizar.');
+    throw new ChannelError('No sabemos si el precio cambió. Toca «Comprobar el precio».');
   }
 }
 
@@ -185,7 +186,7 @@ export async function resolveReview(itemId:string,id:string,sellerId:string,rele
   const review = await prisma.meliPriceReview.findFirstOrThrow({where:{itemId,id,sellerId}});
   const {price,current} = review.proposal as PriceProposal;
   if (release) {
-    if (review.status!=='applied') throw new ChannelError('Verifica el ajuste pendiente antes de liberar el precio.');
+    if (review.status!=='applied') throw new ChannelError('Comprueba primero el cambio pendiente.');
     await prisma.$transaction(async tx=>{
       const r = await tx.meliListing.updateMany({where:{meliItemId:itemId,priceGuard:id},data:{priceGuard:null}});
       if (!r.count) throw new ChannelError(changed);
@@ -194,9 +195,9 @@ export async function resolveReview(itemId:string,id:string,sellerId:string,rele
     return {status:'released'};
   }
   if (review.status!=='checking' || Date.now()-review.updatedAt.getTime()<60000)
-    throw new ChannelError('Si hay un envío pendiente, espera un minuto antes de verificarlo.');
+    throw new ChannelError('Espera un minuto y vuelve a comprobarlo.');
   const live = await ownLive(itemId,sellerId);
-  if (!Number.isFinite(live.price) || live.price<=0) throw new ChannelError('MeLi no devolvió un precio válido.');
+  if (!Number.isFinite(live.price) || live.price<=0) throw new ChannelError('Mercado Libre no respondió con un precio. Intenta otra vez.');
   const status = live.price===price ? 'applied' : live.price===current ? 'unchanged' : 'external';
   await settle(id,itemId,live.price,status,status==='applied'?id:review.previousGuard);
   return {status};

@@ -36,7 +36,7 @@ export async function POST(req: Request) {
   const reference = body.reference?.trim();
 
   if (!reference) {
-    return NextResponse.json({ error: 'El código de referencia es requerido' }, { status: 400 });
+    return NextResponse.json({ error: 'Escribe primero la referencia.' }, { status: 400 });
   }
 
   const validCategories = PRODUCT_CATEGORIES.join(', ');
@@ -77,7 +77,7 @@ Reglas:
     const jsonMatch = text.match(/\{[\s\S]*\}/);
     if (!jsonMatch) {
       return NextResponse.json(
-        { error: 'No se pudo interpretar la respuesta de la IA. Intenta con una referencia más específica.' },
+        { error: 'La IA no reconoció esa referencia. Revísala o escribe tú los datos.' },
         { status: 422 }
       );
     }
@@ -93,7 +93,7 @@ Reglas:
   } catch (err) {
     console.error('[lookup-sku] error:', err);
     return NextResponse.json(
-      { error: 'Error al consultar la IA. Intenta de nuevo.' },
+      { error: 'La IA no respondió. Intenta otra vez o escribe tú los datos.' },
       { status: 500 }
     );
   }

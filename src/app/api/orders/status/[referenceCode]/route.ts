@@ -9,7 +9,7 @@ export async function GET(
   try {
     const code = (await context.params).referenceCode?.trim().replace(/^#/, "");
     if (!code) {
-      return NextResponse.json({ message: "Referencia requerida" }, { status: 400 });
+      return NextResponse.json({ message: "Falta el código del pedido." }, { status: 400 });
     }
 
     // Web orders have a lowercase code and the AR-… ones an uppercase code; people type them either way.
@@ -19,7 +19,7 @@ export async function GET(
     });
 
     if (!order) {
-      return NextResponse.json({ message: "Orden no encontrada" }, { status: 404 });
+      return NextResponse.json({ message: "No encontramos ese pedido." }, { status: 404 });
     }
 
     // Anyone with the code reads this: nothing else about the order goes out.
@@ -27,6 +27,6 @@ export async function GET(
     return NextResponse.json({ referenceCode, status, updatedAt, payable: canStillBePaid(order) });
   } catch (error) {
     console.error("Error consultando estado de orden:", error);
-    return NextResponse.json({ message: "Error interno del servidor" }, { status: 500 });
+    return NextResponse.json({ message: "No pudimos consultar tu pedido. Intenta otra vez." }, { status: 500 });
   }
 }

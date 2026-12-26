@@ -15,7 +15,7 @@ import { attributesToSend, changesOf, ChannelError, checkCopy, editableFields, i
 
 export async function ownItem(itemId: string, seller: string, internal = false) {
   const item = await meliApi.getItem(itemId,internal);
-  if (item.id !== itemId || String(item.seller_id) !== seller) throw new ChannelError('La publicación no pertenece a la cuenta conectada.');
+  if (item.id !== itemId || String(item.seller_id) !== seller) throw new ChannelError('Esa publicación no es de la cuenta conectada.');
   return item;
 }
 
@@ -38,14 +38,14 @@ async function readSheet(key: string, seller: string) {
   const combo = kind === 'combo' ? await prisma.combo.findUnique({ where:{id},
     include:{items:{include:{product:true}},meliListing:true,meliSheet:true} }) : null;
   const row = combo ?? (kind === 'product' ? await prisma.product.findUnique({where:{id},include:{meliListing:true,meliSheet:true}}) : null);
-  if (!row) throw new ChannelError('Este producto o kit ya no existe en la tienda.');
+  if (!row) throw new ChannelError('Ese repuesto o combo ya no existe en la tienda.');
   const primary = 'items' in row ? row.items[0]?.product : row;
-  if (!primary) throw new ChannelError('El combo necesita al menos un producto.');
+  if (!primary) throw new ChannelError('El combo está vacío. Agrégale un repuesto.');
   const itemId = row.meliListing?.meliItemId ?? null;
   const item = itemId ? await ownItem(itemId,seller,true) : null;
   const categoryId = item?.category_id ?? row.meliListing?.meliCategoryId ?? row.meliSheet?.categoryId ?? (combo ? kitCategory : expectedCategory)(primary.name)?.id;
-  if (!categoryId) throw new ChannelError('No se reconoce la sección de este producto. Elígela al publicarlo, en Corregir.');
-  if (!/^MCO\d+$/.test(categoryId)) throw new ChannelError('Selecciona una categoría de Colombia.');
+  if (!categoryId) throw new ChannelError('No sabemos en qué sección va. Elígela en Corregir, en «Sin publicar».');
+  if (!/^MCO\d+$/.test(categoryId)) throw new ChannelError('Elige una sección de Mercado Libre Colombia.');
   // undefined: MeLi did not answer. null: the listing has no description yet.
   const [attrs,category,published,sentPhotos] = await Promise.all([
     meliApi.getCategoryAttributes(categoryId), categoryInfo(categoryId),
@@ -76,11 +76,11 @@ export async function approve(input: Pick<SheetDetail,'title'|'description'|'att
   const { detail, attrs } = await readSheet(input.key,seller);
   checkCopy(input.title,input.description,detail.titleLimit,detail.live);
   if (input.version !== detail.version || detail.categoryId !== input.categoryId)
-    throw new ChannelError('La categoría o la ficha cambió. Vuelve a cargar antes de guardar.');
+    throw new ChannelError('La ficha cambió mientras la editabas. Ábrela otra vez antes de guardar.');
   const now = detail.live ? publishedFields(detail.live) : undefined;
   if (now) {
     const issues = issuesFor(attrs,input.attributes,now);
-    if (issues.length) throw new ChannelError('Revisa los datos de la ficha. ' + issues.join(' · '));
+    if (issues.length) throw new ChannelError('Revisa los datos de la ficha. ' + issues.join('. ') + '.');
   } else publicationFields(attrs,input.attributes);
   // An empty value is kept only when it means "remove what is published".
   const attributes = Object.fromEntries([...editableFields(attrs).map(a => a.id),'WARRANTY_TYPE','WARRANTY_TIME'].flatMap(id => {
@@ -91,7 +91,7 @@ export async function approve(input: Pick<SheetDetail,'title'|'description'|'att
   const [kind,id] = input.key.split(':');
   if (detail.version) {
     const updated = await prisma.meliSheet.updateMany({ where:{key:input.key,version:input.version},data:{...data,version:{increment:1}} });
-    if (!updated.count) throw new ChannelError('Otra persona modificó la ficha. Vuelve a cargar.');
+    if (!updated.count) throw new ChannelError('Otra persona cambió la ficha. Ábrela otra vez.');
   } else {
     await prisma.meliSheet.create({data:{key:input.key,...(kind==='combo'?{comboId:id}:{productId:id}),...data}});
   }
@@ -120,21 +120,21 @@ export async function push(input: PushInput, seller: string, actorId?: string) {
   const { detail, attrs, item, published, savedAt } = await readSheet(input.key,seller);
   const { live } = detail;
   if (!live || !item || !detail.version || detail.version !== input.version || detail.itemId !== input.itemId || detail.categoryChanged)
-    throw new ChannelError('La ficha o la publicación cambió. Vuelve a comparar antes de enviar.');
-  if (detail.stamp !== input.stamp) throw new ChannelError('La publicación cambió en MeLi después de la comparación. Vuelve a comparar.');
+    throw new ChannelError('La ficha o la publicación cambió. Compara otra vez antes de enviar.');
+  if (detail.stamp !== input.stamp) throw new ChannelError('La publicación cambió en Mercado Libre. Compara otra vez.');
   const changes = changesOf(attrs,live,detail).filter(c => input.changes.includes(c.id));
-  if (changes.length !== new Set(input.changes).size) throw new ChannelError('Los cambios pendientes ya no son los mismos. Vuelve a comparar.');
+  if (changes.length !== new Set(input.changes).size) throw new ChannelError('Los cambios por enviar ya no son los mismos. Compara otra vez.');
   const blocked = changes.find(c => c.blocked);
   if (blocked) throw new ChannelError(blocked.label + ': ' + blocked.blocked);
   const photos = [...new Set(input.photos)];
-  if (photos.some(p => !detail.photos.includes(p))) throw new ChannelError('Las fotos de la tienda cambiaron. Vuelve a comparar.');
-  if (photos.length && (live.catalog || live.variations)) throw new ChannelError('MeLi no admite agregar fotos desde la ficha en esta publicación.');
-  if (photos.length + live.pictures.length > detail.pictureLimit) throw new ChannelError(`La categoría admite hasta ${detail.pictureLimit} fotos.`);
-  if (!changes.length && !photos.length) throw new ChannelError('Selecciona al menos un cambio.');
+  if (photos.some(p => !detail.photos.includes(p))) throw new ChannelError('Las fotos de la tienda cambiaron. Compara otra vez.');
+  if (photos.length && (live.catalog || live.variations)) throw new ChannelError('A esta publicación solo se le agregan fotos desde Mercado Libre.');
+  if (photos.length + live.pictures.length > detail.pictureLimit) throw new ChannelError(`En esta sección caben hasta ${detail.pictureLimit} fotos.`);
+  if (!changes.length && !photos.length) throw new ChannelError('Marca al menos un cambio.');
 
   // Two submissions of the same reading cannot both pass, so a double click never adds the photos twice.
   const turn = await prisma.meliSheet.updateMany({ where:{key:input.key,version:input.version,updatedAt:savedAt}, data:{updatedAt:new Date()} });
-  if (!turn.count) throw new ChannelError('Hay otro envío en curso para esta ficha. Espera un momento y vuelve a comparar.');
+  if (!turn.count) throw new ChannelError('Esta ficha se está enviando. Espera un momento y compara otra vez.');
   const log = (reason: Record<string,unknown>) => prisma.auditLog.create({ data:{ action:LOG, method:'POST', path:input.itemId, actorId, reason:JSON.stringify(reason) } });
   // Without a copy of what is published there is no way back, so nothing is sent if this fails.
   await log({ key:input.key, version:input.version, changes:changes.map(({id,before,after}) => ({id,before,after})), photos,
@@ -203,7 +203,7 @@ attributes: solo datos de fields que se lean de forma literal en el nombre o la 
 export async function draft(key: string, seller: string): Promise<Draft> {
   const [{ generateText, NoObjectGeneratedError, NoOutputGeneratedError, Output },{ getAIModel, getAIStatus }] =
     await Promise.all([import('ai'),import('@/lib/ai-provider')]);
-  if (!getAIStatus().configured) throw new ChannelError('La IA no está configurada en el servidor. Puedes usar el texto sugerido o editar la ficha.');
+  if (!getAIStatus().configured) throw new ChannelError('La IA no está conectada. Usa el texto sugerido o escríbelo tú.');
   const { detail, row, primary, combo } = await readSheet(key,seller);
   const open = detail.fields.filter(a => suggestible(a) && !detail.attributes[a.id]);
   const catalog = { name:row.name, description:row.description?.slice(0,4000), items:combo?.items.map(i => ({quantity:i.quantity,name:i.product.name})),
@@ -218,12 +218,12 @@ export async function draft(key: string, seller: string): Promise<Draft> {
   } catch (error) {
     console.warn('[meli/draft] ' + key + ':',error);
     throw new ChannelError(NoObjectGeneratedError.isInstance(error) || NoOutputGeneratedError.isInstance(error)
-      ? 'La IA respondió con un texto incompleto. Vuelve a intentarlo o edita la ficha.'
-      : 'El servicio de IA no respondió. Revisa el modelo configurado en el servidor o edita la ficha.');
+      ? 'La IA dejó el texto a medias. Intenta otra vez o escribe tú los datos.'
+      : 'La IA no respondió. Intenta otra vez o escribe tú los datos.');
   }
   const title = sanitizeTitle(output.title,detail.titleLimit), description = plainText(output.description).slice(0,8000);
   try { checkCopy(title,description,detail.titleLimit); }
-  catch { throw new ChannelError('La IA propuso un texto con contacto, enlaces o promociones. Vuelve a intentarlo o edita la ficha.'); }
+  catch { throw new ChannelError('La IA propuso un texto que Mercado Libre no permite. Inténtalo otra vez o escríbelo tú.'); }
   const source = [catalog.name,catalog.description,...(catalog.items ?? []).map(i => i.quantity + ' ' + i.name)].join('\n');
   const plain = (text: string) => text.toLowerCase().replace(/\s+/g,' ').trim();
   const attributes = output.attributes.flatMap(({ id, value, evidence }) => {
@@ -260,7 +260,7 @@ export async function qualityScores(itemIds: string[]): Promise<Score[]> {
     try { return readPerformance(itemId,await meliApi.getPerformance(itemId)); }
     catch (error) {
       if (error instanceof MeliApiError && (error.status === 401 || error.status === 429)) throw error;
-      const note = error instanceof MeliApiError && error.status === 404 ? 'MeLi todavía no calculó el puntaje' : explainError(error);
+      const note = error instanceof MeliApiError && error.status === 404 ? 'Mercado Libre todavía no calculó el puntaje' : explainError(error);
       return { itemId, score:null, tips:[], note };
     }
   }));

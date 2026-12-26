@@ -14,7 +14,8 @@ const TX_RE  = /^[a-zA-Z0-9_\-]{1,100}$/;
  * believed: Wompi says what happened, and the payment must name this order.
  */
 export async function POST(req: NextRequest) {
-  const rl = await rateLimit(req, { keyPrefix: "wompi-update-order", windowMs: 60_000, max: 30 });
+  // The page of the payment asks every five seconds for a minute: the stricter cap would leave a paid order «en proceso».
+  const rl = await rateLimit(req, { keyPrefix: "wompi-update-order", windowMs: 60_000, max: 30, relaxed: true });
   if (!rl.ok) {
     return NextResponse.json({ error: "Demasiadas solicitudes" }, { status: 429 });
   }

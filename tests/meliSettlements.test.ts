@@ -40,7 +40,7 @@ test('Aplica cortes de Bogotá y descarta fechas imposibles, futuras y anteriore
 
 test('La plantilla conserva el identificador largo, los centavos y las filas vacías',async()=>{
   const book=await settlementBook(board.sellerId,board.orders);
-  const sheet=book.getWorksheet('Cobros')!;
+  const sheet=book.getWorksheet('Pagos')!;
   sheet.getCell('F2').value=19.21;
   sheet.getCell('G2').value='2026-12-23';
   sheet.getCell('H2').value='comp-01';
@@ -49,9 +49,9 @@ test('La plantilla conserva el identificador largo, los centavos y las filas vac
     credit:{amount:1921,credited:'2026-12-23',reference:'COMP-01'}}]});
 });
 
-test('Detecta fórmulas, edición del neto, otra cuenta y comprobantes repetidos',async()=>{
+test('Detecta fórmulas, edición de lo que debías recibir, otra cuenta y comprobantes repetidos',async()=>{
   const book=await settlementBook(board.sellerId,board.orders);
-  const sheet=book.getWorksheet('Cobros')!;
+  const sheet=book.getWorksheet('Pagos')!;
   for(const i of [2,3]){
     sheet.getCell('F'+i).value=0;
     sheet.getCell('G'+i).value='2026-12-23';
@@ -62,7 +62,7 @@ test('Detecta fórmulas, edición del neto, otra cuenta y comprobantes repetidos
   sheet.getCell('F2').value={formula:'1+1',result:2};
   assert.match((await errors())[0],/fórmulas/);
   sheet.getCell('E2').value=99;
-  assert.match((await errors())[0],/neto/);
+  assert.match((await errors())[0],/debías recibir/);
   sheet.getCell('A2').value='987';
   assert.match((await errors())[0],/Cuenta/);
 });

@@ -1,403 +1,134 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
-import {
-  Button,
-  Card,
-  Tag,
-  Input,
-  Segmented,
-  Tooltip,
-} from 'antd';
-import {
-  SyncOutlined,
-  EyeOutlined,
-} from '@ant-design/icons';
+import { useMemo, useState } from 'react';
+import { Button, Card, Input, Segmented } from 'antd';
+import { SyncOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
+import { readableName } from '@/lib/catalog/partName';
+import { orderAmounts, summarizeOrders } from '@/lib/meli/orderAmounts';
+import { saleState } from '@/lib/panel/meli';
+import { timeWords } from '@/lib/panel/period';
 import { formatCurrency } from '@/utils/formatCurrency';
-import MeliReturns from './MeliReturns';
-import MeliDispatch from './MeliDispatch';
+import { plural } from '../../ui/charts';
+import { LINK, Pill } from '../../ui/kit';
+import type { MeliConfig, MeliOrderRow } from '../types';
 import FinancialSummary from './FinancialSummary';
 import MeliTable from './MeliTable';
-import { orderAmounts, summarizeOrders } from '@/lib/meli/orderAmounts';
-import type { MeliConfig, MeliOrderRow, MeliStatus } from '../types';
-import MeliOrderDetailModal from './MeliOrderDetailModal';
-
 
 type RawPayload = NonNullable<MeliOrderRow['rawPayload']>;
 
 interface MeliSalesTabProps {
-  initialReturn?:string;
-  refreshStock:()=>Promise<void>;
-  control:()=>void;
-  status: MeliStatus | null;
+  open: (orderId: string) => void;
+  connected: boolean;
   config: MeliConfig | null;
   orders: MeliOrderRow[];
   ordersLoading: boolean;
   orderDateRange: [string, string] | null;
   setOrderDateRange: (range: [string, string] | null) => void;
   syncingOrders: boolean;
+  now: number;
   handleSyncOrdersFromMeli: () => Promise<void>;
 }
 
-const formatOrderProducts = (payload: RawPayload | null | undefined): string => {
-  if (!payload?.order_items?.length) return 'Sin detalle de producto';
+/** What was sold, as a person would write it. */
+export function soldNames(payload: RawPayload | null | undefined): string {
+  const names = (payload?.order_items ?? []).flatMap(({ item, quantity = 1 }) => item?.title?.trim() ? [`${readableName(item.title)}${quantity > 1 ? ` (${quantity} unidades)` : ''}`] : []);
+  return names.join(', ') || 'Venta sin detalle';
+}
 
-  return payload.order_items
-    .map((orderItem) => {
-      const title = orderItem?.item?.title?.trim();
-      if (!title) return null;
-      const quantity = orderItem?.quantity ?? 1;
-      return quantity > 1 ? `${title} (x${quantity})` : title;
-    })
-    .filter(Boolean)
-    .join(', ');
+function buyerOf(payload: RawPayload | null | undefined): string {
+  const { first_name, last_name, nickname, email } = payload?.buyer ?? {};
+  return [first_name?.trim(), last_name?.trim()].filter(Boolean).join(' ') || nickname?.trim() || email || 'Comprador sin nombre';
+}
+
+function placeOf(payload: RawPayload | null | undefined): string {
+  const address = payload?.shipping?.receiver_address, name = (place?: { name: string } | string) => typeof place === 'object' ? place.name : place;
+  return [name(address?.city), name(address?.state)].filter(Boolean).join(', ');
+}
+
+const moment = (order: MeliOrderRow) => new Date(order.rawPayload?.date_created ?? order.createdAt).getTime();
+const STATES: Record<string, (order: MeliOrderRow) => boolean> = {
+  all: () => true,
+  paid: (order) => orderAmounts(order, null).paid,
+  pending: ({ status }) => ['payment_required', 'pending', 'confirmed', 'payment_in_process', 'partially_paid'].includes(status.toLowerCase()),
+  cancelled: ({ status }) => status.toLowerCase() === 'cancelled',
+  refund: ({ status, rawPayload }) => ['refunded', 'partially_refunded'].includes(status) || !!rawPayload?.payments?.some((payment) => payment.status === 'refunded' || (payment.transaction_amount_refunded ?? 0) > 0),
 };
 
-const formatOrderBuyer = (payload: RawPayload | null | undefined): string => {
-  const firstName = payload?.buyer?.first_name?.trim();
-  const lastName = payload?.buyer?.last_name?.trim();
-  const fullName = [firstName, lastName].filter(Boolean).join(' ');
-  const nickname = payload?.buyer?.nickname?.trim();
+export default function MeliSalesTab({ now, open, connected, config, orders, ordersLoading, orderDateRange, setOrderDateRange, syncingOrders, handleSyncOrdersFromMeli }: MeliSalesTabProps) {
+  const [state, choose] = useState('all');
+  const [search, setSearch] = useState('');
 
-  if (fullName && nickname) return `${fullName} (${nickname})`;
-  if (fullName) return fullName;
-  if (nickname) return nickname;
-  if (payload?.buyer?.email) return payload.buyer.email;
-  return 'Comprador MeLi';
-};
+  const found = useMemo(() => {
+    const [start, end] = orderDateRange ?? ['', ''], words = search.toLowerCase().trim();
+    return orders.filter((order) => {
+      const time = moment(order), day = Number.isFinite(time) ? new Date(time).toLocaleDateString('en-CA', { timeZone: 'America/Bogota' }) : '';
+      if ((start && day < start) || (end && (!day || day > end)) || !STATES[state](order)) return false;
+      return !words || [order.meliOrderId, buyerOf(order.rawPayload), order.rawPayload?.buyer?.nickname, soldNames(order.rawPayload)].join(' ').toLowerCase().includes(words);
+    }).sort((a, b) => (moment(b) || 0) - (moment(a) || 0));
+  }, [orders, orderDateRange, state, search]);
+  const totals = useMemo(() => summarizeOrders(found.map((order) => orderAmounts(order, config))), [found, config]);
 
-const formatSaleDate = (order: MeliOrderRow): string => {
-  const dateStr = order.rawPayload?.date_created ?? order.createdAt;
-  return new Date(dateStr).toLocaleString('es-CO', {
-    timeZone: 'America/Bogota',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-};
-
-const getOrderSaleDate = (order: MeliOrderRow): Date => {
-  return new Date(order.rawPayload?.date_created ?? order.createdAt);
-};
-
-const renderOrderStatus = (status: string): React.ReactNode => {
-  const normalized = status?.toLowerCase?.() ?? '';
-  const statusMap: Record<string, { label: string; color: string }> = {
-    paid: { label: 'Pagada', color: 'success' },
-    cancelled: { label: 'Cancelada', color: 'error' },
-    payment_required: { label: 'Pendiente', color: 'warning' },
-    refunded: {label:'Reembolsada',color:'orange'},
-    partially_refunded: { label: 'Reembolso parcial', color: 'processing' },
-    confirmed: { label: 'Confirmada', color: 'processing' },
-  };
-
-  const mapped = statusMap[normalized] ?? {
-    label: normalized ? normalized.replace(/_/g, ' ') : 'Sin estado',
-    color: 'default',
-  };
-
-  return <Tag color={mapped.color} className="uppercase font-semibold text-[11px]">{mapped.label}</Tag>;
-};
-
-export default function MeliSalesTab({
-  initialReturn,refreshStock,control,
-  status,
-  config,
-  orders,
-  ordersLoading,
-  orderDateRange,
-  setOrderDateRange,
-  syncingOrders,
-  handleSyncOrdersFromMeli,
-}: MeliSalesTabProps) {
-  const [view,setView]=useState(initialReturn?'returns':'orders');
-  const [returnId,focusReturn]=useState(initialReturn);
-  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
-  const [modalOpen, setModalOpen] = useState(false);
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [searchTerm, setSearchTerm] = useState('');
-
-  // Filtering
-  const filteredOrders = useMemo(() => {
-    let result = orders;
-
-    // Date range
-    if (orderDateRange) {
-      const [start, end] = orderDateRange;
-      result = result.filter(order => {
-        const date = getOrderSaleDate(order);
-        if (Number.isNaN(date.getTime())) return false;
-        const local = date.toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
-        return (!start || local >= start) && (!end || local <= end);
-      });
-    }
-
-    // Status
-    if (statusFilter === 'paid') {
-      result = result.filter((o) => orderAmounts(o,null).paid);
-    } else if (statusFilter === 'pending') {
-      result = result.filter((o) =>
-        ['payment_required', 'pending', 'confirmed'].includes(o.status.toLowerCase()),
-      );
-    } else if (statusFilter === 'refund') {
-      result=result.filter(o=>['refunded','partially_refunded'].includes(o.status) ||
-        o.rawPayload?.payments?.some(p=>p.status==='refunded' || (p.transaction_amount_refunded??0)>0));
-    } else if (statusFilter === 'cancelled') {
-      result = result.filter((o) => o.status.toLowerCase() === 'cancelled');
-    }
-
-    // Search term
-    if (searchTerm.trim()) {
-      const q = searchTerm.toLowerCase().trim();
-      result = result.filter((o) => {
-        const matchesId = o.meliOrderId.toLowerCase().includes(q);
-        const buyerName = formatOrderBuyer(o.rawPayload).toLowerCase();
-        const products = formatOrderProducts(o.rawPayload).toLowerCase();
-        return matchesId || buyerName.includes(q) || products.includes(q);
-      });
-    }
-
-    return result;
-  }, [orders, orderDateRange, statusFilter, searchTerm]);
-
-  // Overall Financial Metrics from filtered orders
-  const metrics = useMemo(() => {
-    return summarizeOrders(filteredOrders.map(order => orderAmounts(order, config)));
-  }, [filteredOrders, config]);
-
-  const handleOpenDetail = (orderId: string) => {
-    setSelectedOrderId(orderId);
-    setModalOpen(true);
-  };
-
-  const columns: ColumnsType<MeliOrderRow> = useMemo(
-    () => [
-      {
-        title: 'Orden MeLi',
-        dataIndex: 'meliOrderId',
-        key: 'meliOrderId',
-        width: 140,
-        render: (id: string) => (
-          <div className="font-mono text-xs font-semibold text-slate-800 flex items-center gap-1">
-            <span>#{id}</span>
-          </div>
-        ),
+  const columns: ColumnsType<MeliOrderRow> = useMemo(() => [
+    {
+      title: 'Venta', key: 'sold',
+      // The row opens the sale wherever it is touched. The button is the way in for the keyboard.
+      render: (_, order) => <div><button type="button" className={`${LINK} text-left text-(--ink)!`}>{soldNames(order.rawPayload)}</button>{' '}
+        <small>{Number.isFinite(moment(order)) ? `${timeWords(moment(order), now)}, venta ${order.meliOrderId}` : `Venta ${order.meliOrderId}`}</small></div>,
+    },
+    { title: 'Estado', key: 'status', width: 170, render: (_, order) => { const { label, tone } = saleState(order); return <Pill tone={tone}>{label}</Pill>; } },
+    { title: 'Comprador', key: 'buyer', width: '24%', render: (_, { rawPayload }) => <div>{buyerOf(rawPayload)}{' '}<small>{placeOf(rawPayload)}</small></div> },
+    {
+      title: 'Valor', key: 'value', align: 'right', width: 160,
+      render: (_, order) => {
+        const { gross, net, estimatedCommission, estimatedShipping } = orderAmounts(order, config);
+        return <div className="text-right"><strong className="font-semibold">{gross == null ? 'Sin importe' : formatCurrency(gross)}</strong>{' '}
+          {net != null && <small>Recibes {estimatedCommission || estimatedShipping ? 'cerca de ' : ''}{formatCurrency(net)}</small>}</div>;
       },
-      {
-        title: 'Estado',
-        dataIndex: 'status',
-        key: 'status',
-        width: 100,
-        render: (status: string,order) => status==='paid' && !orderAmounts(order,null).paid
-          ? <Tag color="orange">Con reembolso</Tag> : renderOrderStatus(status),
-      },
-      {
-        title: 'Comprador',
-        dataIndex: 'rawPayload',
-        key: 'buyer',
-        width: 180,
-        ellipsis: true,
-        render: (payload: RawPayload | null | undefined) => (
-          <div className="truncate">
-            <span className="font-medium text-slate-900 block text-xs">{formatOrderBuyer(payload)}</span>
-            {payload?.buyer?.email && (
-              <span className="text-[11px] text-slate-400 block truncate">{payload.buyer.email}</span>
-            )}
-          </div>
-        ),
-      },
-      {
-        title: 'Destino',
-        key: 'destination',
-        width: 150,
-        ellipsis: true,
-        render: (_, order) => {
-          const addr = order.rawPayload?.shipping?.receiver_address;
-          if (!addr) {
-            return <span className="text-slate-400 text-xs">A convenir</span>;
-          }
-          const city = typeof addr.city === 'object' ? addr.city?.name : addr.city;
-          const state = typeof addr.state === 'object' ? addr.state?.name : addr.state;
-          return (
-            <div className="text-xs">
-              <span className="font-medium text-slate-800 block truncate">{city || '—'}</span>
-              <span className="text-[11px] text-slate-500 block truncate">{state || ''}</span>
-            </div>
-          );
-        },
-      },
-      {
-        title: 'Monto Venta',
-        dataIndex: 'rawPayload',
-        key: 'total_amount',
-        align: 'right',
-        width: 120,
-        render: (_, order) => {
-          const { gross, net, estimatedCommission, estimatedShipping } = orderAmounts(order, config);
-          return (
-            <div className="text-right">
-              <div className="font-bold text-slate-900 text-xs">{gross == null ? 'Sin importe' : formatCurrency(gross)}</div>
-              {net != null && (
-                <div className="text-[10px] text-emerald-600 font-medium">
-                  Neto {estimatedCommission || estimatedShipping ? 'est.' : ''} {formatCurrency(net)}
-                </div>
-              )}
-            </div>
-          );
-        },
-      },
-      {
-        title: 'Productos',
-        dataIndex: 'rawPayload',
-        key: 'products',
-        ellipsis: true,
-        render: (payload: RawPayload | null | undefined) => (
-          <Tooltip title={formatOrderProducts(payload)}>
-            <span className="text-xs text-slate-700 block truncate max-w-[280px]">
-              {formatOrderProducts(payload)}
-            </span>
-          </Tooltip>
-        ),
-      },
-      {
-        title: 'Fecha',
-        key: 'saleDate',
-        width: 120,
-        render: (_: unknown, order: MeliOrderRow) => (
-          <span className="text-xs text-slate-500">{formatSaleDate(order)}</span>
-        ),
-      },
-      {
-        title: 'Acción',
-        key: 'actions',
-        fixed: 'right',
-        width: 90,
-        align: 'center',
-        render: (_, order) => (
-          <Button
-            size="small"
-            type="primary"
-            icon={<EyeOutlined />}
-            onClick={(e) => {
-              e.stopPropagation();
-              handleOpenDetail(order.meliOrderId);
-            }}
-            className="bg-blue-600 hover:bg-blue-700 text-xs"
-          >
-            Ver
-          </Button>
-        ),
-      },
-    ],
-    [config],
-  );
+    },
+  ], [config, now]);
 
   return (
     <div className="space-y-5">
-      <div className="md-switch" role="group" aria-label="Vista de ventas">
-        <button type="button" aria-pressed={view==='orders'} onClick={()=>setView('orders')}>Órdenes</button>
-        <button type="button" aria-pressed={view==='dispatch'} disabled={!status?.connected} onClick={()=>setView('dispatch')}>Despachos</button>
-        <button type="button" aria-pressed={view==='returns'} onClick={()=>{focusReturn(undefined);setView('returns');}}>Devoluciones</button>
-      </div>
-      {view==='returns'?<MeliReturns initial={returnId} open={handleOpenDetail} refreshStock={refreshStock}/>:
-        view==='dispatch' && status?.connected?<MeliDispatch open={handleOpenDetail} syncing={syncingOrders}
-        inspect={id=>{focusReturn(id);setView('returns');}}
-        sync={handleSyncOrdersFromMeli} control={control}/>:<>
-      <FinancialSummary totals={metrics} />
-
-      {/* Main Table Card */}
+      <FinancialSummary totals={totals} />
       <Card
-        className="shadow-sm border-slate-200"
-        title={<span className="text-base sm:text-lg font-bold text-slate-800">Órdenes de Mercado Libre</span>}
-        extra={
-          <Button
-            type="primary"
-            icon={<SyncOutlined spin={syncingOrders} />}
-            loading={syncingOrders}
-            disabled={!status?.connected}
-            onClick={handleSyncOrdersFromMeli}
-            size="small"
-            className="bg-blue-600 hover:bg-blue-700 font-semibold"
-          >
-            Importar órdenes
-          </Button>
-        }
+        title={<span className="text-base font-bold sm:text-lg">Todas las ventas</span>}
+        extra={<Button icon={<SyncOutlined spin={syncingOrders} />} loading={syncingOrders} disabled={!connected} onClick={handleSyncOrdersFromMeli}>Traer las ventas nuevas</Button>}
       >
-        {/* Filters bar */}
-        <div className="flex flex-col md:flex-row gap-3 mb-4 justify-between items-start md:items-center">
-          <div className="flex flex-wrap gap-2 items-center w-full md:w-auto">
+        <div className="mb-4 flex flex-col items-start justify-between gap-3 md:flex-row md:items-center">
+          <div className="flex w-full flex-wrap items-center gap-2 md:w-auto">
             <Segmented
-              value={statusFilter}
-              onChange={(v) => setStatusFilter(String(v))}
+              value={state}
+              onChange={(value) => choose(String(value))}
               options={[
                 { label: 'Todas', value: 'all' },
                 { label: 'Pagadas', value: 'paid' },
-                { label: 'Pendientes', value: 'pending' },
+                { label: 'Sin pagar', value: 'pending' },
                 { label: 'Canceladas', value: 'cancelled' },
                 { label: 'Reembolsos', value: 'refund' },
               ]}
             />
             <div className="meli-dates">
               <label>Desde<input type="date" value={orderDateRange?.[0] ?? ''} max={orderDateRange?.[1] || undefined}
-                onChange={e => setOrderDateRange([e.target.value, orderDateRange?.[1] ?? ''])} /></label>
+                onChange={(event) => setOrderDateRange([event.target.value, orderDateRange?.[1] ?? ''])} /></label>
               <label>Hasta<input type="date" value={orderDateRange?.[1] ?? ''} min={orderDateRange?.[0] || undefined}
-                onChange={e => setOrderDateRange([orderDateRange?.[0] ?? '', e.target.value])} /></label>
+                onChange={(event) => setOrderDateRange([orderDateRange?.[0] ?? '', event.target.value])} /></label>
             </div>
           </div>
-
-          <Input.Search
-            aria-label="Buscar órdenes"
-            placeholder="Buscar por ID, comprador o producto..."
-            allowClear
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full md:max-w-xs"
-          />
+          <Input.Search aria-label="Buscar ventas" placeholder="Repuesto, comprador o número" allowClear value={search} onChange={(event) => setSearch(event.target.value)} className="w-full md:max-w-xs" />
         </div>
-
-        {/* Responsive Table */}
         <MeliTable
-          primaryFields={['status', 'total_amount', 'actions']}
-          dataSource={filteredOrders}
+          primaryFields={['status', 'value']}
+          dataSource={found}
           rowKey="meliOrderId"
           loading={ordersLoading}
           size="small"
-          pagination={{
-            defaultPageSize: 15,
-            showSizeChanger: true,
-            showTotal: (total) => `${total} órdenes`,
-          }}
-          scroll={{ x: 800 }}
-          onRow={(record) => ({
-            onClick: () => handleOpenDetail(record.meliOrderId),
-            className: 'cursor-pointer hover:bg-slate-50 transition-colors',
-          })}
-          locale={{
-            emptyText: ordersLoading
-              ? 'Consultando órdenes...'
-              : orders.length === 0
-                ? 'No hay órdenes de Mercado Libre registradas aún'
-                : 'No se encontraron órdenes con los filtros actuales',
-          }}
+          pagination={{ defaultPageSize: 15, showSizeChanger: true, showTotal: (total) => plural(total, 'venta', 'ventas') }}
+          onRow={(order) => ({ onClick: () => open(order.meliOrderId), className: 'cursor-pointer transition-colors hover:bg-(--faint)' })}
+          locale={{ emptyText: ordersLoading ? 'Consultando las ventas' : orders.length ? 'Ninguna venta coincide con lo que elegiste' : 'Aún no hay ventas de Mercado Libre' }}
           columns={columns}
         />
       </Card>
-
-      </>}
-      {/* Order Detail Modal */}
-      <MeliOrderDetailModal
-        config={config}
-        orderId={selectedOrderId}
-        open={modalOpen}
-        onClose={() => {
-          setModalOpen(false);
-          setSelectedOrderId(null);
-        }}
-      />
     </div>
   );
 }
-
-export { formatOrderProducts, formatOrderBuyer, formatSaleDate, getOrderSaleDate, renderOrderStatus };

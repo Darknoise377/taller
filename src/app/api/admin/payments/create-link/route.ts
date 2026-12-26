@@ -24,7 +24,7 @@ export async function POST(req: Request) {
     } = body;
 
     if (!productId || typeof productId !== 'string') {
-      return NextResponse.json({ error: 'ID de producto requerido' }, { status: 400 });
+      return NextResponse.json({ error: 'Elige el repuesto que vas a cobrar.' }, { status: 400 });
     }
 
     // 3. Buscar el producto en la base de datos
@@ -42,7 +42,7 @@ export async function POST(req: Request) {
     });
 
     if (!product) {
-      return NextResponse.json({ error: 'Producto no encontrado' }, { status: 404 });
+      return NextResponse.json({ error: 'Ese repuesto ya no está en la tienda.' }, { status: 404 });
     }
 
     const qty = Math.max(1, Number(quantity) || 1);
@@ -148,6 +148,6 @@ export async function POST(req: Request) {
     });
   } catch (error) {
     console.error('Error al generar link de pago:', error);
-    return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
+    return NextResponse.json({ error: 'No se pudo crear el enlace de pago. Intenta otra vez.' }, { status: 500 });
   }
 }

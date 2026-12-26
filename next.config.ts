@@ -16,7 +16,7 @@ const nextConfig: NextConfig = {
 
   // Optimización de Turbopack
   experimental: {
-    optimizePackageImports: ['lucide-react', '@heroicons/react', '@ant-design/icons', 'antd', 'framer-motion', 'dayjs'],
+    optimizePackageImports: ['lucide-react', '@heroicons/react', '@ant-design/icons', 'antd', 'framer-motion'],
     reactCompiler: false,
   },
 

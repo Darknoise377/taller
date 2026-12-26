@@ -1,55 +1,24 @@
-import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { revalidatePath } from "next/cache";
-import { prisma } from "@/lib/prisma";
-import { COOKIE_NAME } from "@/config/admin";
-import { verifyAdminToken } from "@/lib/auth";
-import { validCampaignDates, type ShippingConfig } from "@/config/shippingRates";
+import { revalidatePath } from 'next/cache';
+import { NextResponse } from 'next/server';
+import { hasRole } from '@/config/adminMenu';
+import { readShipping } from '@/lib/panel/shipping';
+import { prisma } from '@/lib/prisma';
+import { getRequestActorFromCookie } from '@/lib/security/auditDb';
 
-/**
- * PUT /api/admin/store-settings
- * Saves shipping rules. Requires valid admin JWT.
- */
+/** Saves what shipping costs and the campaign of the season. */
 export async function PUT(req: Request) {
+  const actor = await getRequestActorFromCookie(req);
+  if (!actor || !hasRole(actor.role, 'ADMIN')) return NextResponse.json({ error: actor ? 'Tu usuario no puede cambiar los envíos.' : 'No autorizado' }, { status: actor ? 403 : 401 });
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get(COOKIE_NAME)?.value;
-    if (!token) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
-    await verifyAdminToken(token);
-
-    const body = await req.json() as { shipping_rules: ShippingConfig };
-    const rules = body?.shipping_rules;
-
-    if (!rules || typeof rules !== "object") {
-      return NextResponse.json({ error: "Datos inválidos" }, { status: 400 });
-    }
-
-    if (rules.seasonalCampaign && !validCampaignDates(rules.seasonalCampaign)) {
-      return NextResponse.json({ error: "Fechas de campaña inválidas" }, { status: 400 });
-    }
-
-    // Basic validation
-    if (typeof rules.freeShippingThreshold !== "number" || rules.freeShippingThreshold < 0) {
-      return NextResponse.json({ error: "Monto mínimo inválido" }, { status: 400 });
-    }
-    if (typeof rules.contraentregaSurcharge !== "number" || rules.contraentregaSurcharge < 0) {
-      return NextResponse.json({ error: "Recargo contraentrega inválido" }, { status: 400 });
-    }
-    if (!Array.isArray(rules.regions) || rules.regions.length === 0) {
-      return NextResponse.json({ error: "Regiones inválidas" }, { status: 400 });
-    }
-
-    await prisma.storeSettings.upsert({
-      where: { id: 1 },
-      create: { id: 1, shippingRules: rules as object },
-      update: { shippingRules: rules as object },
-    });
-    // Every storefront page is saved with these amounts.
-    revalidatePath("/", "layout");
-
+    const read = readShipping((await req.json())?.shipping_rules ?? {});
+    if ('error' in read) return NextResponse.json({ error: read.error }, { status: 400 });
+    const shippingRules = read.data as object;
+    await prisma.storeSettings.upsert({ where: { id: 1 }, create: { id: 1, shippingRules }, update: { shippingRules } });
+    // Every page of the store is saved with these amounts.
+    revalidatePath('/', 'layout');
     return NextResponse.json({ ok: true });
   } catch (error) {
-    console.error("Error saving store settings:", error);
-    return NextResponse.json({ error: "Error interno" }, { status: 500 });
+    console.error('[envíos] No se pudieron guardar:', error);
+    return NextResponse.json({ error: 'No se pudo guardar. Intenta otra vez.' }, { status: 500 });
   }
 }

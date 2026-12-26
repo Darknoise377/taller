@@ -11,7 +11,7 @@ export async function POST(req: Request) {
 
     if (!storeId) {
       return NextResponse.json(
-        { error: 'storeId es requerido' },
+        { error: 'Falta la conexión que vas a quitar.' },
         { status: 400 }
       );
     }
@@ -20,14 +20,11 @@ export async function POST(req: Request) {
       where: { storeId },
     });
 
-    return NextResponse.json(
-      { message: 'Conexión Meta revocada exitosamente' },
-      { status: 200 }
-    );
+    return NextResponse.json({ ok: true });
   } catch (error) {
     console.error('Disconnect error:', error);
     return NextResponse.json(
-      { error: 'Error interno del servidor' },
+      { error: 'No se pudo desconectar. Intenta otra vez.' },
       { status: 500 }
     );
   }

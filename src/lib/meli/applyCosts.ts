@@ -20,7 +20,7 @@ export const costBatch = z.object({
 
 export class CostConflict extends Error {}
 function conflict():never {
-  throw new CostConflict('Hay datos modificados, ventas no válidas o referencias fuera del canal. Actualiza el plan y descarga otra plantilla.');
+  throw new CostConflict('Algo cambió desde que descargaste el Excel. No se guardó nada. Actualiza, descárgalo de nuevo y vuelve a llenarlo.');
 }
 
 export async function applyCosts(input:unknown, actorId:string) {

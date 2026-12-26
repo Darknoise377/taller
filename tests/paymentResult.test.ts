@@ -35,6 +35,12 @@ test('lo que quedó sin pagar se paga con un toque, y lo agotado no', () => {
   assert.ok(!soldOut.includes(PAY) && soldOut.includes('href="/products"'));
 });
 
+test('si el pago no abre, dice que no se cobró y deja intentarlo otra vez', () => {
+  assert.equal(title(draw('CLOSED')), 'No pudimos abrir el pago');
+  assert.match(draw('CLOSED'), /No se ha cobrado nada/);
+  assert.ok(draw('CLOSED').includes(`href="${PAY}"`));
+});
+
 test('sin saber qué pasó, pide no repetir el pago y dice cómo averiguarlo', () => {
   assert.match(draw('UNKNOWN'), /no lo repitas/);
   assert.ok(draw('UNKNOWN', null).includes('href="/seguimiento"'), 'sin código lleva a escribirlo');

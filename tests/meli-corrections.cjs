@@ -131,7 +131,7 @@ const clean = async () => {
   fail.search = new MeliApiError(500,'caído');
   board = await run({action:'corrections'});
   assert.equal(mine(board.wrong).length,3);
-  assert.match(board.notes.join(' '),/no están enlazadas/);
+  assert.match(board.notes.join(' '),/no están unidas a un repuesto/);
   fail.search = new MeliApiError(401,'sin permiso');
   await assert.rejects(() => run({action:'corrections'}), e => e.status === 401);
   delete fail.search;
@@ -144,7 +144,7 @@ const clean = async () => {
   fail.update = refusal('item.category_id.not_modifiable','item has sales');
   let result = await move('balancin','MCO388600');
   assert.deepEqual([result.state, (await row('balancin')).meliCategoryId], ['refused','MCO169849']);
-  assert.match(result.text,/^MeLi no dejó moverla\. .*ventas/);
+  assert.match(result.text,/^Mercado Libre no dejó moverla\. .*ventas/);
   assert.equal(result.again,true,'publicarla de nuevo es la salida');
   // A datum MeLi does not accept is corrected in the row: another listing would be refused for the same reason.
   fail.update = refusal('item.attributes.missing_required','The attributes [BRAND] are required');
@@ -156,7 +156,7 @@ const clean = async () => {
   fail.ignored = true;
   result = await move('balancin','MCO388600');
   assert.deepEqual([result.state, result.again, (await row('balancin')).meliCategoryId], ['pending',true,'MCO169849'],'no se da por hecho sin leerlo');
-  assert.match(result.text,/unos minutos; si sigue igual/,'primero se espera, porque otra publicación pierde las visitas');
+  assert.match(result.text,/unos minutos\. Si sigue igual/,'primero se espera, porque otra publicación pierde las visitas');
   delete fail.ignored; sent.length = 0;
   result = await move('balancin','MCO388600');
   assert.equal(result.state,'done');
@@ -210,7 +210,7 @@ const clean = async () => {
   assert.ok(published.updatedAt <= saved.lastSyncAt,'no aparece con cambios pendientes');
   // Without a confirmed section only a certain one is used.
   await product('dudosa','TAPA CORTAVIENTO UNIVERSAL','JL6666AA');
-  await assert.rejects(() => publishProduct('fix-dudosa'), /Confirma la sección.*Cubre Puños/);
+  await assert.rejects(() => publishProduct('fix-dudosa'), /Elige la sección.*Cubre Puños/);
   await product('segura','CDI PULSAR 180','JL7777AA');
   await publishProduct('fix-segura');
   assert.equal((await row('segura')).meliCategoryId,'MCO169869');
@@ -219,7 +219,7 @@ const clean = async () => {
   result = await publish('dudosa','MCO414014',{});
   assert.equal(result.state,'pending');
   result = await publish('dudosa','MCO414014',{});
-  assert.deepEqual([result.state, /pendiente/.test(result.text)], ['refused',true]);
+  assert.deepEqual([result.state, /sin confirmar/.test(result.text)], ['refused',true]);
   assert.match((await run({action:'corrections'})).missing.find(r => r.key === 'product:fix-dudosa').problem,/sin confirmar/);
   await db.meliPublicationGuard.update({ where:{key:'product:fix-dudosa'}, data:{ createdAt:new Date(Date.now() - 2*3600000) } });
   assert.equal((await run({action:'corrections'})).missing.find(r => r.key === 'product:fix-dudosa').problem,undefined);
@@ -312,7 +312,7 @@ const clean = async () => {
   await db.meliPublicationGuard.create({ data:{ key:'product:fix-perdida', remoteId:'MCO508', createdAt:new Date(Date.now() - 2*3600000) } });
   board = await run({action:'corrections'});
   assert.deepEqual(board.links.filter(l => l.itemId === 'MCO508').map(l => [l.product.id, l.sure]), [['product:fix-perdida',true]]);
-  assert.match((await publish('perdida','MCO169869',{})).text,/ya creó MCO508/);
+  assert.match((await publish('perdida','MCO169869',{})).text,/ya creó la publicación MCO508/);
   assert.equal((await run(linkRequest(board.links.find(l => l.itemId === 'MCO508')))).state,'done');
   assert.equal(await db.meliPublicationGuard.count({ where:{key:'product:fix-perdida'} }),0);
   assert.equal(await db.auditLog.count({ where:{ action:'MELI_LISTING_LINKED' } }),4);

@@ -6,7 +6,7 @@ import { isShouting } from './listingText';
 export type TipKind = 'photos' | 'name' | 'text' | 'brand' | 'sheet';
 export type Tip = { kind: TipKind; text: string; points: number };
 export const TIP_LABELS: Record<TipKind, string> = {
-  photos:'Fotos', name:'Nombre', text:'Descripción', brand:'Marca', sheet:'Ficha sin aprobar',
+  photos:'Fotos', name:'Nombre', text:'Descripción', brand:'Marca', sheet:'Ficha sin guardar',
 };
 
 /** MeLi pide al menos tres fotos en su puntaje de calidad. */
@@ -22,11 +22,11 @@ export function localTips(row: { name: string; description: string; photos: numb
   const name = (row.sheet?.title ?? row.name).trim();
   // Until this phase every new listing was created with a name of at most 60 characters.
   if (!row.sheet && row.published && name.length > DEFAULT_TITLE_LIMIT) add('name', 'El nombre publicado pudo quedar cortado', 3);
-  else if (isShouting(name)) add('name', 'Nombre en mayúsculas sostenidas', 1);
+  else if (isShouting(name)) add('name', 'Nombre todo en mayúsculas', 1);
   const length = (row.sheet?.description ?? row.description).trim().length;
-  if (length < SHORT_TEXT) add('text', length ? `Descripción corta: ${length} caracteres` : 'Sin descripción', length ? 2 : 3);
+  if (length < SHORT_TEXT) add('text', length ? `Descripción corta, de ${length} letras` : 'Sin descripción', length ? 2 : 3);
   if (!row.combo && !row.published && !row.sheet && !row.brand?.trim()) add('brand', 'Falta la marca para publicar', 2);
-  if (!row.sheet) add('sheet', 'Sin ficha aprobada', 1);
+  if (!row.sheet) add('sheet', 'Ficha sin guardar', 1);
   return tips;
 }
 

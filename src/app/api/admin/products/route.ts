@@ -1,76 +1,38 @@
-import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
+import { NextResponse, type NextRequest } from 'next/server';
+import { hasRole } from '@/config/adminMenu';
+import type { CatalogueItem } from '@/lib/panel/catalogue';
+import { loadSales } from '@/lib/panel/load';
+import { quarterStart } from '@/lib/panel/period';
+import { partsSold } from '@/lib/panel/sales';
 import { prisma } from '@/lib/prisma';
-import { verifyAdminToken } from '@/lib/auth';
-import { COOKIE_NAME } from '@/config/admin';
+import { getRequestActorFromCookie } from '@/lib/security/auditDb';
 
-async function requireAdmin() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(COOKIE_NAME)?.value;
-  if (!token) return null;
-  try { await verifyAdminToken(token); return true; } catch { return null; }
+/** What the list of the panel shows, without the texts and photos that only the form needs. */
+async function listed(owner: boolean): Promise<CatalogueItem[]> {
+  const [products, sales] = await Promise.all([
+    prisma.product.findMany({
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true, slug: true, name: true, brand: true, sku: true, category: true, imageUrl: true, price: true, stock: true, tags: true, sizes: true, createdAt: true,
+        cost: true, meliListing: { select: { status: true, meliPermalink: true } },
+      },
+    }),
+    owner ? loadSales(quarterStart(Date.now())) : null,
+  ]);
+  const units = sales && partsSold(sales.sales, sales.contents).units;
+  return products.map(({ cost, meliListing, createdAt, ...item }) => ({
+    ...item, createdAt: createdAt.toISOString(),
+    ...(units && { cost, sold: units.get(item.id) ?? 0, listing: meliListing && { status: meliListing.status, link: meliListing.meliPermalink } }),
+  }));
 }
 
-// GET /api/admin/products — Todos los productos sin límite de paginación (solo admin)
-export async function GET() {
-  if (!(await requireAdmin())) {
-    return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
-  }
-
+export async function GET(req: NextRequest) {
+  const actor = await getRequestActorFromCookie(req);
+  if (!actor) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
   try {
-    const [products, salesAgg] = await prisma.$transaction([
-      prisma.product.findMany({
-        orderBy: { createdAt: 'desc' },
-        select: {
-          id: true,
-          name: true,
-          description: true,
-          price: true,
-          currency: true,
-          cost: true,
-          imageUrl: true,
-          images: true,
-          videoUrl: true,
-          sku: true,
-          tags: true,
-          diagramNumber: true,
-          category: true,
-          sizes: true,
-          colors: true,
-          stock: true,
-          brand: true,
-          slug: true,
-          createdAt: true,
-          updatedAt: true,
-          meliExport: true,
-          meliListingType: true,
-          meliListing: {
-            select: {
-              meliItemId: true,
-              status: true,
-              meliPrice: true,
-              lastSyncAt: true,
-              meliPermalink: true,
-            },
-          },
-        },
-      }),
-      prisma.orderProduct.groupBy({
-        by: ['productId'],
-        _sum: { quantity: true },
-        orderBy: { productId: 'asc' },
-      }),
-    ]);
-
-    const salesMap = new Map(salesAgg.map((s) => [s.productId, s._sum?.quantity ?? 0]));
-    const productsWithSales = products.map((p) => ({
-      ...p,
-      soldCount: salesMap.get(p.id) || 0,
-    }));
-
-    return NextResponse.json(productsWithSales);
+    return NextResponse.json(await listed(hasRole(actor.role, 'ADMIN')), { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     console.error('Error al obtener productos (admin):', error);
-    return NextResponse.json({ error: 'Error al obtener productos' }, { status: 500 });
+    return NextResponse.json({ error: 'No se pudieron leer los repuestos.' }, { status: 500 });
   }
 }

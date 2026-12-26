@@ -1,7 +1,10 @@
 import { arrivals, deliveryDate, netPurchase, type InboundOrder } from './inbound';
 import type { ListingRow } from '@/app/admin/meli/types';
 import { DAY, visitsByListing, type Sale } from './analytics';
+import { dayName } from '@/lib/panel/period';
 
+const units = (count:number)=>count.toLocaleString('es-CO')+(count===1?' unidad':' unidades');
+const sold = (count:number)=>(count===1?'Se vendió ':'Se vendieron ')+units(count);
 export type Component = { id: string; quantity: number };
 export type Part = { meliExport?:boolean; id: string; name: string; sku: string | null; stock: number; cost: number | null };
 export type Offer = {
@@ -20,8 +23,9 @@ export function planWindow(now:number, days:number) {
 export function replenishment(units:number, stock:number, settings:PlanSettings) {
   const {days,lead,reserve,cycle} = settings;
   const daily = units/days;
-  const trigger = Math.ceil(units*(lead+reserve)/days);
   const target = Math.ceil(units*(lead+reserve+cycle)/days);
+  // For what sells little both round to the same units, and with those there is nothing to buy yet.
+  const trigger = Math.max(0,Math.min(Math.ceil(units*(lead+reserve)/days),target-1));
   const buy = units>0 && stock<=trigger ? Math.max(0,target-stock) : 0;
   return {daily, trigger,target,buy,coverage:units ? stock*days/units : null};
 }
@@ -49,6 +53,9 @@ type ItemSales = {itemId:string;name:string;gross:number;units:number;orders:num
   contribution:number;covered:number;unassigned:number};
 export type Signal = {kind:'Reposición'|'Rentabilidad'|'Demanda'|'Conversión'|'Datos';
   priority:number; title:string; reason:string; action:string; itemId?:string; order?:string; purchaseId?:string};
+/** How the owner reads the kind of a notice and the group of a listing, on the screen and in the Excel file. */
+export const signalNames:Record<Signal['kind'],string> = {Reposición:'Unidades',Rentabilidad:'Ganancia',Demanda:'Ventas',Conversión:'Visitas sin ventas',Datos:'Datos por revisar'};
+export const gradeNames:Record<string,string> = {A:'De los más vendidos',B:'De los del medio',C:'De los menos vendidos','—':'Sin ventas en estos días'};
 
 export function buildPlan(sales:Sale[], offers:Offer[], parts:Part[], listings:ListingRow[], settings:PlanSettings, now:number, inboundOrders:InboundOrder[]=[]) {
   const window = planWindow(now,settings.days);
@@ -101,9 +108,9 @@ export function buildPlan(sales:Sale[], offers:Offer[], parts:Part[], listings:L
       }
     }
     if (s.contribution!=null && s.contribution<0) signals.push({
-      kind:'Rentabilidad',priority:1,title:'Pérdida en orden #'+s.order.meliOrderId,
-      reason:'Contribución de '+s.contribution.toLocaleString('es-CO')+' COP con costos confirmados.',
-      action:'Revisar precio, compra y cargos de la venta.',order:s.order.meliOrderId,
+      kind:'Rentabilidad',priority:1,title:'Venta con pérdida',
+      reason:'La venta '+s.order.meliOrderId+' te dejó $ '+Math.abs(s.contribution).toLocaleString('es-CO')+' de pérdida.',
+      action:'Revisa el precio, lo que te cuesta y lo que cobró Mercado Libre.',order:s.order.meliOrderId,
       itemId:only ? [...grouped.keys()][0] : undefined,
     });
     // A snapshot already contains loose items AND all components of each kit.
@@ -128,9 +135,9 @@ export function buildPlan(sales:Sale[], offers:Offer[], parts:Part[], listings:L
   const incoming=arrivals(inboundOrders,today);
   for (const order of inboundOrders) {
     if (order.status==='open' && order.expected<today) signals.push({kind:'Reposición',priority:1,
-      title:order.supplier+' · '+order.reference,purchaseId:order.id,
-      reason:'Entrega pendiente desde '+order.expected+'. El saldo no se descontó de la compra sugerida.',
-      action:'Consulta al proveedor y confirma la fecha antes de repetir la compra.'});
+      title:order.supplier+', pedido '+order.reference,purchaseId:order.id,
+      reason:'Debía llegar el '+dayName(Date.parse(order.expected+'T12:00:00Z'))+' y no se descuenta de lo que debes comprar.',
+      action:'Pregúntale al proveedor cuándo llega antes de volver a pedir.'});
   }
   const stock = parts.flatMap(p=>{
     const d = demand.get(p.id);
@@ -138,15 +145,15 @@ export function buildPlan(sales:Sale[], offers:Offer[], parts:Part[], listings:L
     const gross = replenishment(d.units,p.stock,settings);
     const r = {...gross,...netPurchase(d.units,p.stock,gross.buy,settings,incoming.get(p.id))};
     if (r.gap) signals.push({kind:'Reposición',priority:1,title:p.name,
-      reason:'Podrían faltar '+r.gap+' unidades antes de que llegue la mercancía.',
-      action:'Revisa si puedes adelantar la entrega.'});
+      reason:'Te pueden faltar '+units(r.gap)+' antes de que llegue el pedido.',
+      action:'Mira si el proveedor puede entregar antes.'});
     const amount = !r.buy ? 0 : p.cost!=null && p.cost>0 ? p.cost*r.buy : null;
     if (r.buy) signals.push({kind:'Reposición',priority:p.stock===0 ? 1 : 2,title:p.name,
-      reason:p.stock===0 ? 'Sin existencias. Se vendieron '+d.units+' unidades.' :
-        'Quedan '+p.stock+' unidades. Punto de pedido de '+r.trigger+'.',
-      action:(r.delayed || r.later?'Revisar las entregas fuera de plazo antes de pedir ':'Compra neta sugerida de ')+r.buy+' unidades.'});
-    if (amount==null) signals.push({kind:'Datos',priority:2,title:p.name,reason:'Compra pendiente sin costo unitario.',
-      action:'Completar el costo para presupuestar '+r.buy+' unidades.'});
+      reason:p.stock===0 ? 'Está agotado. '+sold(d.units)+'.' :
+        (p.stock===1?'Te queda 1 unidad':'Te quedan '+units(p.stock))+' y conviene comprar cuando '+(r.trigger===1?'quede ':'queden ')+r.trigger+'.',
+      action:r.delayed || r.later?'Mira los pedidos atrasados antes de pedir '+units(r.buy)+'.':'Compra '+units(r.buy)+'.'});
+    if (amount==null) signals.push({kind:'Datos',priority:2,title:p.name,reason:'No tiene costo de compra guardado.',
+      action:'Escríbelo en la ficha del repuesto para saber cuánto te cuesta comprar '+units(r.buy)+'.'});
     return [{...p,...d,...r,amount}];
   }).sort((a,b)=>Number(!!b.buy)-Number(!!a.buy) || a.coverage!-b.coverage! || b.units-a.units);
   const ranking = abc([...items.values()].filter(i=>i.units || i.prior || byId.has(i.itemId)));
@@ -154,19 +161,20 @@ export function buildPlan(sales:Sale[], offers:Offer[], parts:Part[], listings:L
     const offer = byId.get(r.itemId);
     if (r.prior>=5 && r.units<=r.prior*.5 || r.prior>=3 && r.units>=r.prior*2 && r.units-r.prior>=5)
       signals.push({kind:'Demanda',priority:2,title:r.name,itemId:r.itemId,
-        reason:'De '+r.prior+' a '+r.units+' unidades en dos períodos de '+settings.days+' días.',
-        action:r.units<r.prior ? 'Revisar pausas, precio y disponibilidad.' : 'Validar si el aumento requiere más inventario.'});
+        reason:(r.units?sold(r.units):'No se vendió ninguna')+' y en los '+settings.days+' días anteriores '+units(r.prior)+'.',
+        action:r.units<r.prior ? 'Revisa el precio y si estuvo en pausa o agotado.' : 'Mira si necesitas comprar más.'});
     if (offer?.status==='ACTIVE' && offer.stock===0)
-      signals.push({kind:'Datos',priority:1,title:r.name,itemId:r.itemId,reason:'Publicación activa sin stock local disponible.',action:'Comprobar la sincronización de existencias.'});
+      signals.push({kind:'Datos',priority:1,title:r.name,itemId:r.itemId,reason:'Está publicado y en la tienda ya no quedan unidades.',action:'Envía las unidades desde Publicaciones para no vender lo que no tienes.'});
   }
   for (const r of visitsByListing(listings,sales,now)) {
     if (!r.stale && r.visits>=30 && !r.count && r.product.localStatus==='ACTIVE' && r.product.stock>0)
       signals.push({kind:'Conversión',priority:3,title:r.product.productName,itemId:r.product.meliItemId,
-        reason:r.visits+' visitas sin pedidos importados en los 30 días de la lectura.',
-        action:'Comprobar ficha, compatibilidad, fotos y precio.'});
+        reason:'Tuvo '+r.visits.toLocaleString('es-CO')+' visitas en 30 días y ninguna venta.',
+        action:'Revisa la ficha, las motos compatibles, las fotos y el precio.'});
   }
-  if (missingMovements) signals.push({kind:'Datos',priority:1,title:'Demanda incompleta',reason:missingMovements+' órdenes sin composición verificable.',
-    action:'Revisar los vínculos y contrastar el conteo físico.'});
+  if (missingMovements) signals.push({kind:'Datos',priority:1,title:'Ventas sin repuesto claro',
+    reason:missingMovements===1?'Una venta no dice qué repuestos salieron.':missingMovements+' ventas no dicen qué repuestos salieron.',
+    action:'Une esas publicaciones con su repuesto y cuenta las unidades que quedan.'});
   signals.sort((a,b)=>a.priority-b.priority);
   return {window,ranking,stock,signals,inboundOrders,orderCount,excludedGross,unknownGross,missingMovements,inferred,
     undated:sales.filter(s=>!Number.isFinite(s.time)).length,

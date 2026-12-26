@@ -17,7 +17,7 @@ export async function POST(req: Request) {
     });
     if (!limit.ok) {
       return NextResponse.json(
-        { error: "Demasiados intentos. Intenta más tarde." },
+        { error: "Demasiados intentos. Espera unos minutos y vuelve a probar." },
         { status: 429 },
       );
     }
@@ -27,22 +27,22 @@ export async function POST(req: Request) {
     const password = body.password ?? "";
 
     if (!email || !password) {
-      return NextResponse.json({ error: "Email y contraseña requeridos" }, { status: 400 });
+      return NextResponse.json({ error: "Escribe tu correo y tu contraseña." }, { status: 400 });
     }
 
     const user = await prisma.user.findUnique({ where: { email } });
     if (!user) {
-      return NextResponse.json({ error: "Credenciales inválidas" }, { status: 401 });
+      return NextResponse.json({ error: "El correo o la contraseña no coinciden." }, { status: 401 });
     }
 
     const isValid = await verifyPassword(password, user.password);
     if (!isValid) {
-      return NextResponse.json({ error: "Credenciales inválidas" }, { status: 401 });
+      return NextResponse.json({ error: "El correo o la contraseña no coinciden." }, { status: 401 });
     }
 
     // Solo usuarios con rol CUSTOMER pueden usar este endpoint
     if (user.role !== Role.CUSTOMER) {
-      return NextResponse.json({ error: "Credenciales inválidas" }, { status: 401 });
+      return NextResponse.json({ error: "El correo o la contraseña no coinciden." }, { status: 401 });
     }
 
     const token = await signCustomerToken({ email: user.email, userId: user.id, name: user.name });
@@ -63,6 +63,6 @@ export async function POST(req: Request) {
     });
   } catch (error) {
     console.error("[/api/auth/login]", error);
-    return NextResponse.json({ error: "Error interno del servidor" }, { status: 500 });
+    return NextResponse.json({ error: "No pudimos abrir tu cuenta. Intenta otra vez." }, { status: 500 });
   }
 }

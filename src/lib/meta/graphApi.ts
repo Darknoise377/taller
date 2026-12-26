@@ -1,438 +1,158 @@
-interface MetaErrorResponse {
-  error: {
-    message: string;
-    type: string;
-    code: number;
-    fbtrace_id: string;
-  };
+const GRAPH = `https://graph.facebook.com/${process.env.META_GRAPH_VERSION ?? 'v22.0'}`;
+const MOST_PHOTOS = 10;
+const SECOND = 1000;
+
+/** What Facebook or Instagram answered when they did not do something. */
+export class MetaError extends Error {
+  constructor(message: string, readonly code: number) { super(message); }
 }
 
-interface PageTokenResponse {
-  data: Array<{
-    access_token: string;
-    id: string;
-    name: string;
-  }>;
+/** Why it did not work, and what to do about it. */
+export function metaWords(error: unknown): string {
+  if (!(error instanceof MetaError)) return 'No pudimos comunicarnos con Facebook. Intenta otra vez.';
+  const { code, message } = error;
+  if (code === 190) return 'La conexión con Facebook venció. Vuelve a conectarla.';
+  if (code === 10 || (code >= 200 && code < 300)) return 'A la conexión le falta permiso para publicar. Vuelve a conectarla y acepta todos los permisos.';
+  if ([4, 17, 32, 613].includes(code)) return 'Facebook pide esperar, porque se publicó mucho en poco tiempo. Intenta en una hora.';
+  if (code === 368) return 'Facebook bloqueó por un tiempo las publicaciones de tu página. Revisa los avisos que te dejó allá.';
+  if (code === 506) return 'Facebook no acepta dos publicaciones iguales seguidas. Cambia el texto.';
+  return `Facebook respondió: «${message}»`;
 }
 
-interface InstagramAccountResponse {
-  data: Array<{
-    id: string;
-  }>;
+/** The connection is not good any more, so the page has to be connected again. */
+export const isTokenInvalidError = (code: number): boolean => code === 190;
+
+type Params = Record<string, string>;
+const FAILED = 'No pudo hacerlo y no dijo por qué';
+
+async function read<T>(response: Response): Promise<T> {
+  const answer = await response.json().catch(() => null) as { error?: { message?: string; code?: number } } | null;
+  if (answer?.error) throw new MetaError(answer.error.message ?? FAILED, answer.error.code ?? 0);
+  if (!response.ok || !answer) throw new MetaError(FAILED, 0);
+  return answer as T;
 }
+const ask = async <T>(path: string, params: Params) => read<T>(await fetch(`${GRAPH}/${path}?${new URLSearchParams(params)}`, { signal: AbortSignal.timeout(15 * SECOND) }));
+const send = async <T = { id: string }>(path: string, body: URLSearchParams | FormData | object) => read<T>(await fetch(`${GRAPH}/${path}`, {
+  method: 'POST', ...(body instanceof URLSearchParams || body instanceof FormData ? { body } : { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } }),
+}));
+const form = (access_token: string, params: Params) => new URLSearchParams({ access_token, ...params });
 
-interface FacebookPostResponse {
-  id: string;
-}
-
-interface InstagramContainerResponse {
-  id: string;
-}
-
-const APP_ID = process.env.META_APP_ID;
-const APP_SECRET = process.env.META_APP_SECRET;
-const GRAPH_API_VERSION = process.env.META_GRAPH_VERSION ?? 'v22.0';
-const GRAPH_BASE = `https://graph.facebook.com/${GRAPH_API_VERSION}`;
-
-const MAX_CAROUSEL_IMAGES = 10;
-
-function isMetaError(data: unknown): data is MetaErrorResponse {
-  return (
-    typeof data === 'object' &&
-    data !== null &&
-    'error' in data &&
-    typeof (data as MetaErrorResponse).error.code === 'number'
-  );
-}
-
-export async function exchangeForLongLivedToken(
-  shortLivedToken: string
-): Promise<{ accessToken: string; expiresAt: Date } | null> {
-  const params = new URLSearchParams({
-    grant_type: 'fb_exchange_token',
-    client_id: APP_ID!,
-    client_secret: APP_SECRET!,
-    fb_exchange_token: shortLivedToken,
-  });
-
-  const res = await fetch(`${GRAPH_BASE}/oauth/access_token?${params}`);
-
-  if (!res.ok) {
-    console.error('Failed to exchange token:', await res.text());
+export async function exchangeForLongLivedToken(shortLivedToken: string): Promise<{ accessToken: string; expiresAt: Date } | null> {
+  try {
+    const answer = await ask<{ access_token: string; expires_in?: number }>('oauth/access_token', { grant_type: 'fb_exchange_token', client_id: process.env.META_APP_ID!, client_secret: process.env.META_APP_SECRET!, fb_exchange_token: shortLivedToken });
+    return { accessToken: answer.access_token, expiresAt: new Date(Date.now() + (answer.expires_in || 5184000) * SECOND) };
+  } catch (error) {
+    console.error('[meta] No se pudo alargar la conexión:', error);
     return null;
   }
-
-  const data = await res.json();
-  return {
-    accessToken: data.access_token,
-    expiresAt: new Date(Date.now() + (data.expires_in || 5184000) * 1000),
-  };
 }
 
-export async function fetchPageTokens(
-  userAccessToken: string
-): Promise<Array<{ pageId: string; pageAccessToken: string; pageName: string }> | null> {
-  const params = new URLSearchParams({
-    access_token: userAccessToken,
-  });
-
-  const res = await fetch(
-    `${GRAPH_BASE}/me/accounts?${params}`
-  );
-
-  if (!res.ok) {
-    console.error('Failed to fetch pages:', await res.text());
+export async function fetchPageTokens(access_token: string): Promise<{ pageId: string; pageAccessToken: string; pageName: string }[] | null> {
+  try {
+    const { data } = await ask<{ data: { access_token: string; id: string; name: string }[] }>('me/accounts', { access_token });
+    return data.map((page) => ({ pageId: page.id, pageAccessToken: page.access_token, pageName: page.name }));
+  } catch (error) {
+    console.error('[meta] No se pudieron leer las páginas:', error);
     return null;
   }
-
-  const data: PageTokenResponse = await res.json();
-  return data.data.map((page) => ({
-    pageId: page.id,
-    pageAccessToken: page.access_token,
-    pageName: page.name,
-  }));
 }
 
-export async function fetchInstagramAccountId(
-  pageAccessToken: string,
-  pageId: string
-): Promise<string | null> {
-  const params = new URLSearchParams({
-    access_token: pageAccessToken,
-  });
-
-  const res = await fetch(
-    `${GRAPH_BASE}/${pageId}?fields=instagram_business_account&${params}`
-  );
-
-  if (!res.ok) {
-    console.error('Failed to fetch Instagram account:', await res.text());
+/** The Instagram account of a page, when it has one and the connection may see it. */
+export async function fetchInstagramAccountId(access_token: string, pageId: string): Promise<string | null> {
+  try {
+    return (await ask<{ instagram_business_account?: { id: string } }>(pageId, { fields: 'instagram_business_account', access_token })).instagram_business_account?.id ?? null;
+  } catch (error) {
+    console.error('[meta] No se pudo leer la cuenta de Instagram:', error);
     return null;
   }
-
-  const data: InstagramAccountResponse = await res.json();
-  return data.data?.[0]?.id ?? null;
 }
 
-export async function publishToFacebook(
-  pageAccessToken: string,
-  pageId: string,
-  mediaUrls: string | string[],
-  caption: string,
-  isVideo?: boolean
-): Promise<string | null> {
-  const urls = (Array.isArray(mediaUrls) ? mediaUrls : [mediaUrls])
-    .filter((u): u is string => typeof u === 'string' && u.startsWith('http'))
-    .slice(0, MAX_CAROUSEL_IMAGES);
+export const pageName = async (access_token: string, pageId: string) => (await ask<{ name?: string }>(pageId, { fields: 'name', access_token })).name;
 
-  if (urls.length === 0) {
-    console.error('[publishToFacebook] No valid image URLs provided');
-    return null;
-  }
+/** One photo of the page. The file travels from here: Facebook often cannot fetch it by its address. */
+async function photo(token: string, pageId: string, url: string, published: boolean, message?: string) {
+  const file = await fetch(url).then((response) => response.ok ? response.arrayBuffer().then((bytes) => new Blob([bytes], { type: response.headers.get('content-type') || 'image/jpeg' })) : null).catch(() => null);
+  const body = new FormData();
+  body.append('access_token', token);
+  body.append('published', String(published));
+  if (file) body.append('source', file, 'photo.jpg');
+  else body.append('url', url);
+  if (message) body.append('message', message);
+  return send<{ id: string; post_id?: string }>(`${pageId}/photos`, body);
+}
 
-  // Fix: use file_url (not source) for URL-based video uploads
-  if (isVideo) {
-    const params = new URLSearchParams({ access_token: pageAccessToken, description: caption, file_url: urls[0] });
-    const res = await fetch(`${GRAPH_BASE}/${pageId}/videos`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: params.toString(),
-    });
-    const data = await res.json();
-    if (isMetaError(data)) {
-      console.error('Facebook video publish error:', data.error);
-      return null;
-    }
-    return (data as FacebookPostResponse).id;
-  }
-
-  // Download the image from Cloudinary on the server and upload binary to Facebook.
-  // This avoids silent failures that occur when Facebook's crawler can't fetch
-  // Cloudinary CDN URLs (returning an ID but an empty/broken photo).
-  const uploadAsBinary = async (url: string, published: boolean, message?: string): Promise<string | null> => {
-    try {
-      const imgRes = await fetch(url);
-      if (!imgRes.ok) {
-        console.warn('[fb-photo] Could not download image:', url, imgRes.status);
-        return null;
-      }
-      const buffer = await imgRes.arrayBuffer();
-      const contentType = imgRes.headers.get('content-type') || 'image/jpeg';
-
-      const fd = new FormData();
-      fd.append('access_token', pageAccessToken);
-      fd.append('published', String(published));
-      fd.append('source', new Blob([buffer], { type: contentType }), 'photo.jpg');
-      if (message) fd.append('message', message);
-
-      const r = await fetch(`${GRAPH_BASE}/${pageId}/photos`, { method: 'POST', body: fd });
-      const d = await r.json();
-      if (isMetaError(d) || !(d as FacebookPostResponse).id) {
-        console.error('[fb-photo] Binary upload failed:', d);
-        return null;
-      }
-      return (d as FacebookPostResponse).id;
-    } catch (err) {
-      console.error('[fb-photo] Error uploading photo:', err);
-      return null;
-    }
-  };
-
+/** Publishes on the page and answers with the post. */
+export async function publishToFacebook(token: string, pageId: string, media: string | string[], caption: string, isVideo?: boolean): Promise<string> {
+  const urls = [media].flat().slice(0, MOST_PHOTOS);
+  if (isVideo) return (await send(`${pageId}/videos`, form(token, { description: caption, file_url: urls[0] }))).id;
   if (urls.length === 1) {
-    // Single image — upload binary with caption
-    const id = await uploadAsBinary(urls[0], true, caption);
-    if (id) return id;
-
-    // Fallback: URL-based upload
-    console.warn('[fb-photo] Binary upload failed, trying URL fallback');
-    const params = new URLSearchParams({ access_token: pageAccessToken, message: caption, url: urls[0] });
-    const res = await fetch(`${GRAPH_BASE}/${pageId}/photos`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: params.toString(),
-    });
-    const data = await res.json();
-    if (isMetaError(data)) {
-      console.error('Facebook photo publish error:', data.error);
-      return null;
-    }
-    return (data as FacebookPostResponse).id;
+    const { id, post_id } = await photo(token, pageId, urls[0], true, caption);
+    return post_id ?? id;
   }
-
-  // Multiple images — upload all concurrently as unpublished, then attach to a feed post
-  console.log('[carousel] Uploading', urls.length, 'photos as binary');
-  const uploadResults = await Promise.all(urls.map(url => uploadAsBinary(url, false)));
-  const childIds = uploadResults.filter((id): id is string => id !== null);
-  console.log('[carousel] Uploaded', childIds.length, '/', urls.length, 'photos successfully');
-
-  if (childIds.length === 0) {
-    // All binary uploads failed — try URL approach for first image
-    console.warn('[carousel] All uploads failed, falling back to URL single-image publish');
-    const params = new URLSearchParams({ access_token: pageAccessToken, message: caption, url: urls[0] });
-    const res = await fetch(`${GRAPH_BASE}/${pageId}/photos`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: params.toString(),
-    });
-    const data = await res.json();
-    if (isMetaError(data)) {
-      console.error('Fallback single image error:', data.error);
-      return null;
-    }
-    return (data as FacebookPostResponse).id;
-  }
-
-  // Use attached_media for 1 or more successfully uploaded photos
-  const attachedMediaArray = childIds.map(id => ({ media_fbid: id }));
-  console.log('[carousel] Creating feed post with', childIds.length, 'attached photos');
-
-  const res = await fetch(`${GRAPH_BASE}/${pageId}/feed`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      message: caption,
-      attached_media: attachedMediaArray,
-      access_token: pageAccessToken,
-    }),
-  });
-
-  const data = await res.json();
-  console.log('[carousel] Feed response:', JSON.stringify(data));
-
-  if (isMetaError(data) || !(data as FacebookPostResponse).id) {
-    console.error('[carousel] Feed post failed:', data);
-    // Final fallback: publish first image via URL
-    const fallbackParams = new URLSearchParams({ access_token: pageAccessToken, message: caption, url: urls[0] });
-    const fallbackRes = await fetch(`${GRAPH_BASE}/${pageId}/photos`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: fallbackParams.toString(),
-    });
-    const fallbackData = await fallbackRes.json();
-    if (isMetaError(fallbackData)) {
-      console.error('Fallback single image error:', fallbackData.error);
-      return null;
-    }
-    return (fallbackData as FacebookPostResponse).id;
-  }
-
-  return (data as FacebookPostResponse).id;
+  const sent = await Promise.allSettled(urls.map((url) => photo(token, pageId, url, false)));
+  const ids = sent.flatMap((result) => result.status === 'fulfilled' ? [result.value.id] : []);
+  if (!ids.length) throw (sent[0] as PromiseRejectedResult).reason;
+  return (await send(`${pageId}/feed`, { access_token: token, message: caption, attached_media: ids.map((id) => ({ media_fbid: id })) })).id;
 }
 
-export async function createInstagramMediaContainer(
-  pageAccessToken: string,
-  instagramAccountId: string,
-  mediaUrls: string | string[],
-  caption: string,
-  isVideo?: boolean
-): Promise<string | null> {
-  const urls = Array.isArray(mediaUrls) ? mediaUrls.slice(0, MAX_CAROUSEL_IMAGES) : [mediaUrls];
+/** Instagram only takes JPG, and nothing too tall or too wide: the whole photo goes in a square. */
+const square = (url: string) => url.replace(/^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)/, '$1b_auto,c_pad,h_1080,w_1080/f_jpg,q_auto/');
 
-  if (isVideo) {
-    const params = new URLSearchParams({ access_token: pageAccessToken, video_url: urls[0], caption, media_type: 'VIDEO' });
-    const res = await fetch(`${GRAPH_BASE}/${instagramAccountId}/media`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: params.toString(),
-    });
-    const data = await res.json();
-    if (isMetaError(data)) {
-      console.error('Instagram video error:', data.error);
-      return null;
+/** Prepares what is going to be published on Instagram and waits until it is ready. */
+export async function createInstagramMediaContainer(token: string, account: string, media: string | string[], caption: string, isVideo?: boolean): Promise<string> {
+  const urls = [media].flat().slice(0, MOST_PHOTOS), make = async (params: Params) => (await send(`${account}/media`, form(token, params))).id;
+  let id: string;
+  if (isVideo) id = await make({ media_type: 'REELS', video_url: urls[0], caption });
+  else if (urls.length === 1) id = await make({ image_url: square(urls[0]), caption });
+  else {
+    const children: string[] = [];
+    for (const url of urls) children.push(await make({ image_url: square(url), is_carousel_item: 'true' }));
+    id = await make({ media_type: 'CAROUSEL', caption, children: children.join(',') });
+  }
+  const pause = isVideo ? 5 * SECOND : SECOND, until = Date.now() + (isVideo ? 90 : 45) * SECOND;
+  for (;;) {
+    const { status_code } = await ask<{ status_code?: string }>(id, { fields: 'status_code', access_token: token });
+    if (status_code === 'FINISHED') return id;
+    if (status_code === 'ERROR' || status_code === 'EXPIRED') throw new MetaError('Instagram no pudo preparar los archivos', 0);
+    if (Date.now() > until) throw new MetaError('Instagram se demoró demasiado preparando los archivos', 0);
+    await new Promise((ready) => setTimeout(ready, pause));
+  }
+}
+
+export const publishInstagramContainer = async (token: string, account: string, creation_id: string): Promise<string> => (await send(`${account}/media_publish`, form(token, { creation_id }))).id;
+
+export type Platform = 'FACEBOOK' | 'INSTAGRAM' | 'BOTH';
+interface Post { token: string; pageId: string; instagram?: string | null; urls: string[]; caption: string; platform: Platform; isVideo?: boolean }
+
+/** Publishes where it was asked. What already came out on Facebook is not lost because Instagram fails. Out in both, `id` has the two of them: `<Facebook>,<Instagram>`. */
+export async function publishPost({ token, pageId, instagram, urls, caption, platform, isVideo }: Post): Promise<{ id: string; problem?: string }> {
+  const facebook = platform === 'INSTAGRAM' ? undefined : await publishToFacebook(token, pageId, urls, caption, isVideo);
+  if (platform === 'FACEBOOK') return { id: facebook! };
+  try {
+    if (!instagram) throw new MetaError('Instagram no está conectado', 0);
+    const id = await publishInstagramContainer(token, instagram, await createInstagramMediaContainer(token, instagram, urls, caption, isVideo));
+    return { id: facebook ? `${facebook},${id}` : id };
+  } catch (error) {
+    if (!facebook) throw error;
+    return { id: facebook, problem: `En Instagram no salió. ${metaWords(error)}` };
+  }
+}
+
+export interface Reactions { likes?: number; comments?: number; shares?: number; link?: string }
+
+/** How a post did, and where it is. */
+export async function postReactions(access_token: string, id: string, onInstagram = false): Promise<Reactions> {
+  try {
+    if (onInstagram) {
+      const { like_count, comments_count, permalink } = await ask<{ like_count?: number; comments_count?: number; permalink?: string }>(id, { fields: 'like_count,comments_count,permalink', access_token });
+      return { likes: like_count, comments: comments_count, link: permalink };
     }
-    return (data as InstagramContainerResponse).id;
+    const post = await ask<{ likes?: { summary?: { total_count?: number } }; comments?: { summary?: { total_count?: number } }; shares?: { count?: number }; permalink_url?: string }>(id, { fields: 'likes.summary(true),comments.summary(true),shares,permalink_url', access_token });
+    return { likes: post.likes?.summary?.total_count ?? 0, comments: post.comments?.summary?.total_count ?? 0, shares: post.shares?.count ?? 0, link: post.permalink_url };
+  } catch {
+    // Reading them needs a permission that publishing does not.
+    return onInstagram ? {} : { link: `https://www.facebook.com/${id}` };
   }
-
-  if (urls.length === 1) {
-    const params = new URLSearchParams({ access_token: pageAccessToken, image_url: urls[0], caption });
-    const res = await fetch(`${GRAPH_BASE}/${instagramAccountId}/media`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: params.toString(),
-    });
-    const data = await res.json();
-    if (isMetaError(data)) {
-      console.error('Instagram container error:', data.error);
-      return null;
-    }
-    return (data as InstagramContainerResponse).id;
-  }
-
-// Carousel
-   const childIds: string[] = [];
-   for (const url of urls) {
-     const childParams = new URLSearchParams({
-       access_token: pageAccessToken,
-       image_url: url,
-       is_carousel_item: 'true',
-     });
-     const childRes = await fetch(`${GRAPH_BASE}/${instagramAccountId}/media`, {
-       method: 'POST',
-       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-       body: childParams.toString(),
-     });
-     const childData = await childRes.json();
-     console.log('[ig-carousel] Child response:', JSON.stringify(childData));
-     if (isMetaError(childData)) {
-       console.error('Instagram carousel child error:', childData.error);
-       return null;
-     }
-     childIds.push((childData as InstagramContainerResponse).id);
-   }
-
-   console.log('[ig-carousel] Created', childIds.length, 'child IDs, now creating main container');
-
-   const mainParams = new URLSearchParams({
-     access_token: pageAccessToken,
-     caption,
-     media_type: 'CAROUSEL',
-   });
-   childIds.forEach(id => mainParams.append('children', id));
-
-   const mainRes = await fetch(`${GRAPH_BASE}/${instagramAccountId}/media`, {
-     method: 'POST',
-     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-     body: mainParams.toString(),
-   });
-   const mainData = await mainRes.json();
-   console.log('[ig-carousel] Main container response:', JSON.stringify(mainData));
-
-   if (isMetaError(mainData)) {
-     console.error('Instagram carousel container error:', mainData.error);
-     return null;
-   }
-
-   return (mainData as InstagramContainerResponse).id;
- }
-
-export async function publishInstagramContainer(
-  pageAccessToken: string,
-  instagramAccountId: string,
-  creationId: string
-): Promise<string | null> {
-  const params = new URLSearchParams({
-    creation_id: creationId,
-    access_token: pageAccessToken,
-  });
-
-  const res = await fetch(
-    `${GRAPH_BASE}/${instagramAccountId}/media_publish`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: params.toString(),
-    }
-  );
-
-  const data = await res.json();
-
-  if (isMetaError(data)) {
-    console.error('Instagram publish error:', data.error);
-    return null;
-  }
-
-  return (data as InstagramContainerResponse).id;
 }
 
-export function isTokenInvalidError(errorCode: number): boolean {
-  return errorCode === 190;
-}
-
-interface PostFieldsResponse {
-  likes?: { summary?: { total_count?: number } };
-  comments?: { summary?: { total_count?: number } };
-  shares?: { count?: number };
-}
-
-export async function fetchPostInsights(
-  pageAccessToken: string,
-  postId: string
-): Promise<Record<string, number> | null> {
-  const params = new URLSearchParams({
-    access_token: pageAccessToken,
-    fields: 'likes.summary(true),comments.summary(true),shares',
-  });
-
-  const res = await fetch(`${GRAPH_BASE}/${postId}?${params}`);
-  const data = await res.json();
-
-  if (isMetaError(data)) {
-    // Post may not exist or token lacks permission — fail silently
-    return null;
-  }
-
-  const fields = data as PostFieldsResponse;
-  return {
-    like: fields.likes?.summary?.total_count || 0,
-    comments: fields.comments?.summary?.total_count || 0,
-    shares: fields.shares?.count || 0,
-  };
-}
-
-export async function editFacebookPost(
-  pageAccessToken: string,
-  postId: string,
-  caption: string
-): Promise<boolean> {
-  const params = new URLSearchParams({
-    access_token: pageAccessToken,
-    message: caption,
-  });
-
-  const res = await fetch(`${GRAPH_BASE}/${postId}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded',
-    },
-    body: params.toString(),
-  });
-
-  const data = await res.json();
-  if (isMetaError(data)) {
-    console.error('Edit post error:', data.error);
-    return false;
-  }
-  return true;
-}
+export const editFacebookPost = (token: string, id: string, message: string) => send<unknown>(id, form(token, { message }));

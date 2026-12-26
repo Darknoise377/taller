@@ -426,6 +426,21 @@ test('un pago rechazado se puede intentar otra vez si todavía hay unidades', as
   assert.equal((await openPayment()).host, 'checkout.wompi.co');
 });
 
+test('un enlace de pago que no sirve lleva a una página de la tienda', async t => {
+  start(t);
+  t.mock.method(console, 'error', () => {});
+  const lost = await openPayment('https://tienda.test/api/wompi/redirect?ref=AR-999-ZZZZ');
+  assert.deepEqual([lost.pathname, lost.searchParams.get('referenceCode'), lost.searchParams.get('cerrado')], ['/checkout/response', 'AR-999-ZZZZ', null]);
+  assert.equal((await openPayment('https://tienda.test/api/wompi/redirect?ref=AR')).pathname, '/checkout/response');
+
+  // The keys of Wompi are missing: nothing can be charged, and the buyer reads it in the store.
+  const { WOMPI_PUBLIC_KEY } = process.env;
+  t.after(() => { process.env.WOMPI_PUBLIC_KEY = WOMPI_PUBLIC_KEY; });
+  process.env.WOMPI_PUBLIC_KEY = '';
+  const closed = await openPayment();
+  assert.deepEqual([closed.pathname, closed.searchParams.get('referenceCode'), closed.searchParams.get('cerrado')], ['/checkout/response', 'AR-100-ABCD', '1']);
+});
+
 test('también cuenta las unidades de los combos', async t => {
   start(t, { status: 'CANCELLED', stockRestoredAt: new Date(), products: [], orderCombos: [{ comboId: 'kit', quantity: 2, unitPrice: 25000 }] });
   tables.combo = [{ id: 'kit', name: 'Kit', stock: 2 }];

@@ -11,7 +11,7 @@ export async function GET(
   const orderId = parseInt(id, 10);
 
   if (isNaN(orderId)) {
-    return NextResponse.json({ error: "ID inválido" }, { status: 400 });
+    return NextResponse.json({ error: "No encontramos ese pedido." }, { status: 400 });
   }
 
   const customer = await getCustomerFromCookie(req);

@@ -16,20 +16,20 @@ export async function POST(req: Request) {
   if (!token) return error('No autorizado',401);
   const admin = await verifyAdminToken(token).catch(()=>null);
   if (!admin) return error('No autorizado',401);
-  if (!req.headers.get('content-type')?.startsWith('application/json')) return error('Formato inválido',415);
+  if (!req.headers.get('content-type')?.startsWith('application/json')) return error('No se entendió lo que se envió. Actualiza la página.',415);
   const parsed = channelAction.safeParse(await req.json().catch(()=>null));
-  if (!parsed.success) return error('Revisa los campos y el identificador de la operación.',400);
+  if (!parsed.success) return error('Falta un dato o hay uno que no es válido. Revísalo e intenta otra vez.',400);
   try {
     return NextResponse.json(await runChannel(parsed.data,admin.uid),{headers:{'Cache-Control':'private, no-store'}});
   } catch (e) {
     if (e instanceof ChannelError) return error(e.message,422);
     if (e instanceof MeliApiError) {
-      if (e.status===401 || e.status===403) return error('Verifica la conexión y los permisos de la aplicación para esta función.',403);
-      if (e.status===429) return error('Se alcanzó el límite de consultas. Espera un momento.',429);
-      if (e.status===404) return error('Recurso no disponible para esta cuenta o publicación.',404);
+      if (e.status===401 || e.status===403) return error('Mercado Libre no da permiso para esto. Conecta la cuenta otra vez en Ajustes.',403);
+      if (e.status===429) return error('Mercado Libre pide esperar. Intenta otra vez en un minuto.',429);
+      if (e.status===404) return error('Mercado Libre no tiene ese dato para tu cuenta.',404);
       if (e.status>=400 && e.status<500) return error(explainError(e),422);
     }
-    if (e instanceof Error && 'code' in e && e.code==='P2002') return error('La ficha ya se guardó. Vuelve a cargarla.',409);
-    return error('No se pudo confirmar la operación. Actualiza los datos antes de reintentar.',502);
+    if (e instanceof Error && 'code' in e && e.code==='P2002') return error('La ficha ya se guardó. Ábrela otra vez.',409);
+    return error('No sabemos si quedó hecho. Actualiza y míralo antes de repetir.',502);
   }
 }

@@ -17,7 +17,7 @@ const quiet = (t: TestContext) => { for (const level of ['info', 'log', 'warn', 
 const touched: string[] = [];
 const saved: Record<string, unknown>[] = [];
 Object.assign(globalThis, { prisma: new Proxy({}, { get: (_, model) => new Proxy({}, { get: (_model, action) => async (input: Record<string, unknown>) => {
-  touched.push(`${String(model)}.${String(action)}`); saved.push(input); return null;
+  touched.push(`${String(model)}.${String(action)}`); saved.push(input); return model === 'metaToken' && action === 'findUnique' ? { pageId: '77' } : null;
 } }) }) });
 
 test('las conexiones de Facebook e Instagram exigen una sesión de administrador', async t => {
@@ -68,7 +68,7 @@ test('la conexión con Facebook solo termina en el navegador del administrador q
   t.mock.method(globalThis, 'fetch', async (input: string | URL) => {
     touched.push('fetch');
     return Response.json(String(input).includes('/me/accounts')
-      ? { data: [{ id: '77', access_token: 'token-de-pagina', name: 'Tienda' }] }
+      ? { data: [{ id: '55', access_token: 'token-de-otra', name: 'Otra página' }, { id: '77', access_token: 'token-de-pagina', name: 'Tienda' }] }
       : { access_token: 'token', expires_in: 60 });
   });
 
@@ -91,7 +91,21 @@ test('la conexión con Facebook solo termina en el navegador del administrador q
   const done = await back(state, `${admin}; ${pending}`);
   assert.equal(done.headers.get('location'), `${SITE}/admin/meta?meta_success=connected`);
   assert.deepEqual((saved.at(-1) as { where: unknown }).where, { storeId: 'default' });
+  assert.equal((saved.at(-1) as { update: { pageId: string } }).update.pageId, '77', 'sigue la página que ya estaba conectada');
   assert.ok(touched.includes('metaToken.upsert'));
+});
+
+test('sin los datos de la aplicación, conectar Facebook explica qué falta en el panel', async t => {
+  quiet(t);
+  const { META_APP_ID } = process.env;
+  t.after(() => { process.env.META_APP_ID = META_APP_ID; });
+  process.env.META_APP_ID = '';
+  const { GET: login } = await import('../src/app/api/meta/oauth/login/route'), { GET: callback } = await import('../src/app/api/meta/oauth/callback/route');
+  const admin = `${COOKIE_NAME}=${await session('ADMIN')}`, state = JSON.stringify({ storeId: 'default', code: 'a' });
+  assert.equal((await login(request('/api/meta/oauth/login?storeId=default', 'GET', admin))).headers.get('location'), `${SITE}/admin/meta?meta_error=not_configured`);
+  const back = await callback(request(`/api/meta/oauth/callback?code=c&state=${encodeURIComponent(state)}`, 'GET', `${admin}; meta_oauth_state=${encodeURIComponent(state)}`));
+  assert.equal(back.headers.get('location'), `${SITE}/admin/meta?meta_error=not_configured`);
+  assert.match(metaConnectionError('not_configured'), /aplicación de Facebook/);
 });
 
 test('el panel explica por qué no se conectó Facebook sin repetir el texto de la dirección', () => {

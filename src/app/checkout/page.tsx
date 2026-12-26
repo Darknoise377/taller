@@ -15,6 +15,7 @@ import { useShippingConfig } from '@/hooks/useShippingConfig';
 import { promotionDiscount } from '@/lib/cart/lines';
 import { readableName, shortName } from '@/lib/catalog/partName';
 import { whatsapp } from '@/lib/store/contact';
+import { countStep } from '@/lib/store/visits';
 import { orderService } from '@/services/orderService';
 import type { PromotionCode, SellerCode } from '@/types/code';
 import { formatCurrency } from '@/utils/formatCurrency';
@@ -82,6 +83,8 @@ export default function CheckoutPage() {
     if (!isCartLoaded) return;
     refreshCart().catch(() => []).then((notes) => setChanges((known) => notes.length ? notes : known ?? []));
   }, [isCartLoaded, refreshCart]);
+
+  useEffect(() => { if (isCartLoaded && !empty) countStep('checkout'); }, [isCartLoaded, empty]);
 
   // Without anything to pay there is nothing to do here, unless a part has just been sold out: the page says so.
   useEffect(() => {

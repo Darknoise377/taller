@@ -51,7 +51,7 @@ async function readSources(key?: string) {
 type Source = Awaited<ReturnType<typeof readSources>>[number];
 async function readSource(key: string) {
   const [source] = await readSources(key);
-  if (!source) throw new ChannelError('Este producto o kit ya no existe en la tienda.');
+  if (!source) throw new ChannelError('Ese repuesto o combo ya no existe en la tienda.');
   return source;
 }
 
@@ -75,14 +75,14 @@ async function readAccount(seller: string, linked: string[]) {
     }
     complete = total <= 1000;
   } catch (error) { if (denied(error)) throw error; }
-  if (!complete) notes.push('No se pudo leer la lista completa de tu cuenta. Pueden faltar publicaciones que no están enlazadas a la tienda.');
+  if (!complete) notes.push('No se pudo leer la lista completa de tu cuenta. Pueden faltar publicaciones que no están unidas a un repuesto.');
 
   const all = [...ids], groups = Array.from({ length: Math.ceil(all.length / 20) }, (_, i) => all.slice(i * 20, i * 20 + 20));
   const entries = await each(groups, group => meliApi.compareItems(group).catch(orElse([])));
   const items = new Map(entries.flat().flatMap(({ code, body }) => code === 200 && body && String(body.seller_id) === seller ? [[body.id, body] as const] : []));
   const unread = linked.filter(id => !items.has(id)).length;
-  if (unread) notes.push((unread === 1 ? 'Una publicación enlazada no se pudo leer' : unread + ' publicaciones enlazadas no se pudieron leer') +
-    ' en MeLi. Se muestran con los últimos datos guardados.');
+  if (unread) notes.push(unread === 1 ? 'Una publicación no se pudo leer en Mercado Libre. Se muestra con los últimos datos guardados.'
+    : unread + ' publicaciones no se pudieron leer en Mercado Libre. Se muestran con los últimos datos guardados.');
   return { items, complete, notes };
 }
 
@@ -144,8 +144,8 @@ export async function correctionBoard(seller: string): Promise<Board> {
     const twin = links.find(link => link.kind === 'loose' && link.product?.id === s.key), guard = guards.find(g => g.key === s.key);
     missing.push({ ...base(s), needs: null, offer: { price: s.price, stock: s.stock, ...(priced && { estimate: quoteListing(s.base, settings, s.type).meliPrice }) },
       target: s.sheet ? { id: s.sheet.categoryId, sure: true } : expected && { id: expected.id, sure: expected.sure },
-      problem: twin ? `Parece ser ${twin.itemId}, que ya está en tu cuenta. Revísala en Vínculos.`
-        : guard && (!complete || Date.now() - guard.createdAt.getTime() < HOUR) ? 'Quedó una publicación sin confirmar. Espera una hora y vuelve a consultar.'
+      problem: twin ? `Parece ser la publicación ${twin.itemId}, que ya está en tu cuenta. Únela en «Sin su repuesto».`
+        : guard && (!complete || Date.now() - guard.createdAt.getTime() < HOUR) ? 'Quedó una publicación sin confirmar. Espera una hora y consulta otra vez.'
         : !s.photos ? 'Falta al menos una foto en la tienda.' : undefined });
   }
 
@@ -167,7 +167,7 @@ export async function correctionBoard(seller: string): Promise<Board> {
     if (!item || !moderated(item)) return;
     // This reading is an extra: without it the state is still shown.
     const notice = await meliApi.lastModeration(item.id).then(readModeration, () => null);
-    row.review = { stage: describeSubStatuses(item.sub_status ?? [], item.tags ?? []) ?? 'En revisión por Mercado Libre',
+    row.review = { stage: describeSubStatuses(item.sub_status ?? [], item.tags ?? []) ?? 'Mercado Libre la está revisando',
       ...(item.sub_status?.includes('forbidden') && { final: true }), ...notice };
   });
   // Held listings do not sell, so they go first. Then the ones that need no decision.
@@ -188,13 +188,13 @@ export async function sectionNeeds(key: string, categoryId: string, seller: stri
 
 export async function moveListing(key: string, { categoryId, fields }: Choice, seller: string, actorId?: string): Promise<Outcome> {
   const source = await readSource(key), itemId = source.listing?.meliItemId;
-  if (!itemId) throw new ChannelError('Todavía no está publicado. Elige su sección en la pestaña Corregir, en Sin publicar.');
+  if (!itemId) throw new ChannelError('Todavía no está publicado. Elige su sección en Corregir, en «Sin publicar».');
   const category = await meliApi.getCategory(categoryId);
   if (category.children_categories?.length || category.settings?.listing_allowed === false) {
-    throw new ChannelError(`MeLi no permite publicar en «${category.name}». Elige una sección más específica.`);
+    throw new ChannelError(`Mercado Libre no permite publicar en «${category.name}». Elige una sección más específica.`);
   }
   let live = await ownItem(itemId, seller, true);
-  if (live.status === 'closed') throw new ChannelError('MeLi cerró esta publicación. Vuelve a publicar el producto en la sección correcta.');
+  if (live.status === 'closed') throw new ChannelError('Mercado Libre cerró esta publicación. Publícalo de nuevo en la sección correcta.');
   const there = live.category_id === categoryId;
   if (!there) {
     const attrs = await meliApi.getCategoryAttributes(categoryId), names = Object.fromEntries(attrs.map(a => [a.id, a.name]));
@@ -202,7 +202,7 @@ export async function moveListing(key: string, { categoryId, fields }: Choice, s
     // MeLi checks the change against the data the new section requires, so what is missing goes in the same request.
     const added = Object.fromEntries(needsOf(attrs, now).flatMap(need => !need.value && known[need.id]?.trim() ? [[need.id, known[need.id].trim()]] : []));
     const issues = issuesFor(attrs.filter(a => a.tags?.required), { ...now, ...added });
-    if (issues.length) throw new ChannelError('Completa lo que pide la sección nueva. ' + issues.join(' · '));
+    if (issues.length) throw new ChannelError('Completa lo que pide la sección nueva. ' + issues.join('. ') + '.');
     // Without a copy of what is published there is no way back, so nothing is sent if this fails.
     await prisma.auditLog.create({ data: { action: 'MELI_SECTION_MOVE', method: 'POST', path: itemId, actorId, reason: JSON.stringify({ key, from: live.category_id, to: categoryId,
       attributes: live.attributes?.map(({ id, value_id, value_name }) => ({ id, value_id, value_name })) }) } });
@@ -212,10 +212,10 @@ export async function moveListing(key: string, { categoryId, fields }: Choice, s
     // The reading decides: MeLi can answer well and change nothing, or change it and lose the answer.
     live = await ownItem(itemId, seller, true);
     if (live.category_id !== categoryId) {
-      if (!failure) return { state: 'pending', again: true, text: 'MeLi recibió el cambio, pero la publicación sigue en su sección anterior. Vuelve a consultar en unos minutos; si sigue igual, publícala de nuevo.' };
+      if (!failure) return { state: 'pending', again: true, text: 'Mercado Libre recibió el cambio, pero la publicación sigue en su sección anterior. Consulta otra vez en unos minutos. Si sigue igual, publícala de nuevo.' };
       if (!(failure instanceof MeliApiError) || failure.status >= 500) return { state: 'pending', text: explainError(failure) };
       const why = explainError(failure, names);
-      return isAboutData(failure) ? { state: 'refused', text: why } : { state: 'refused', again: true, text: 'MeLi no dejó moverla. ' + why };
+      return isAboutData(failure) ? { state: 'refused', text: why } : { state: 'refused', again: true, text: 'Mercado Libre no dejó moverla. ' + why };
     }
   }
   await prisma.meliListing.update({ where: { meliItemId: itemId }, data: { status: mapApiStatusToDb(live.status), meliCategoryId: categoryId, meliCategoryName: category.name,
@@ -232,8 +232,8 @@ async function clearGuard(key: string) {
   const { remoteId, createdAt } = guard;
   const item = remoteId ? await meliApi.getItem(remoteId).catch(missingItem) : undefined;
   if (remoteId ? item && item.status !== 'closed' : Date.now() - createdAt.getTime() < HOUR) throw new ChannelError(remoteId
-    ? `MeLi ya creó ${remoteId} para este producto. Enlázala en Vínculos.`
-    : 'Hay una publicación pendiente de confirmar para este producto. Espera una hora y vuelve a consultar.');
+    ? `Mercado Libre ya creó la publicación ${remoteId} para este repuesto. Únela en «Sin su repuesto».`
+    : 'Este repuesto tiene una publicación sin confirmar. Espera una hora y consulta otra vez.');
   await prisma.meliPublicationGuard.deleteMany({ where: { key, createdAt } });
 }
 /** El registro solo queda cuando MeLi no dijo si la publicación existe. Un ChannelError ocurre antes de enviarla. */
@@ -261,7 +261,7 @@ async function publishedContent(item: MeliItemDetail, categoryId: string) {
 
 /** Cuando MeLi no deja cambiar la sección: otra publicación toma el lugar de la anterior, sin que las dos vendan a la vez. */
 export async function replaceListing(key: string, itemId: string, choice: Choice, seller: string, actorId?: string): Promise<Outcome> {
-  if ((await readSource(key)).listing?.meliItemId !== itemId) throw new ChannelError('La publicación cambió. Vuelve a consultar antes de reemplazarla.');
+  if ((await readSource(key)).listing?.meliItemId !== itemId) throw new ChannelError('La publicación cambió. Consulta otra vez antes de reemplazarla.');
   const old = await ownItem(itemId, seller, true).catch(missingItem);
   await clearGuard(key);
   let ready: Awaited<ReturnType<typeof preparePublication>>;
@@ -277,10 +277,10 @@ export async function replaceListing(key: string, itemId: string, choice: Choice
     const back = selling && !unsure && await meliApi.resumeItem(itemId).then(() => true, () => false);
     if (denied(error)) throw error;
     return { state: unsure ? 'pending' : 'refused', text: explainError(error) + (!selling ? '' : back ? ' La publicación anterior sigue activa.'
-      : ` La anterior (${itemId}) quedó pausada: ${unsure ? 'comprueba en MeLi si la nueva ya existe antes de activarla' : 'actívala en MeLi'}.`) };
+      : ` La anterior (${itemId}) quedó pausada: ${unsure ? 'comprueba en Mercado Libre si la nueva ya existe antes de activarla' : 'actívala en Mercado Libre'}.`) };
   }
   const left = old && old.status !== 'closed' && await meliApi.closeItem(itemId).then(() => false, () => true);
-  return { state: 'done', itemId: created.meliItemId, text: ['Publicado de nuevo en la sección correcta.', left && `La anterior (${itemId}) no se pudo cerrar: finalízala en MeLi.`,
+  return { state: 'done', itemId: created.meliItemId, text: ['Publicado de nuevo en la sección correcta.', left && `La anterior (${itemId}) no se pudo cerrar: finalízala en Mercado Libre.`,
     created.notice].filter(Boolean).join(' ') };
 }
 
@@ -292,11 +292,11 @@ export async function linkListing(input: { itemId: string; key: string; linkedTo
   const item = await ownItem(itemId, seller), { name } = await readSource(key);
   const [row, own] = await Promise.all([prisma.meliListing.findUnique({ where: { meliItemId: itemId } }), prisma.meliListing.findUnique({ where: ownerOf(key) })]);
   const rowKey = row && (row.productId ? 'product:' + row.productId : 'combo:' + row.comboId);
-  if (rowKey === key) return { state: 'done', itemId, text: 'Ya estaba enlazada.' };
+  if (rowKey === key) return { state: 'done', itemId, text: 'Ya estaba unida a ese repuesto.' };
   // A product whose listing MeLi closed is shown without one.
   const active = own && ((await meliApi.getItem(own.meliItemId).catch(missingItem))?.status ?? 'closed') !== 'closed' ? own.meliItemId : null;
-  if (rowKey !== linkedTo || active !== current) throw new ChannelError('El vínculo cambió. Vuelve a consultar antes de corregirlo.');
-  if (active && !row) throw new ChannelError(`«${name}» ya tiene la publicación ${active}, que sigue publicada. Decide en MeLi cuál se queda.`);
+  if (rowKey !== linkedTo || active !== current) throw new ChannelError('Esa publicación cambió. Consulta otra vez antes de corregirla.');
+  if (active && !row) throw new ChannelError(`«${name}» ya tiene la publicación ${active}, que sigue publicada. Decide en Mercado Libre cuál se queda.`);
   const category = item.category_id ? await categoryInfo(item.category_id) : null;
   await prisma.$transaction(async tx => {
     // Price and stock were calculated for another product.
@@ -321,5 +321,5 @@ export async function linkListing(input: { itemId: string; key: string; linkedTo
     await tx.auditLog.create({ data: { action: 'MELI_LISTING_LINKED', method: 'POST', path: itemId, actorId, reason: JSON.stringify(input) } });
     await enqueueStock(tx, ids('product'), ids('combo'));
   });
-  return { state: 'done', itemId, text: 'Vínculo corregido. Las existencias se envían en los próximos minutos. Revisa el precio en Productos.' };
+  return { state: 'done', itemId, text: 'Quedó unida a su repuesto. Las unidades se envían en unos minutos. Revisa el precio en Publicaciones.' };
 }

@@ -71,7 +71,7 @@ export async function exchangeCode(code: string, codeVerifier: string): Promise<
 
   if (!res.ok) {
     const err = await res.text();
-    throw new Error(`MeLi token exchange failed: ${err}`);
+    throw new Error(`Mercado Libre token exchange failed: ${err}`);
   }
 
   const data = await res.json() as {
@@ -150,7 +150,7 @@ async function refreshAccessToken(token: MeliTokenRow): Promise<MeliTokenRow> {
     const other = await renewedElsewhere(token.refreshToken);
     if (other) return other;
     // A rejected refresh token means the seller has to authorize the app again.
-    throw new MeliApiError(res.status < 500 && res.status !== 429 ? 401 : res.status, 'MeLi no renovó la conexión → ' + res.status);
+    throw new MeliApiError(res.status < 500 && res.status !== 429 ? 401 : res.status, 'Mercado Libre no renovó la conexión → ' + res.status);
   }
 
   const data = await res.json() as {

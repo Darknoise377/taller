@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { Prisma } from '@prisma/client';
-import { isProductCategory, PRODUCT_CATEGORIES } from '@/constants/productCategories';
+import { isProductCategory } from '@/constants/productCategories';
 import { createAndStoreEmbedding } from '@/lib/embeddings';
 import { findProductIds } from '@/lib/search/findProducts';
 import { applyFlashSalesToProducts } from '@/lib/store/productPrices';
+import { repeatedReference } from '@/lib/catalog/repeatedReference';
 import { generateProductSlug } from '@/lib/seo/slug';
 import { refreshStorefront } from '@/lib/store/refreshStorefront';
 
@@ -120,14 +121,14 @@ export async function GET(req: Request) {
     });
   } catch (error) {
     console.error('Error al obtener productos:', error);
-    return NextResponse.json({ error: 'Error al obtener productos' }, { status: 500 });
+    return NextResponse.json({ error: 'No pudimos cargar los repuestos. Intenta otra vez.' }, { status: 500 });
   }
 }
 
 // POST /api/products - Crea un nuevo producto
 export async function POST(req: Request) {
+  const body = await req.json().catch(() => ({}));
   try {
-    const body = await req.json();
     const {
       name,
       description,
@@ -160,7 +161,7 @@ export async function POST(req: Request) {
       typeof stock !== 'number'
     ) {
       return NextResponse.json(
-        { error: `Datos de producto inválidos o categoría no permitida. Categorías válidas: ${PRODUCT_CATEGORIES.join(', ')}` },
+        { error: 'Al repuesto le falta un dato: nombre, descripción, precio, unidades o categoría.' },
         { status: 400 }
       );
     }
@@ -182,7 +183,7 @@ export async function POST(req: Request) {
     };
 
     if (tags !== undefined) data.tags = Array.isArray(tags) ? tags : [];
-    if (sku !== undefined) data.sku = sku;
+    if (sku !== undefined) data.sku = sku || null;
     if (diagramNumber !== undefined) data.diagramNumber = diagramNumber ?? null;
     if (cost !== undefined) data.cost = cost;
     if (brand !== undefined) data.brand = brand;
@@ -207,7 +208,9 @@ export async function POST(req: Request) {
 
     return NextResponse.json(product, { status: 201 });
   } catch (error) {
+    const repeated = repeatedReference(error, body.sku);
+    if (repeated) return repeated;
     console.error('Error al crear producto:', error);
-    return NextResponse.json({ error: 'Error al crear producto' }, { status: 500 });
+    return NextResponse.json({ error: 'No se pudo crear el repuesto. Intenta otra vez.' }, { status: 500 });
   }
 }

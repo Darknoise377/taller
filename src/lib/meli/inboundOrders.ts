@@ -23,7 +23,7 @@ const request = z.discriminatedUnion('action',[
 ]);
 
 export class InboundConflict extends Error {}
-const changed='El pedido ya cambió o se cerró. Actualiza el plan y verifica las entregas antes de continuar.';
+const changed='Este pedido cambió o se cerró mientras lo mirabas. Actualiza la página y revisa lo que ha llegado.';
 const projection={
   id:true,supplier:true,reference:true,expected:true,version:true,status:true,
   items:{select:{productId:true,name:true,sku:true,ordered:true,received:true,unitCost:true},orderBy:{name:'asc'}},
@@ -43,14 +43,14 @@ export async function saveInbound(payload:unknown,actorId:string) {
   return prisma.$transaction(async tx=>{
     const seller=await tx.meliToken.findUnique({where:{id:1},select:{siteId:true,meliUserId:true}});
     if (seller?.siteId!=='MCO' || seller.meliUserId!==sellerId)
-      throw new InboundConflict('Cambió la cuenta de Mercado Libre. Actualiza el plan.');
+      throw new InboundConflict('Cambió la cuenta conectada. Actualiza la página.');
     if (input.action==='create') {
       const {supplier,reference,expected,lines}=input;
       const products=await tx.product.findMany({where:{
         id:{in:lines.map(l=>l.productId)},currency:'COP',
         OR:[{meliExport:true},{meliListing:{isNot:null}},{comboItems:{some:{combo:{meliListing:{isNot:null}}}}}],
       },select:{id:true,name:true,sku:true}});
-      if (products.length!==lines.length) throw new InboundConflict('Revisa las referencias y la moneda de los repuestos del canal.');
+      if (products.length!==lines.length) throw new InboundConflict('Uno de los repuestos ya no está en la tienda. Actualiza y arma el pedido otra vez.');
       const byId=new Map(products.map(p=>[p.id,p]));
       const dedupKey=JSON.stringify([supplier,reference].map(s=>s.normalize('NFKC').toUpperCase()));
       return tx.meliInboundOrder.create({data:{sellerId,supplier,reference,dedupKey,expected:new Date(expected),
@@ -73,7 +73,7 @@ export async function saveInbound(payload:unknown,actorId:string) {
       details={reason:input.reason};
     } else if (input.action==='reschedule') {
       expected=new Date(input.expected);
-      if (+order.expected===+expected) throw new InboundConflict('Elige una fecha diferente.');
+      if (+order.expected===+expected) throw new InboundConflict('Elige otra fecha.');
       details={expected:input.expected};
     } else {
       const items=new Map(order.items.map(i=>[i.productId,i]));
@@ -81,7 +81,7 @@ export async function saveInbound(payload:unknown,actorId:string) {
       for (const {productId,quantity} of lines) {
         const item=items.get(productId);
         if (!item || quantity>item.ordered-item.received)
-          throw new InboundConflict('La entrega supera el saldo o contiene un repuesto ajeno al pedido.');
+          throw new InboundConflict('No puede llegar más de lo que falta. Actualiza y revisa las cantidades.');
         item.received+=quantity;
       }
       // Lock shared products in a stable order and apply the whole delivery in two writes.
@@ -96,7 +96,7 @@ export async function saveInbound(payload:unknown,actorId:string) {
         UPDATE "Product" p SET stock=p.stock+c.quantity,"updatedAt"=CURRENT_TIMESTAMP
         FROM checked c WHERE p.id=c.id`;
       if (stockCount!==lines.length)
-        throw new InboundConflict('No se pudo actualizar un repuesto. Revisa el catálogo y las existencias.');
+        throw new InboundConflict('Uno de los repuestos ya no está en la tienda, y sus unidades no se pueden sumar.');
       const lineCount=await tx.$executeRaw`
         UPDATE "MeliInboundItem" i SET received=i.received+l.quantity
         FROM jsonb_to_recordset(${payload}::jsonb) l("productId" text,quantity int)

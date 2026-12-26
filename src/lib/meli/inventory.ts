@@ -23,7 +23,7 @@ async function listingOf(tx: Tx, meliItemId: string) {
 }
 
 function add(units: Map<string, number>, id: string, quantity: number) {
-  if (!Number.isSafeInteger(quantity) || quantity <= 0) throw new Error('Cantidad inválida en la orden');
+  if (!Number.isSafeInteger(quantity) || quantity <= 0) throw new Error('La venta trae una cantidad que no se entiende');
   units.set(id, (units.get(id) ?? 0) + quantity);
 }
 
@@ -35,7 +35,7 @@ async function prepare(tx: Tx, order: MeliOrderResponse) {
   const products = new Map<string, number>();
   const combos = new Map<string, number>();
   const recipes = new Map<string,{id:string;quantity:number}[]>();
-  if (!order.order_items.length) throw new Error('Orden sin líneas');
+  if (!order.order_items.length) throw new Error('La venta no dice qué se vendió');
   for (const line of order.order_items) {
     const listing = await listingOf(tx, line.item.id);
     if (listing?.productId) {
@@ -72,14 +72,14 @@ async function apply(tx: Tx, snapshot: Snapshot, reverse: boolean) {
       where: { id, ...(reverse ? {} : { stock: { gte: quantity } }) },
       data: { stock: { increment: sign * quantity } },
     });
-    if (!result.count) throw new Error('Cambio de existencias durante la operación');
+    if (!result.count) throw new Error('Las unidades cambiaron mientras se guardaba la venta');
   }
   for (const { id, quantity } of snapshot.combos) {
     const result = await tx.combo.updateMany({
       where: { id, ...(reverse ? {soldCount:{gte:quantity}} : { stock: { gte: quantity } }) },
       data: { stock: { increment: sign * quantity }, soldCount: { decrement: sign * quantity } },
     });
-    if (!result.count) throw new Error('Cambio de existencias del combo');
+    if (!result.count) throw new Error('Las unidades del combo cambiaron mientras se guardaba la venta');
   }
   await enqueueStock(tx, snapshot.products.map(line => line.id), snapshot.combos.map(line => line.id));
 }
@@ -107,7 +107,7 @@ export async function markCounted(meliOrderId: string) {
       where: { meliOrderId, stockState: { in: ['historical', 'shortage', 'unmapped'] }, status: { in: ['paid', 'partially_refunded'] } },
       data: { stockState: 'counted' },
     });
-    if (!result.count) throw new Error('La orden ya cambió. Actualiza las ventas.');
+    if (!result.count) throw new Error('La venta cambió. Actualiza las ventas.');
   });
 }
 

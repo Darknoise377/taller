@@ -6,21 +6,23 @@ import { ORDER_UNITS, PANEL_LINK, unitsAvailable } from '@/lib/orders/restoreSto
 import { hasBuyerEmail } from '@/lib/email/orderEmails';
 
 export async function GET(req: NextRequest) {
-  try {
-    const { searchParams } = new URL(req.url);
-    const ref = searchParams.get('ref');
+  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || new URL(req.url).origin, ref = new URL(req.url).searchParams.get('ref') ?? '';
+  // A person opens this link: whatever happens, they land on a page of the store and not on a line of code.
+  const redirectUrl = new URL('/checkout/response', baseUrl);
+  redirectUrl.searchParams.set('provider', 'wompi');
+  const closed = () => { redirectUrl.searchParams.set('cerrado', '1'); return NextResponse.redirect(redirectUrl); };
 
-    if (!ref || ref.length < 10) {
-      return NextResponse.json({ error: 'Referencia de orden inválida' }, { status: 400 });
-    }
+  try {
+    if (ref.length < 10) return NextResponse.redirect(redirectUrl);
+    redirectUrl.searchParams.set('referenceCode', ref);
 
     const publicKey = process.env.WOMPI_PUBLIC_KEY;
     const integritySecret = process.env.WOMPI_INTEGRITY_SECRET;
     const checkoutBase = process.env.WOMPI_CHECKOUT_URL || 'https://checkout.wompi.co/p/';
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || new URL(req.url).origin;
 
     if (!publicKey || !integritySecret) {
-      return NextResponse.json({ error: 'Wompi no está configurado correctamente' }, { status: 500 });
+      console.error('❌ Faltan las llaves de Wompi');
+      return closed();
     }
 
     const order = await prisma.order.findUnique({
@@ -38,15 +40,10 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    if (!order) {
-      return NextResponse.json({ error: 'Orden no encontrada' }, { status: 404 });
-    }
+    if (!order) return NextResponse.redirect(redirectUrl);
 
     const amountInCents = Math.round(Number(order.total) * 100);
     const currency = order.currency || 'COP';
-    const redirectUrl = new URL('/checkout/response', baseUrl);
-    redirectUrl.searchParams.set('referenceCode', order.referenceCode);
-    redirectUrl.searchParams.set('provider', 'wompi');
 
     // The same link can be opened again after paying.
     if (isPaidOrder(order.status)) return NextResponse.redirect(redirectUrl);
@@ -81,6 +78,6 @@ export async function GET(req: NextRequest) {
     return NextResponse.redirect(checkoutUrl.toString());
   } catch (error) {
     console.error('❌ Error en redirect a Wompi:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    return closed();
   }
 }

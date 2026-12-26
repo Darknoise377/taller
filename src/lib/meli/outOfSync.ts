@@ -1,3 +1,5 @@
+import { formatCurrency } from '@/utils/formatCurrency';
+
 /**
  * Detects when local catalog data diverges from what was last pushed to MeLi.
  */
@@ -20,22 +22,24 @@ export function detectResyncReasons(input: OutOfSyncCheck): string[] {
 
   const reasons: string[] = [];
 
-  if (input.productUpdatedAt.getTime() > input.lastSyncAt.getTime()) {
-    reasons.push('El producto se editó en la tienda después de la última sync');
+  // Only the price and the units travel by themselves: when both are known, another edit sends nothing.
+  if ((input.syncedProductPrice == null || input.syncedProductStock == null) && input.productUpdatedAt.getTime() > input.lastSyncAt.getTime()) {
+    reasons.push('Se editó en la tienda después de la última vez que se envió.');
   }
 
   if (
     input.syncedProductPrice != null &&
     Math.round(input.syncedProductPrice) !== Math.round(input.basePrice)
   ) {
-    reasons.push('El precio base cambió desde la última sync a MeLi');
+    reasons.push('El precio de la tienda cambió.');
   }
 
   if (
+    input.liveStock == null &&
     input.syncedProductStock != null &&
     input.syncedProductStock !== input.stock
   ) {
-    reasons.push('El stock local cambió desde la última sync a MeLi');
+    reasons.push(`Las unidades cambiaron: allá hay ${input.syncedProductStock} y en la tienda ${input.stock}.`);
   }
 
   if (
@@ -43,14 +47,14 @@ export function detectResyncReasons(input: OutOfSyncCheck): string[] {
     input.storedMeliPrice != null &&
     Math.abs(input.expectedMeliPrice - input.storedMeliPrice) >= 100
   ) {
-    reasons.push('La configuración de precios MeLi genera un valor distinto al publicado');
+    reasons.push(`Con tus ajustes, allá debería costar cerca de ${formatCurrency(input.expectedMeliPrice)}.`);
   }
 
   if (
     input.liveStock != null &&
     input.liveStock !== input.stock
   ) {
-    reasons.push(`Stock en MeLi (${input.liveStock}) ≠ stock local (${input.stock})`);
+    reasons.push(`Las unidades cambiaron: allá hay ${input.liveStock} y en la tienda ${input.stock}.`);
   }
 
   if (
@@ -58,7 +62,7 @@ export function detectResyncReasons(input: OutOfSyncCheck): string[] {
     input.storedMeliPrice != null &&
     Math.abs(input.livePrice - input.storedMeliPrice) >= 100
   ) {
-    reasons.push('El precio en MeLi no coincide con el registrado aquí');
+    reasons.push(`Allá cuesta ${formatCurrency(input.livePrice)} y aquí quedó registrado ${formatCurrency(input.storedMeliPrice)}.`);
   }
 
   return [...new Set(reasons)];

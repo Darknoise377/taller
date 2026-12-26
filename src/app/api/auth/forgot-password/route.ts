@@ -9,7 +9,7 @@ import { Role } from "@prisma/client";
 import { z } from "zod";
 
 const forgotPasswordSchema = z.object({
-  email: z.string().trim().email("Email inválido").max(254),
+  email: z.string().trim().email("Revisa tu correo: parece que le falta algo.").max(254),
 });
 
 export async function POST(req: Request) {
@@ -21,7 +21,7 @@ export async function POST(req: Request) {
     });
     if (!limit.ok) {
       return NextResponse.json(
-        { error: "Demasiados intentos. Intenta más tarde." },
+        { error: "Demasiados intentos. Espera unos minutos y vuelve a probar." },
         { status: 429 },
       );
     }
@@ -61,6 +61,6 @@ export async function POST(req: Request) {
     });
   } catch (err) {
     console.error("[forgot-password]", err);
-    return NextResponse.json({ error: "Error interno" }, { status: 500 });
+    return NextResponse.json({ error: "No pudimos enviar el correo. Intenta otra vez." }, { status: 500 });
   }
 }

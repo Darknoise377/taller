@@ -115,7 +115,7 @@ export async function GET() {
     })) });
   } catch (err) {
     console.error('[meli/orders]', err);
-    return NextResponse.json({ error: 'Error al cargar órdenes' }, { status: 500 });
+    return NextResponse.json({ error: 'No se pudieron leer las ventas. Intenta otra vez.' }, { status: 500 });
   }
 }
 
@@ -131,6 +131,6 @@ export async function POST() {
     return NextResponse.json({ synced, completed: jobs.completed, errors: jobs.errors });
   } catch (err) {
     console.error('[meli/orders/sync]', err);
-    return NextResponse.json({ error: 'Error al sincronizar órdenes desde MeLi' }, { status: 500 });
+    return NextResponse.json({ error: 'No se pudieron traer las ventas de Mercado Libre. Intenta otra vez.' }, { status: 500 });
   }
 }

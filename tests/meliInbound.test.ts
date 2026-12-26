@@ -23,7 +23,7 @@ test('la recepción parcial transfiere el saldo al stock sin descontarlo de nuev
   assert.equal(partial.stock[0].coverage,7);
   assert.equal(partial.stock[0].grossBuy,17);
   assert.equal(partial.stock[0].gap,0);
-  assert.equal(deliveryStatus(split(5),today),'Parcial');
+  assert.equal(deliveryStatus(split(5),today),'Llegó una parte');
 });
 
 test('solo las entregas dentro del horizonte reducen la sugerencia',()=>{

@@ -1,13 +1,17 @@
 'use client';
 
 import { useState } from 'react';
-import { Alert, Button, Input, InputNumber, Popconfirm, Select, Tag, message } from 'antd';
+import { Alert, Button, Input, InputNumber, Popconfirm, Select, Tag } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { formatCurrency as money } from '@/utils/formatCurrency';
 import { DAY } from '@/lib/meli/analytics';
 import { deliveryDate, deliveryStatus, orderTotals, pending, type InboundOrder } from '@/lib/meli/inbound';
 import type { Part, Plan } from '@/lib/meli/planning';
-import { channel, dateLabel } from './channelTools';
+import { readableName } from '@/lib/catalog/partName';
+import { dayName } from '@/lib/panel/period';
+import { plural } from '../../ui/charts';
+import { channel, lineDate } from './channelTools';
+import { message } from './notify';
 
 type Line={productId:string;quantity:number|null;unitCost:number|null};
 type Props={
@@ -15,8 +19,10 @@ type Props={
   refresh:(id:string)=>void;
 };
 type Action='create'|'receive'|'cancel'|'reschedule';
-const date=(day:string)=>new Date(day).toLocaleDateString('es-CO',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'});
-const statusLabels:Record<string,string>={create:'Pedido registrado',receive:'Recepción',reschedule:'Fecha actualizada',cancel:'Saldo cancelado'};
+/** «2026-12-26» as «26 de diciembre». */
+const date=(day:string)=>dayName(Date.parse(day+'T12:00:00Z'));
+const units=(count:number)=>plural(count,'unidad','unidades');
+const statusLabels:Record<string,string>={create:'Pedido anotado',receive:'Llegaron unidades',reschedule:'Cambió la fecha',cancel:'Se canceló lo que faltaba'};
 const valid=(v:number|null,max:number)=>v!=null && Number.isSafeInteger(v) && v>=1 && v<=max;
 
 export default function MeliPurchases({plan,parts,sellerId,lead,initial,refresh}:Props) {
@@ -53,7 +59,7 @@ export default function MeliPurchases({plan,parts,sellerId,lead,initial,refresh}
     if (!part || lines.some(l=>l.productId===id)) return;
     edit([...lines,{productId:id,quantity:suggestions.get(id)||1,unitCost:part.cost || null}]);
   }
-  const units=lines.reduce((n,l)=>n+(l.quantity??0),0);
+  const count=lines.reduce((n,l)=>n+(l.quantity??0),0);
   const amount=lines.reduce((n,l)=>n+(l.quantity??0)*(l.unitCost??0),0);
   const ready=!!supplier.trim() && !!reference.trim() && !!expected && !!lines.length &&
     lines.every(l=>valid(l.quantity,100000) && (l.unitCost==null || valid(l.unitCost,1000000000)));
@@ -70,13 +76,13 @@ export default function MeliPurchases({plan,parts,sellerId,lead,initial,refresh}
     work(action);fail('');
     try {
       const result=await channel<{id:string}>({action,sellerId,confirm:true,...body},undefined,'/api/admin/meli/inbound');
-      message.success(action==='receive'?'Recepción confirmada. Stock actualizado y sincronización en cola.':statusLabels[action]);
+      message.success(action==='receive'?'Las unidades ya están en la tienda y van camino a Mercado Libre.':statusLabels[action]+'.');
       refresh(result.id);
     } catch(e) {fail((e as Error).message);}
     finally {work('');}
   }
   function confirm(action:Action,title:string,description:string,label:string,allowed:boolean) {
-    return <Popconfirm styles={{root:{maxWidth:'min(370px, 94vw)'}}} title={title} description={description} okText="Confirmar" cancelText="Volver"
+    return <Popconfirm styles={{root:{maxWidth:'min(370px, 94vw)'}}} title={title} description={description} okText={label} cancelText="Volver"
       disabled={!!busy || !allowed} onConfirm={()=>submit(action)}>
       <Button danger={action==='cancel'} type={action==='create'||action==='receive'?'primary':'default'}
         disabled={!!busy || !allowed} loading={busy===action}>{label}</Button>
@@ -85,86 +91,86 @@ export default function MeliPurchases({plan,parts,sellerId,lead,initial,refresh}
 
   return <section className="mb-orders">
     <div className="mc-heading">
-      <div><h3>Compras a proveedores</h3><small>Registra pedidos que ya realizaste. El panel no contacta al proveedor.</small></div>
-      {creating || order?<Button onClick={reset} disabled={!!busy}>Volver a compras</Button>:
-        <Button type="primary" icon={<PlusOutlined/>} onClick={()=>create(true)}>Registrar pedido</Button>}
+      <div><h3>Pedidos a proveedores</h3><small>Anota lo que ya pediste. El panel no le escribe al proveedor.</small></div>
+      {creating || order?<Button onClick={reset} disabled={!!busy}>Volver a los pedidos</Button>:
+        <Button type="primary" icon={<PlusOutlined/>} onClick={()=>create(true)}>Anotar un pedido</Button>}
     </div>
-    {error && <Alert type="error" showIcon message={error} action={<Button onClick={()=>refresh(order?.id??'')}>Actualizar plan</Button>}/>}
+    {error && <Alert type="error" showIcon message={error} action={<Button onClick={()=>refresh(order?.id??'')}>Actualizar</Button>}/>}
     {creating?<div className="mb-form">
       <div className="mb-fields">
-        <label>Proveedor<Input value={supplier} aria-label="Proveedor" maxLength={120} onChange={e=>setSupplier(e.target.value)} placeholder="Nombre del proveedor"/></label>
-        <label>Número de pedido<Input value={reference} aria-label="Número de pedido" maxLength={80} onChange={e=>setReference(e.target.value)} placeholder="Ej. OC-1042"/></label>
-        <label>Entrega prevista<Input type="date" aria-label="Entrega prevista" value={expected} onChange={e=>setDate(e.target.value)}/></label>
+        <label>Proveedor<Input value={supplier} aria-label="Proveedor" maxLength={120} onChange={e=>setSupplier(e.target.value)} placeholder="A quién le compraste"/></label>
+        <label>Número de pedido<Input value={reference} aria-label="Número de pedido" maxLength={80} onChange={e=>setReference(e.target.value)} placeholder="El de la factura o el que tú uses"/></label>
+        <label>Cuándo llega<Input type="date" aria-label="Cuándo llega" value={expected} onChange={e=>setDate(e.target.value)}/></label>
       </div>
-      <Select showSearch optionFilterProp="label" placeholder="Agregar repuesto por nombre o SKU" value={null} aria-label="Agregar repuesto"
+      <Select showSearch optionFilterProp="label" placeholder="Agregar un repuesto" value={null} aria-label="Agregar un repuesto"
         disabled={!!busy || lines.length>=80} onChange={id=>add(String(id))}
-        options={parts.filter(p=>!lines.some(l=>l.productId===p.id)).map(p=>({value:p.id,label:p.name+' · '+(p.sku??p.id)}))}/>
-      <small>Revisa las cantidades sugeridas y los costos del catálogo. Puedes dejar el costo vacío. Los importes de este pedido no actualizan los costos de las fichas ni de las ventas.</small>
+        options={parts.filter(p=>!lines.some(l=>l.productId===p.id)).map(p=>({value:p.id,label:readableName(p.name)+(p.sku?', '+p.sku:'')}))}/>
+      <small>Revisa las cantidades y los costos. El costo puede quedar vacío, y el que escribas aquí no cambia el de la ficha del repuesto.</small>
       {lines.map(l=>{
         const p=products.get(l.productId)!;
         return <div className="mb-line" key={l.productId}>
-          <div><b>{p.name}</b><small>{p.sku??p.id} · Stock {p.stock} · Sugerido {suggestions.get(p.id)??0}</small></div>
-          <label>Unidades<InputNumber aria-label={'Unidades '+p.name} min={1} max={100000} precision={0} value={l.quantity} onChange={quantity=>patch(p.id,{quantity})}/></label>
-          <label>Compra unitaria COP<InputNumber aria-label={'Costo '+p.name} min={1} max={1000000000} precision={0} value={l.unitCost} onChange={unitCost=>patch(p.id,{unitCost})}/></label>
+          <div><b>{readableName(p.name)}</b><small>Te quedan {p.stock}{!!suggestions.get(p.id) && '. Conviene comprar '+suggestions.get(p.id)}</small></div>
+          <label>Unidades<InputNumber aria-label={'Unidades de '+readableName(p.name)} min={1} max={100000} precision={0} value={l.quantity} onChange={quantity=>patch(p.id,{quantity})}/></label>
+          <label>Costo de cada una<InputNumber prefix="$" aria-label={'Costo de '+readableName(p.name)} min={1} max={1000000000} precision={0} value={l.unitCost} onChange={unitCost=>patch(p.id,{unitCost})}/></label>
           <Button disabled={!!busy} onClick={()=>edit(lines.filter(x=>x!==l))}>Quitar</Button>
         </div>;
       })}
-      {expected && expected<today && <Alert type="warning" message="La entrega ya está atrasada. No se descontará de la sugerencia hasta actualizar la fecha o recibirla."/>}
+      {expected && expected<today && <Alert type="warning" message="Esa fecha ya pasó. El pedido no se descuenta de lo que debes comprar hasta que llegue o cambies la fecha."/>}
       {lines.some(l=>plan.stock.some(p=>p.id===l.productId && (p.later || p.delayed))) &&
-        <Alert type="warning" showIcon message="Hay saldos atrasados o posteriores al plazo para estos repuestos. Verifica los pedidos antes de registrar otro."/>}
-      <div className="mc-heading"><div className="mb-total"><b>{units} uds. · {money(amount)}</b>
-        <small>{lines.some(l=>l.unitCost==null)?'Importe parcial, hay costos pendientes.':'Valor de la mercancía en COP'}</small></div>
-        {confirm('create','¿Registrar el pedido ya realizado?',supplier+' · '+reference+' · '+units+' unidades. Las existencias se conservan hasta recibir la mercancía.','Guardar pedido',ready)}
+        <Alert type="warning" showIcon message="Ya hay un pedido atrasado o que llega tarde de alguno de estos repuestos. Míralo antes de anotar otro."/>}
+      <div className="mc-heading"><div className="mb-total"><b>{units(count)}{amount>0 && ' por '+money(amount)}</b>
+        <small>{lines.some(l=>l.unitCost==null)?'Falta el costo de algún repuesto.':'Sin contar lo que cobre el proveedor por el envío.'}</small></div>
+        {confirm('create','¿Guardar este pedido?',supplier+', pedido '+reference+', '+units(count)+'. Se suman a la tienda cuando lleguen.','Guardar el pedido',ready)}
       </div>
     </div>:order?<OrderDetail order={order} today={today}>
       {order.status==='open' && <>
-        <p>Ingresa solo las piezas recibidas ahora que aún no se hayan sumado al inventario de la tienda.</p>
+        <p>Escribe lo que llegó. Si ya lo sumaste en la ficha del repuesto, no lo escribas aquí.</p>
         {order.items.filter(i=>pending(order,i)>0).map(i=><div key={i.productId} className="mb-receipt">
-          <div><b>{i.name}</b><small>{i.sku??i.productId} · Pendientes {pending(order,i)} · Stock actual {products.get(i.productId)?.stock??'Sin ficha'}</small></div>
-          <label>Recibir ahora<InputNumber aria-label={'Recibir '+i.name} min={0} precision={0} placeholder="0" value={received[i.productId]??null}
+          <div><b>{readableName(i.name)}</b><small>Faltan por llegar {pending(order,i)}. {products.has(i.productId)?'En la tienda quedan '+products.get(i.productId)!.stock+'.':'Ese repuesto ya no está en la tienda.'}</small></div>
+          <label>Llegaron<InputNumber aria-label={'Llegaron de '+readableName(i.name)} min={0} precision={0} placeholder="0" value={received[i.productId]??null}
             onChange={n=>receive({...received,[i.productId]:n})}/></label>
         </div>)}
-        {excessive && <Alert type="error" message="La cantidad debe estar entre cero y el saldo pendiente de cada repuesto."/>}
+        {excessive && <Alert type="error" message="No puede llegar más de lo que falta de cada repuesto."/>}
         <div className="mc-heading">
-          <Button disabled={!!busy} onClick={()=>receive(Object.fromEntries(order.items.map(i=>[i.productId,pending(order,i)])))}>Completar cantidades</Button>
-          {confirm('receive','¿Sumar '+arrived+' unidades al stock de la tienda?','Se registrará la entrega y se encolará la sincronización de las publicaciones y combos afectados.','Confirmar recepción',arrived>0 && !excessive)}
+          <Button disabled={!!busy} onClick={()=>receive(Object.fromEntries(order.items.map(i=>[i.productId,pending(order,i)])))}>Llegó todo</Button>
+          {confirm('receive','¿Sumar '+units(arrived)+' a la tienda?','También se envían a las publicaciones y los combos que las usan.','Sumarlas a la tienda',arrived>0 && !excessive)}
         </div>
-        <details><summary>Reprogramar entrega o cancelar el saldo</summary>
+        <details><summary>Cambiar la fecha o cancelar lo que falta</summary>
           <div className="mb-receipt">
-            <label>Nueva fecha de entrega<Input type="date" value={revised} onChange={e=>reprogram(e.target.value)}/></label>
-            {confirm('reschedule','¿Cambiar la fecha de entrega?',revised?'Nueva fecha · '+date(revised):'','Reprogramar',!!revised && revised!==order.expected)}
+            <label>Nueva fecha<Input type="date" value={revised} onChange={e=>reprogram(e.target.value)}/></label>
+            {confirm('reschedule','¿Cambiar la fecha?',revised?'Llegaría el '+date(revised)+'.':'','Cambiar la fecha',!!revised && revised!==order.expected)}
           </div>
           <div className="mb-receipt">
-            <label>Motivo de cancelación<Input maxLength={240} value={reason} onChange={e=>setReason(e.target.value)}/></label>
-            {confirm('cancel','¿Cancelar el saldo pendiente?','Se conservan las unidades ya recibidas. Solo se cierra el registro local.','Cancelar saldo',!!reason.trim())}
+            <label>Por qué se cancela<Input maxLength={240} value={reason} onChange={e=>setReason(e.target.value)}/></label>
+            {confirm('cancel','¿Cancelar lo que falta por llegar?','Lo que ya llegó se queda. Al proveedor le avisas tú.','Cancelar lo que falta',!!reason.trim())}
           </div>
         </details>
       </>}
     </OrderDetail>:<>
       <div className="mi-summary">
-        <div><small>Pedidos abiertos</small><b>{open.length}</b></div>
-        <div><small>Unidades pendientes</small><b>{totals.reduce((n,t)=>n+t.outstanding,0)}</b></div>
-        <div><small>Valor pendiente {missing?'parcial':''}</small><b>{missing && !subtotal?'Sin costo':money(subtotal)}</b></div>
-        <div><small>Entregas atrasadas</small><b>{late.length}</b></div>
+        <div><small>Pedidos por llegar</small><b>{open.length}</b></div>
+        <div><small>Unidades por llegar</small><b>{totals.reduce((n,t)=>n+t.outstanding,0)}</b></div>
+        <div><small>{missing?'Valen, sin contar las que no tienen costo':'Valen'}</small><b>{missing && !subtotal?'Falta el costo':money(subtotal)}</b></div>
+        <div><small>Pedidos atrasados</small><b>{late.length}</b></div>
       </div>
       <div className="mc-actions mc-tools">
-        <Input aria-label="Buscar compras" allowClear placeholder="Proveedor, número, SKU o repuesto" value={query} onChange={e=>{search(e.target.value);more(12);}}/>
-        <Select aria-label="Filtrar compras" value={filter} onChange={v=>{show(v);more(12);}} options={[
-          {value:'all',label:'Todas las compras'},{value:'open',label:'Abiertas'},{value:'late',label:'Atrasadas'},{value:'closed',label:'Cerradas recientes'}]}/>
+        <Input aria-label="Buscar pedidos" allowClear placeholder="Proveedor, número o repuesto" value={query} onChange={e=>{search(e.target.value);more(12);}}/>
+        <Select aria-label="Qué pedidos ver" value={filter} onChange={v=>{show(v);more(12);}} options={[
+          {value:'all',label:'Todos los pedidos'},{value:'open',label:'Por llegar'},{value:'late',label:'Atrasados'},{value:'closed',label:'Terminados'}]}/>
       </div>
       {list.slice(0,limit).map(o=>{
         const t=orderTotals(o);
         return <div key={o.id} className="mb-order">
-          <div><b>{o.supplier} · {o.reference}</b><small>Entrega · {date(o.expected)}</small></div>
+          <div><b>{o.supplier}</b><small>Pedido {o.reference}{o.status==='open' && (o.expected<today?', debía llegar el ':', llega el ')+date(o.expected)}</small></div>
           <div><Tag color={o.status!=='open'?'default':o.expected<today?'red':'cyan'}>{deliveryStatus(o,today)}</Tag>
-            <small>{t.received} de {t.ordered} recibidas</small></div>
-          <div><small>Saldo por recibir</small><b>{t.outstanding} uds.</b> · {t.missing?'Costo incompleto':money(t.amount)}</div>
-          <Button onClick={()=>select(o.id)}>{o.status==='open'?'Gestionar':'Ver historial'}</Button>
+            <small>Llegaron {t.received} de {t.ordered}</small></div>
+          <div><small>Falta por llegar</small><b>{units(t.outstanding)}</b>{t.outstanding>0 && <small>{t.missing?'Falta algún costo':money(t.amount)}</small>}</div>
+          <Button onClick={()=>select(o.id)}>{o.status==='open'?'Abrir':'Ver'}</Button>
         </div>;
       })}
-      {!list.length && <div className="mc-empty">{orders.length?'No hay pedidos para este filtro.':'Registra tu primera compra para descontar del plan las unidades que están por llegar.'}</div>}
+      {!list.length && <div className="mc-empty">{orders.length?'Nada coincide con lo que elegiste.':'Cuando le pidas algo a un proveedor, anótalo aquí y se descuenta de lo que debes comprar.'}</div>}
       {list.length>limit && <Button onClick={()=>more(limit+20)}>Mostrar más</Button>}
-      <small>Incluye todos los pedidos abiertos y los últimos 30 cerrados. Los valores reflejan la mercancía registrada, sin gastos adicionales.</small>
+      {orders.length>0 && <small>Salen todos los que están por llegar y los últimos 30 terminados.</small>}
     </>}
   </section>;
 }
@@ -174,20 +180,20 @@ function OrderDetail({order,today,children}:{order:InboundOrder;today:string;chi
   const names=new Map(order.items.map(i=>[i.productId,i.name]));
   return <div className="mb-form">
     {order.status==='open' && order.expected<today && <Alert type="warning" showIcon
-      message="Entrega atrasada. El plan no descuenta el saldo de este pedido hasta reprogramarlo dentro del plazo o recibirlo."/>}
+      message="Este pedido está atrasado. No se descuenta de lo que debes comprar hasta que llegue o cambies la fecha."/>}
     <div className="mi-summary">
       <div><small>{order.supplier}</small><b>{order.reference}</b></div>
       <div><small>{deliveryStatus(order,today)}</small><b>{date(order.expected)}</b></div>
-      <div><small>Unidades recibidas</small><b>{t.received} de {t.ordered}</b></div>
-      <div><small>{t.cancelled?'Unidades canceladas':'Unidades pendientes'}</small><b>{t.cancelled||t.outstanding}</b></div>
+      <div><small>Llegaron</small><b>{t.received} de {t.ordered}</b></div>
+      <div><small>{t.cancelled?'Se cancelaron':'Faltan por llegar'}</small><b>{t.cancelled||t.outstanding}</b></div>
     </div>
-    {order.items.map(i=><div className="mc-heading" key={i.productId}><span>{i.name} · {i.sku??i.productId}</span>
-      <small>{i.received} de {i.ordered} recibidas · {i.unitCost?money(i.unitCost)+' / ud.':'Sin costo'}</small></div>)}
+    {order.items.map(i=><div className="mc-heading" key={i.productId}><span>{readableName(i.name)}</span>
+      <small>Llegaron {i.received} de {i.ordered}{i.unitCost?', a '+money(i.unitCost)+' cada una':', sin costo'}</small></div>)}
     {children}
     <h3>Historial del pedido</h3>
     {order.events.map((e,i)=><div className="mc-line" key={i}><span><b>{statusLabels[e.action]}</b>
-      <small>{e.details.reason??(e.details.expected?'Entrega · '+date(e.details.expected):
-        e.details.lines?.map(l=>names.get(l.productId)+' × '+l.quantity).join(' · '))}</small></span>
-      <small>{dateLabel(e.createdAt)} · Bogotá</small></div>)}
+      <small>{e.details.reason??(e.details.expected?'Llegaría el '+date(e.details.expected):
+        e.details.lines?.map(l=>l.quantity+' de '+readableName(names.get(l.productId)??'un repuesto que ya no está')).join(', '))}</small></span>
+      <small>{lineDate(e.createdAt)}</small></div>)}
   </div>;
 }

@@ -22,7 +22,7 @@ test('lee el motivo y la solución que da MeLi, en cualquiera de sus formatos', 
     evidence:[{ section_name:'category' }] }]), { reason:'La categoría no corresponde.', remedy:'Cambia la categoría.' });
   assert.deepEqual(readModeration({ infractions:[{ reason:'Foto con texto', remedy:null }] }), { reason:'Foto con texto', remedy:undefined });
   // Two notices about the same listing are both shown, once each.
-  assert.equal(readModeration([{ wordings:[{ type:'REASON', value:'A' }] }, { wordings:[{ type:'REASON', value:'A' }, { type:'REASON', value:'B' }] }])?.reason, 'A · B');
+  assert.equal(readModeration([{ wordings:[{ type:'REASON', value:'A' }] }, { wordings:[{ type:'REASON', value:'A' }, { type:'REASON', value:'B' }] }])?.reason, 'A B');
   for (const empty of [null, undefined, [], {}, 'x', [{ wordings:'x' }], [null]]) assert.equal(readModeration(empty), null);
 });
 
@@ -118,8 +118,8 @@ test('una respuesta vale para la publicación que se envió, no para otra del mi
 });
 
 test('resume cada envío con lo que se hizo', () => {
-  assert.equal(summaryOf({ done:12, refused:1, pending:0 }, 7, ['publicado','publicados']), '12 publicados · 1 no se pudo · 7 sin enviar');
-  assert.equal(summaryOf({ done:1, refused:2, pending:3 }, 0, ['corregida','corregidas']), '1 corregida · 2 no se pudieron · 3 sin confirmar');
+  assert.equal(summaryOf({ done:12, refused:1, pending:0 }, 7, ['publicado','publicados']), '12 publicados, 1 no se pudo, 7 sin enviar');
+  assert.equal(summaryOf({ done:1, refused:2, pending:3 }, 0, ['corregida','corregidas']), '1 corregida, 2 no se pudieron, 3 sin confirmar');
 });
 
 test('envía la sección elegida con los datos que se ven en la fila', () => {
@@ -160,10 +160,11 @@ test('el detalle de cada grupo cuadra con su número', () => {
     ...(known && { product:{ id:'product:a', name:'Balinera', sku:null, itemId:null } }) });
   // The number counts the ones that can be corrected. A listing without a known product is told apart.
   assert.equal(groupFacts.links({ links:[link('crossed',true), link('crossed',true), link('loose',true), link('loose',false), link('loose',false)] }),
-    '2 cruzados · 1 por enlazar · 2 sin producto');
-  assert.equal(groupFacts.links({ links:[link('crossed',true)] }), '1 cruzado');
-  assert.equal(groupFacts.links({ links:[] }), '0 cruzados');
+    '2 cambiadas entre sí, 1 por unir. Además, 2 sin repuesto', 'el número del grupo cuenta 3: las otras 2 van aparte');
+  assert.equal(groupFacts.links({ links:[link('crossed',true)] }), '1 cambiada entre sí');
+  assert.equal(groupFacts.links({ links:[] }), 'Nada por unir');
+  assert.equal(groupFacts.links({ links:[link('loose',false)] }), 'Nada por unir. Además, 1 sin repuesto');
   const row = (sure: boolean): Correction => ({ key:'product:a', name:'Balinera', itemId:'MCO1', status:'Activa', sold:0, target:{ id:'MCO2', sure }, needs:[] });
-  assert.equal(groupFacts.wrong({ wrong:[row(true), row(false), row(false)] }), '1 segura · 2 por confirmar');
+  assert.equal(groupFacts.wrong({ wrong:[row(true), row(false), row(false)] }), '1 segura, 2 por confirmar');
   assert.equal(groupFacts.missing({ missing:[row(true), { ...row(true), needs:null }] }), '1 con los datos completos');
 });

@@ -76,7 +76,7 @@ async function completeDescription(itemId: string, text: string) {
     if (!published?.trim()) await writeDescription(itemId, text, published);
   } catch (error) {
     console.warn('[meli/sync] description pending for ' + itemId + ':', error);
-    return 'La publicación se creó sin descripción. Vuelve a sincronizar para completarla. ' + explainError(error);
+    return 'La publicación quedó sin descripción. Vuelve a enviarla para completarla. ' + explainError(error);
   }
 }
 
@@ -91,7 +91,7 @@ type Published = { name: string; description: string | null; attributes: Fields 
 function certainSection(name: string, kit: boolean) {
   const expected = (kit ? kitCategory : expectedCategory)(name);
   if (expected?.sure) return expected.id;
-  throw new ChannelError(`Confirma la sección de «${name.trim()}» en la pestaña Corregir.` +
+  throw new ChannelError(`Elige la sección de «${name.trim()}» en Corregir.` +
     (expected ? ` Por el nombre parece de «${SECTIONS[expected.id]}».` : ''));
 }
 
@@ -100,18 +100,18 @@ async function offerOf(key: string) {
   const [kind, id] = key.split(':');
   if (kind === 'product') {
     const product = await prisma.product.findUniqueOrThrow({ where: { id } });
-    if (product.stock <= 0) throw new Error('El producto no tiene existencias para publicar.');
+    if (product.stock <= 0) throw new Error('No le quedan unidades para publicarlo.');
     const photos = product.images?.length ? product.images : product.imageUrl ? [product.imageUrl] : [];
-    if (!photos.length) throw new Error('El producto no tiene fotos. MeLi requiere al menos una.');
+    if (!photos.length) throw new Error('No tiene fotos, y Mercado Libre pide al menos una.');
     return { part: product, kit: false, stock: product.stock, price: product.price, base: priceBasis(product.price, product.cost),
       listingType: product.meliListingType, photos, title: (limit: number) => readableTitle(product.name, limit),
       text: (warranty: Warranty) => productDescription(product, warranty) };
   }
   const combo = await prisma.combo.findUniqueOrThrow({ where: { id }, include: { items: { include: { product: true } } } });
   const stock = computeCompoundStock(combo.stock, combo.items), part = combo.items[0]?.product;
-  if (stock <= 0) throw new Error(`No se puede publicar el combo "${combo.name}": el stock disponible compuesto es 0.`);
+  if (stock <= 0) throw new Error(`No se puede publicar «${combo.name}»: con las unidades que hay no alcanza para armar uno.`);
   const photos = combo.images?.length ? combo.images : combo.imageUrl ? [combo.imageUrl] : part.images;
-  if (!photos.length) throw new Error(`El combo "${combo.name}" no tiene imágenes.`);
+  if (!photos.length) throw new Error(`«${combo.name}» no tiene fotos, y Mercado Libre pide al menos una.`);
   return { part, kit: true, stock, price: combo.price, base: comboBasis(combo.price, combo.items), listingType: combo.meliListingType, photos,
     title: (limit: number) => comboTitle(combo, limit), text: (warranty: Warranty) => comboDescription(combo, warranty) };
 }
@@ -153,9 +153,9 @@ async function createOnce(key: string, payload: MeliItemPayload, replaces?: stri
   await prisma.$transaction(async tx => {
     await tx.meliPublicationGuard.create({ data: { key } });
     const current = await tx.meliListing.findUnique({ where });
-    if (current?.meliItemId !== replaces) throw new ChannelError('La publicación ya existe');
+    if (current?.meliItemId !== replaces) throw new ChannelError('Ya está publicado. Actualiza la página.');
   }).catch(error => {
-    if (error.code === 'P2002') throw new ChannelError('Publicación en curso o pendiente de conciliación. Comprueba el vínculo en MeLi.');
+    if (error.code === 'P2002') throw new ChannelError('Ya se está publicando, o quedó a medias. Míralo en Corregir antes de repetir.');
     throw error;
   });
   try {
@@ -203,7 +203,7 @@ async function updatePublished(listing: import('@prisma/client').MeliListing, st
   const live = await meliApi.getItem(listing.meliItemId);
   if (!['active', 'paused'].includes(live.status)) {
     await prisma.meliListing.update({ where: { id: listing.id }, data: { status: mapApiStatusToDb(live.status) } });
-    throw new ChannelError(`Publicación ${parseMeliLiveStatus(live)!.statusLabel.toLowerCase()} en Mercado Libre. Revísala en la pestaña Corregir.`);
+    throw new ChannelError(`La publicación está ${parseMeliLiveStatus(live)!.statusLabel.toLowerCase()} en Mercado Libre. Revísala en Corregir.`);
   }
   const pause = stock === 0 || !enabled;
   const resume = !pause && listing.pausedByStock && live.status === 'paused'
@@ -212,7 +212,7 @@ async function updatePublished(listing: import('@prisma/client').MeliListing, st
     where:{key:listing.productId ? 'product:'+listing.productId : 'combo:'+listing.comboId},
   }) : null;
   if (sheet && live.category_id && live.category_id !== sheet.categoryId) {
-    throw new ChannelError('La categoría cambió. Revisa la ficha antes de sincronizar el contenido.');
+    throw new ChannelError('La publicación cambió de sección. Revisa su ficha antes de enviar los cambios.');
   }
   const quote = updatePrice && !pause && !listing.priceGuard
     ? await officialPrice(target, listingType, live.category_id ?? listing.meliCategoryId ?? '', live) : undefined;
@@ -222,7 +222,7 @@ async function updatePublished(listing: import('@prisma/client').MeliListing, st
   if (quote) {
     const lock = await prisma.meliListing.updateMany({where:{id:listing.id,priceGuard:null,
       OR:[{priceBusyUntil:null},{priceBusyUntil:{lt:new Date()}}]},data:{priceBusyUntil:lease}});
-    if (!lock.count) throw new ChannelError('Precio protegido o en proceso de actualización. Consulta Plan.');
+    if (!lock.count) throw new ChannelError('Tiene un precio fijo, o se está cambiando ahora. Míralo en Plan, en «Cambiar un precio».');
   }
   try {
     const response = await meliApi.updateItem(listing.meliItemId, {
@@ -243,7 +243,7 @@ async function updatePublished(listing: import('@prisma/client').MeliListing, st
         status: mapApiStatusToDb(response?.status ?? status ?? live.status),
       },
     });
-    return { sheet, warning: quote && kept != null ? `MeLi dejó el precio en ${cop(kept)} en lugar de ${cop(quote.meliPrice)}. Revisa si la publicación tiene una promoción o precios automáticos.` : undefined };
+    return { sheet, warning: quote && kept != null ? `Mercado Libre dejó el precio en ${cop(kept)} en lugar de ${cop(quote.meliPrice)}. Revisa si la publicación tiene una promoción o precios automáticos.` : undefined };
   } finally {
     if (quote) await prisma.meliListing.updateMany({where:{id:listing.id,priceBusyUntil:lease},data:{priceBusyUntil:null}});
   }
@@ -275,133 +275,6 @@ export async function syncProduct(productId: string): Promise<SyncResult> {
   return { action: 'updated', text: await updateStockAndPrice(productId) };
 }
 
-// ─── Bulk sync all products with meliExport = true ───────────────────────────
-/** Process `items` in chunks of `size`, awaiting a `delayMs` pause between each chunk. */
-async function runInBatches<T>(
-  items: T[],
-  size: number,
-  delayMs: number,
-  fn: (item: T) => Promise<void>,
-): Promise<void> {
-  for (let i = 0; i < items.length; i += size) {
-    const batch = items.slice(i, i + size);
-    await Promise.all(batch.map(fn));
-    if (i + size < items.length) {
-      await new Promise((resolve) => setTimeout(resolve, delayMs));
-    }
-  }
-}
-
-type SyncError<K extends string> = Record<K, string> & { name: string; error: string };
-
-export async function bulkSyncProducts(): Promise<{
-  synced: number;
-  errors: SyncError<'productId'>[];
-}> {
-  const products = await prisma.product.findMany({
-    where: { meliExport: true, stock: { gt: 0 } },
-    select: { id: true, name: true },
-  });
-
-  let synced = 0;
-  const errors: SyncError<'productId'>[] = [];
-
-  await runInBatches(products, 5, 1000, async ({ id, name }) => {
-    try {
-      await syncProduct(id);
-      synced++;
-    } catch (err) {
-      errors.push({ productId: id, name, error: explainError(err) });
-    }
-  });
-
-  return { synced, errors };
-}
-
-/** Sync only products marked for MeLi that are not published yet (or in ERROR). */
-export async function bulkSyncPendingProducts(): Promise<{
-  synced: number;
-  errors: SyncError<'productId'>[];
-}> {
-  const products = await prisma.product.findMany({
-    where: {
-      meliExport: true,
-      stock: { gt: 0 },
-      OR: [{ meliListing: null }, { meliListing: { status: 'ERROR' } }],
-    },
-    select: { id: true, name: true },
-  });
-
-  let synced = 0;
-  const errors: SyncError<'productId'>[] = [];
-
-  await runInBatches(products, 5, 1000, async ({ id, name }) => {
-    try {
-      await syncProduct(id);
-      synced++;
-    } catch (err) {
-      errors.push({ productId: id, name, error: explainError(err) });
-    }
-  });
-
-  return { synced, errors };
-}
-
-// ─── Close listing on MeLi ───────────────────────────────────────────────────
-/** Sync all combos marked for MeLi. */
-export async function bulkSyncCombos(): Promise<{
-  synced: number;
-  errors: SyncError<'comboId'>[];
-}> {
-  const combos = await prisma.combo.findMany({
-    where: { meliExport: true, isActive: true },
-    select: { id: true, name: true },
-  });
-
-  let synced = 0;
-  const errors: SyncError<'comboId'>[] = [];
-
-  await runInBatches(combos, 3, 1200, async ({ id, name }) => {
-    try {
-      await syncCombo(id);
-      synced++;
-    } catch (err) {
-      errors.push({ comboId: id, name, error: explainError(err) });
-    }
-  });
-
-  return { synced, errors };
-}
-
-/** Sync only combos marked for MeLi that are pending publication (or in ERROR). */
-export async function bulkSyncPendingCombos(): Promise<{
-  synced: number;
-  errors: SyncError<'comboId'>[];
-}> {
-  const combos = await prisma.combo.findMany({
-    where: {
-      meliExport: true,
-      isActive: true,
-      OR: [{ meliListing: null }, { meliListing: { status: 'ERROR' } }],
-    },
-    select: { id: true, name: true },
-  });
-
-  let synced = 0;
-  const errors: SyncError<'comboId'>[] = [];
-
-  await runInBatches(combos, 3, 1200, async ({ id, name }) => {
-    try {
-      await syncCombo(id);
-      synced++;
-    } catch (err) {
-      errors.push({ comboId: id, name, error: explainError(err) });
-    }
-  });
-
-  return { synced, errors };
-}
-
 /** Stock reconciliation runs even when automatic pricing needs a review. */
 export async function bulkSyncAutoSchedule() {
   const errors: string[] = [];
@@ -428,7 +301,7 @@ export async function bulkSyncAutoSchedule() {
         }
       }
     } catch {
-      errors.push('Revisar inventario de ' + listing.meliItemId);
+      errors.push('Revisa las unidades de la publicación ' + listing.meliItemId);
     }
   }
   return { syncedProducts, syncedCombos, errors };
@@ -455,7 +328,7 @@ export async function assertListingClosed(where: { productId: string } | { combo
     throw new ChannelError('No se eliminó nada porque no se pudo comprobar la publicación ' + listing.meliItemId + '. ' + explainError(error));
   });
   if (live && live.status !== 'closed') throw new ChannelError('No se puede eliminar: sigue publicado en Mercado Libre (' +
-    listing.meliItemId + '). Finaliza antes esa publicación para que no venda sin existencias.');
+    listing.meliItemId + '). Ciérrala primero allá para no vender lo que no tienes.');
 }
 
 // ─── COMBO SYNC & PUBLISHING ──────────────────────────────────────────────────
@@ -582,7 +455,7 @@ export async function processMeliOrder(meliOrderId: string) {
   const order = await meliApi.getOrder(meliOrderId);
   const account = await prisma.meliToken.findUnique({ where: { id: 1 }, select: { meliUserId: true } });
   if (String(order.id) !== meliOrderId || !account || String(order.seller?.id) !== account.meliUserId || order.currency_id !== 'COP') {
-    throw new Error('No se pudo verificar la orden, la cuenta o la moneda');
+    throw new Error('La venta es de otra cuenta o no está en pesos');
   }
   let beforeDispatch = false;
   if (order.status === 'cancelled' && order.shipping?.id) {

@@ -80,7 +80,7 @@ meliApi.createItemDescription = async (id,{plain_text}) => { assert.equal(text,n
 
   // Nothing leaves while the comparison is out of date or the request is not exact.
   item.family_name = 'Otro nombre';
-  await assert.rejects(()=>push(sheet,['title']),/cambió en MeLi/);
+  await assert.rejects(()=>push(sheet,['title']),/cambió en Mercado Libre/);
   item.family_name = 'Filtro aceite NS200';
   await assert.rejects(()=>push(sheet,['title','BRAND']),/ya no son los mismos/);
   await assert.rejects(()=>push(sheet,[],['https://ejemplo.com/ajena.jpg']),/fotos de la tienda/);
@@ -88,8 +88,8 @@ meliApi.createItemDescription = async (id,{plain_text}) => { assert.equal(text,n
   await assert.rejects(()=>push(sheet,[]),/al menos un cambio/);
   await assert.rejects(()=>push(sheet,['title'],[],{confirm:false}));
   item.catalog_listing = true;
-  await assert.rejects(()=>push(sheet,[],[PHOTOS[0]]),/no admite agregar fotos/);
-  await assert.rejects(()=>push(sheet,['title']),/catálogo/);
+  await assert.rejects(()=>push(sheet,[],[PHOTOS[0]]),/solo se le agregan fotos desde Mercado Libre/);
+  await assert.rejects(()=>push(sheet,['title']),/lo pone Mercado Libre/);
   item.catalog_listing = false;
   item.category_id = 'MCO56';
   await assert.rejects(()=>push(sheet,['title']),/cambió/);

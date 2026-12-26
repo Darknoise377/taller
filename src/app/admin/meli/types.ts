@@ -31,6 +31,7 @@ export interface CategoryAuditInfo {
 export interface ListingRow {
   productId: string;
   productName: string;
+  imageUrl?: string | null;
   cost?: number | null;
   quote?: { meliPrice: number; shipping: number; operating: number; fee: number; freightSource: string } | null;
   productCategory?: string;
@@ -165,5 +166,3 @@ export interface MeliOrderRow {
   trackingNumber?: string | null;
   shippingLabelUrl?: string | null;
 }
-
-export type MeliTab = 'control' | 'products' | 'fixes' | 'combos' | 'sales' | 'net' | 'config' | 'sheets' | 'service' | 'campaigns' | 'plan';

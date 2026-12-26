@@ -21,8 +21,9 @@ const STATES = {
   DECLINED: { Icon: XMarkIcon, tone: BAD, title: 'Pago rechazado', text: 'Tu pedido sigue guardado. Puedes intentarlo otra vez, con el mismo medio de pago o con otro, mientras queden unidades.' },
   WAITING: { Icon: ClockIcon, tone: WAIT, title: 'Tu pedido está sin pagar', text: 'Puedes pagarlo ahora, mientras queden unidades.' },
   SOLD_OUT: { Icon: XMarkIcon, tone: BAD, title: 'Ya no quedan unidades', text: 'Lo que pediste se agotó y por eso no abrimos el pago. Escríbenos y te ayudamos a encontrar una opción.' },
+  CLOSED: { Icon: XMarkIcon, tone: BAD, title: 'No pudimos abrir el pago', text: 'No se ha cobrado nada. Intenta otra vez en unos minutos o escríbenos y te ayudamos a pagar.' },
   UNKNOWN: { Icon: QuestionMarkCircleIcon, tone: WAIT, title: 'No pudimos ver tu pago', text: 'Si ya pagaste, no lo repitas. Rastrea tu pedido o escríbenos y lo revisamos contigo.' },
-} satisfies Record<ReturnStatus | 'WAITING' | 'SOLD_OUT', { Icon: typeof CheckIcon; tone: string; title: string; text: string; reached?: number }>;
+} satisfies Record<ReturnStatus | 'WAITING' | 'SOLD_OUT' | 'CLOSED', { Icon: typeof CheckIcon; tone: string; title: string; text: string; reached?: number }>;
 
 export type PaymentState = keyof typeof STATES;
 
@@ -46,7 +47,7 @@ export default function PaymentResult({ status, code }: { status: PaymentState |
     </>
   ) : (
     <>
-      {status === 'DECLINED' || status === 'WAITING'
+      {status === 'DECLINED' || status === 'WAITING' || status === 'CLOSED'
         ? <a href={`/api/wompi/redirect?ref=${encodeURIComponent(code ?? '')}`} className={MAIN}>{status === 'WAITING' ? 'Pagar ahora' : 'Intentar el pago otra vez'}</a>
         : <Link href={code ? `/seguimiento?ref=${encodeURIComponent(code)}` : '/seguimiento'} className={MAIN}>Rastrear mi pedido</Link>}
       <a href={help} target="_blank" rel="noopener noreferrer" className={OTHER}>Escribir por WhatsApp</a>

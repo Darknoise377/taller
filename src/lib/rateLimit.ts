@@ -14,6 +14,8 @@ type RateLimitOptions = {
   keyPrefix: string;
   windowMs: number;
   max: number;
+  /** Protects no account (a visit, the photos of an administrator, a question about a payment), so it keeps its own number without Upstash. */
+  relaxed?: boolean;
 };
 
 type RateLimitResult = {
@@ -146,7 +148,7 @@ export async function rateLimit(req: Request, options: RateLimitOptions): Promis
 
   // In production without Upstash, apply a stricter per-instance cap.
   const effectiveOptions =
-    process.env.NODE_ENV === 'production'
+    process.env.NODE_ENV === 'production' && !options.relaxed
       ? { ...options, max: Math.min(options.max, 5) }
       : options;
 

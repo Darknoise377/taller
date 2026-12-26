@@ -16,7 +16,7 @@ export async function POST(req: Request) {
     });
     if (!limit.ok) {
       return NextResponse.json(
-        { error: "Demasiados intentos. Intenta más tarde." },
+        { error: "Demasiados intentos. Espera unos minutos y vuelve a probar." },
         {
           status: 429,
           headers: {
@@ -34,20 +34,20 @@ export async function POST(req: Request) {
     const password = body.password ?? "";
 
     if (!email || !password) {
-      return NextResponse.json({ error: "Email y contraseña requeridos" }, { status: 400 });
+      return NextResponse.json({ error: "Escribe tu correo y tu contraseña." }, { status: 400 });
     }
 
     // 1️⃣ Buscar usuario por email
     const user = await prisma.user.findUnique({ where: { email } });
-    if (!user) return NextResponse.json({ error: "Credenciales inválidas" }, { status: 401 });
+    if (!user) return NextResponse.json({ error: "El correo o la contraseña no coinciden." }, { status: 401 });
 
     // 2️⃣ Verificar contraseña
     const isValid = await verifyPassword(password, user.password);
-    if (!isValid) return NextResponse.json({ error: "Credenciales inválidas" }, { status: 401 });
+    if (!isValid) return NextResponse.json({ error: "El correo o la contraseña no coinciden." }, { status: 401 });
 
     // 2.1️⃣ Verificar rol (solo ADMIN/SUPERADMIN/VENDEDOR pueden acceder al panel)
     if (user.role !== "ADMIN" && user.role !== "SUPERADMIN" && user.role !== "VENDEDOR") {
-      return NextResponse.json({ error: "No autorizado" }, { status: 403 });
+      return NextResponse.json({ error: "Ese usuario no puede entrar al panel." }, { status: 403 });
     }
 
     // 3️⃣ Generar token con datos del usuario
@@ -68,9 +68,8 @@ export async function POST(req: Request) {
       secure: process.env.NODE_ENV === "production",
       path: "/",
       maxAge: maxAgeSeconds,
-      // SameSite=None para permitir cookies dentro de iframes (editor de productos).
-      // Requiere HTTPS en prod (secure=true). En dev (HTTP) usamos Lax como fallback.
-      sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+      // Lax: it does not travel with what another site asks for, and a link from WhatsApp or the return from Mercado Libre still find the session.
+      sameSite: "lax",
     });
 
     // 5️⃣ Devolver respuesta exitosa
@@ -85,6 +84,6 @@ export async function POST(req: Request) {
     });
   } catch (error) {
     console.error("Error en login:", error);
-    return NextResponse.json({ error: "Error interno del servidor" }, { status: 500 });
+    return NextResponse.json({ error: "No se pudo entrar. Intenta otra vez." }, { status: 500 });
   }
 }

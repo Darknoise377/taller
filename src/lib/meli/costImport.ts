@@ -15,7 +15,7 @@ export function orderLine(order:Sale['order']):CostLine {
   const date = Date.parse(order.rawPayload?.date_created ?? order.rawPayload?.date_closed ?? '');
   return {kind:'order',id:order.meliOrderId,
     ref:Number.isFinite(date)?new Date(date-5*3600000).toISOString().slice(0,10):'Sin fecha',
-    name:lines.map(i=>(i.quantity??'?')+' × '+(i.item?.title || i.item?.id || 'Sin título')).join(' · ').slice(0,800),
+    name:lines.map(i=>(i.quantity??'?')+' × '+(i.item?.title || i.item?.id || 'Sin título')).join(', ').slice(0,800),
     cost:order.purchaseCost??null,preparation:order.operatingCost??null};
 }
 
@@ -31,8 +31,8 @@ export function costLines(parts:Part[], offers:Offer[], sales:Sale[], window:Pla
 }
 
 export const sheets = {
-  product:{title:'Repuestos',headers:['ID de repuesto','SKU','Repuesto','Compra actual por unidad','Nueva compra por unidad']},
-  order:{title:'Ventas',headers:['Orden MeLi','Fecha Bogotá','Contenido de la orden','Compra total registrada','Nueva compra total','Preparación registrada','Nueva preparación']},
+  product:{title:'Repuestos',headers:['Código interno','Referencia','Repuesto','Costo guardado','Costo nuevo']},
+  order:{title:'Ventas',headers:['Venta','Fecha','Qué se vendió','Costo de compra guardado','Costo de compra nuevo','Preparación guardada','Preparación nueva']},
 };
 
 const empty = (v:unknown)=>v==null || v==='';
@@ -49,31 +49,31 @@ export function previewCosts(lines:CostLine[], input:{kind:CostLine['kind'];line
   const result:CostPreview = {changes:[],errors:[],unchanged:0};
   for (const {kind,line,cells} of input) {
     const [id,ref,name,cost,buy,prep,operating] = cells;
-    const error = (message:string)=>result.errors.push(sheets[kind].title+', fila '+line+' · '+message);
+    const error = (message:string)=>result.errors.push(sheets[kind].title+', fila '+line+': '+message);
     if (cells.every(empty)) continue;
     if (cells.some(v=>!empty(v) && typeof v!=='string' && typeof v!=='number') ||
         cells.slice(sheets[kind].headers.length).some(v=>!empty(v))) {
-      error('Usa valores simples y conserva las columnas originales.');continue;
+      error('Escribe solo números y no agregues columnas.');continue;
     }
-    if (typeof id!=='string' || !id) {error('Conserva el identificador como texto.');continue;}
+    if (typeof id!=='string' || !id) {error('Falta el código de la primera columna. Déjalo como venía.');continue;}
     const key = keyFor({kind,id});
-    if (seen.has(key)) {error('Identificador duplicado.');continue;}
+    if (seen.has(key)) {error('Está dos veces.');continue;}
     seen.add(key);
     if (empty(buy) && empty(operating)) {result.unchanged++;continue;}
     const old = current.get(key);
     if (!old || (ref??'')!==old.ref || (name??'')!==old.name ||
         (empty(cost)?null:cost)!==old.cost || (empty(prep)?null:prep)!==old.preparation) {
-      error('Los datos cambiaron o están fuera del período. Descarga otra plantilla.');continue;
+      error('Cambió desde que descargaste el Excel. Descárgalo de nuevo.');continue;
     }
     const next = empty(buy)?old.cost:pesos(buy);
     const nextPreparation = empty(operating)?old.preparation:pesos(operating);
     if (next==null || next<=0 || pesos(next)!==next ||
         kind==='order' && (nextPreparation==null || pesos(nextPreparation)!==nextPreparation)) {
-      error('Revisa la compra positiva y, en ventas, la preparación desde 0. Usa pesos enteros sin separadores.');continue;
+      error(kind==='order'?'Escribe el costo y la preparación en pesos, sin puntos ni centavos. La preparación puede ser 0.':'Escribe el costo en pesos, sin puntos ni centavos.');continue;
     }
     if (next===old.cost && nextPreparation===old.preparation) {result.unchanged++;continue;}
     result.changes.push({...old,next,nextPreparation});
   }
-  if (result.changes.length>batchLimit) result.errors.push('Se permiten hasta '+batchLimit+' cambios por lote.');
+  if (result.changes.length>batchLimit) result.errors.push('Caben hasta '+batchLimit+' cambios por archivo.');
   return result;
 }

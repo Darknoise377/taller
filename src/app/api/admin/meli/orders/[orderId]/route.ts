@@ -33,7 +33,7 @@ export async function GET(_req: Request, { params }: RouteParams) {
 
   const { orderId } = await params;
   if (!orderId) {
-    return NextResponse.json({ error: 'ID de orden requerido' }, { status: 400 });
+    return NextResponse.json({ error: 'Falta el número de la venta.' }, { status: 400 });
   }
 
   try {
@@ -57,7 +57,7 @@ export async function GET(_req: Request, { params }: RouteParams) {
     });
 
     if (!order) {
-      return NextResponse.json({ error: 'Orden no encontrada' }, { status: 404 });
+      return NextResponse.json({ error: 'No encontramos esa venta.' }, { status: 404 });
     }
 
     const payload = (order.rawPayload || {}) as Record<string, unknown>;
@@ -65,7 +65,7 @@ export async function GET(_req: Request, { params }: RouteParams) {
     const seller=(payload.seller as {id?:number|string}|undefined)?.id;
     const own=account?.siteId==='MCO' && String(seller)===account.meliUserId && payload.currency_id==='COP';
     if (account && seller!=null && String(seller)!==account.meliUserId)
-      return NextResponse.json({error:'La orden pertenece a otra cuenta.'},{status:403});
+      return NextResponse.json({error:'Esa venta es de otra cuenta de Mercado Libre.'},{status:403});
     const shippingObj = payload?.shipping as { id?: number | string; receiver_address?: unknown } | undefined;
     const shipmentId = order.shipmentId || shippingObj?.id;
 
@@ -151,6 +151,8 @@ export async function GET(_req: Request, { params }: RouteParams) {
         updatedAt: order.updatedAt,
         realCommission: order.realCommission,
         realShippingCost: order.realShippingCost,
+        purchaseCost: order.purchaseCost,
+        operatingCost: order.operatingCost,
         rawPayload: {
           ...payload,
           order_items: enrichedItems,
@@ -164,7 +166,7 @@ export async function GET(_req: Request, { params }: RouteParams) {
   } catch (err) {
     console.error(`[meli/orders/${orderId}] Error al cargar detalle:`, err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Error interno al cargar orden' },
+      { error: 'No se pudo abrir la venta. Intenta otra vez.' },
       { status: 500 },
     );
   }

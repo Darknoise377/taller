@@ -1,12 +1,14 @@
 'use client';
 
 import { useCallback, useRef, useState } from 'react';
-import { Alert, Button, Input, Popconfirm, Select, Tag, message } from 'antd';
+import { Alert, Button, Input, Popconfirm, Select, Tag } from 'antd';
+import { readableName } from '@/lib/catalog/partName';
 import type { FitReport, SheetDetail } from '@/lib/meli/editorial';
 import type { Score } from '@/lib/meli/quality';
 import { channel, useChannel } from './channelTools';
 import MeliQualityList, { type SheetRow } from './MeliQualityList';
 import MeliSheetEditor from './MeliSheetEditor';
+import { message } from './notify';
 
 export function CompatibilityPanel({itemId}:{itemId:string}) {
   const {data,status,refresh} = useChannel<FitReport>({action:'fit',itemId});
@@ -20,40 +22,40 @@ export function CompatibilityPanel({itemId}:{itemId:string}) {
     setBusy(true);
     try {
       const result = await channel<{created?:number; failed:number}>({action:'accept',itemId,catalogId:data.catalogId,confirm:true});
-      if (result.failed) message.warning('Se aplicaron '+(result.created??'—')+' asociaciones y fallaron '+result.failed+'. Revisa el resultado en MeLi.');
-      else message.success(result.created!=null ? 'Compatibilidades creadas · '+result.created : 'Solicitud recibida. Comprueba las compatibilidades actualizadas.');
+      if (result.failed) message.warning('Se agregaron '+(result.created??'algunas')+' motos y '+result.failed+' no. Revísalas en Mercado Libre.');
+      else message.success(result.created!=null ? 'Se agregaron '+result.created+' motos.' : 'Mercado Libre recibió las motos. Actualiza en un momento para verlas.');
       refresh();
     } catch (e) { message.error((e as Error).message); }
     finally { setBusy(false); }
   };
   return <section>
-    <div className="mc-heading"><h3>Compatibilidades de MeLi</h3><Button onClick={refresh} disabled={busy}>Actualizar</Button></div>
-    <p>{itemId} · Una marca agrupada no confirma un modelo ni un año específico.</p>
+    <div className="mc-heading"><h3>Motos a las que le sirve</h3><Button onClick={refresh} disabled={busy}>Actualizar</Button></div>
+    <p>Es lo que ve el comprador en la publicación. Si solo sale la marca, no quiere decir que sirva para todos sus modelos.</p>
     {status}
     {data && <>
-      {data.incomplete && <Alert type="warning" message="MeLi marca la compatibilidad como incompleta." showIcon/>}
+      {data.incomplete && <Alert type="warning" message="Mercado Libre dice que faltan motos." showIcon/>}
       {data.pending && <div className="mg-callout">
-        <b>Sugerencias pendientes de Mercado Libre</b>
-        <p>Se aplican en conjunto. Revisa los vehículos en Mercado Libre antes de aceptar. El detalle de esta lista solo corresponde a las asociaciones actuales.</p>
-        <Popconfirm title="¿Revisaste el conjunto completo de sugerencias?" description="Esta acción aplica todas las sugerencias de MeLi a la publicación. Las correcciones de catálogo se gestionan en Mercado Libre."
-          onConfirm={accept} okText="Aplicar todas" cancelText="Cancelar">
-          <Button loading={busy}>Aceptar todas las sugerencias</Button>
+        <b>Mercado Libre propone más motos</b>
+        <p>Se aceptan todas juntas. Míralas primero en Mercado Libre: esta lista solo muestra las que ya tiene la publicación.</p>
+        <Popconfirm title="¿Ya las revisaste en Mercado Libre?" description="Se agregan todas a la publicación."
+          onConfirm={accept} okText="Aceptarlas todas" cancelText="Cancelar">
+          <Button loading={busy}>Aceptarlas todas</Button>
         </Popconfirm>
       </div>}
-      {data.universal && <Tag color="blue">Universal en los dominios indicados por MeLi</Tag>}
-      {!data.available ? <p>MeLi no habilitó la consulta para esta publicación.</p> : !!data.products.length ? <>
-        <Input allowClear aria-label="Buscar compatibilidad" placeholder="Filtrar marca, modelo o código" value={search}
+      {data.universal && <Tag color="blue">Universal</Tag>}
+      {!data.available ? <p>Mercado Libre no deja ver las motos de esta publicación.</p> : !!data.products.length ? <>
+        <Input allowClear aria-label="Buscar una moto" placeholder="Buscar una moto" value={search}
           onChange={e=>{filter(e.target.value);show(8);}}/>
         {matches.slice(0,limit).map((p,i)=><div className="mc-line" key={(p.catalog_product_id ?? 'group')+i}>
-          <span><b>{p.catalog_product_name || p.catalog_product_id || 'Asociación de catálogo'}</b>
-            <small>{p.catalog_product_id ?? 'Resumen de marca'}{p.total!=null?' · '+p.total+' asociaciones':''}</small>
+          <span><b>{p.catalog_product_name || p.catalog_product_id || 'Moto sin nombre'}</b>
+            {p.total!=null && <small>{p.total} modelos</small>}
             {p.note && <small>{p.note}</small>}
-            {p.restrictions?.map(r=><small key={r.attribute_id}>{r.attribute_id} · {r.attribute_values?.flatMap(a=>a.values?.map(v=>v.value_name)).join(', ')}</small>)}
+            {p.restrictions?.map(r=><small key={r.attribute_id}>Solo {r.attribute_values?.flatMap(a=>a.values?.map(v=>v.value_name)).join(', ')}</small>)}
           </span>
         </div>)}
-        {!matches.length && <p>Sin coincidencias para este filtro.</p>}
+        {!matches.length && <p>Ninguna coincide con lo que buscas.</p>}
         {matches.length>limit && <Button onClick={()=>show(limit+8)}>Ver más</Button>}
-      </> : <p>Sin vehículos detallados en la respuesta de MeLi.</p>}
+      </> : <p>Todavía no tiene motos.</p>}
     </>}
   </section>;
 }
@@ -73,15 +75,15 @@ export default function MeliSheets({initialKey:key,onSelect}:{initialKey?:string
     onSelect(next);
   };
   return <div className="meli-control mg-area">
-    <section className="mg-form"><div className="mc-heading"><h2>Fichas y calidad</h2><Tag>{approved} de {rows.length} con ficha guardada</Tag></div>
-      <p>Mejora el nombre, la descripción, los datos técnicos y las fotos que revisa el comprador antes de decidir.</p>
+    <section className="mg-form"><div className="mc-heading"><h2>Fichas</h2>{rows.length>0 && <Tag>{approved} de {rows.length} guardadas</Tag>}</div>
+      <p>El nombre, la descripción, los datos técnicos y las fotos que mira el comprador antes de decidir.</p>
       {catalog.status}
       <div className="mq-pick">
-        <Select aria-label="Elegir ficha" placeholder="Buscar producto, combo o publicación" showSearch optionFilterProp="label"
+        <Select aria-label="Elegir ficha" placeholder="Buscar un repuesto o un combo" showSearch optionFilterProp="label"
           value={key} loading={catalog.loading} onChange={go}
-          options={rows.map(r=>({value:r.key,label:(r.key.startsWith('combo:')?'Kit · ':'')+r.name+(r.itemId?' · '+r.itemId:'')+
-            (versions[r.key] || r.version?' · Guardada':'')}))}/>
-        {key && <Button onClick={()=>go()}>Ver lista</Button>}
+          options={rows.map(r=>({value:r.key,label:readableName(r.name)+(r.key.startsWith('combo:')?', combo':'')+(r.itemId?', '+r.itemId:'')+
+            (versions[r.key] || r.version?', guardada':'')}))}/>
+        {key && <Button onClick={()=>go()}>Volver a la lista</Button>}
       </div>
     </section>
     {!key && catalog.data && <MeliQualityList rows={rows} scores={scores} open={go}

@@ -6,6 +6,7 @@ import type { Product } from "@/types/product";
 import type { CartItem, CartContextType } from "@/types/cart";
 import type { Combo, ComboCartItem } from "@/types/combo";
 import { addCombo, addUnits, cartToday, savedCombos, savedLines, setCombos, setUnits } from "@/lib/cart/lines";
+import { countStep } from "@/lib/store/visits";
 
 export const CartContext = createContext<CartContextType | undefined>(undefined);
 
@@ -60,6 +61,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const emptyCart = totalItems === 0;
   const addToCart = useCallback((product: Product, quantity = 1) => {
     if (emptyCart) track('carrito_iniciado');
+    countStep('carrito');
     setItems((cart) => addUnits(cart, product, quantity));
     setIsCartModalOpen(true);
   }, [emptyCart]);
@@ -67,6 +69,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const addComboToCart = (combo: Combo) => {
     if (emptyCart) track('carrito_iniciado');
+    countStep('carrito');
     setComboItems((cart) => addCombo(cart, combo));
     setIsCartModalOpen(true);
   };

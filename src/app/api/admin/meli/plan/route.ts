@@ -26,13 +26,13 @@ export async function POST(req:Request) {
   const token = (await cookies()).get(COOKIE_NAME)?.value;
   if (!token) return error('No autorizado',401);
   try {await verifyAdminToken(token);} catch {return error('No autorizado',401);}
-  if (!req.headers.get('content-type')?.startsWith('application/json')) return error('Formato incorrecto',415);
+  if (!req.headers.get('content-type')?.startsWith('application/json')) return error('No se entendió lo que se envió. Actualiza la página.',415);
   const parsed = action.safeParse(await req.json().catch(()=>null));
-  if (!parsed.success) return error('Revisa los límites y la selección.',400);
+  if (!parsed.success) return error('Revisa los valores que escribiste.',400);
   const input = parsed.data;
   try {
     const account = await prisma.meliToken.findUnique({where:{id:1},select:{meliUserId:true,siteId:true}});
-    if (account?.siteId!=='MCO') return error('Conecta una cuenta de Mercado Libre Colombia.',409);
+    if (account?.siteId!=='MCO') return error('Conecta tu cuenta de Mercado Libre Colombia en Ajustes.',409);
     const seller = account.meliUserId;
     const data = input.action==='catalog' ? await planCatalog(seller)
       : input.action==='history' ? await stockHistory(seller,input.days)
@@ -43,9 +43,9 @@ export async function POST(req:Request) {
     return NextResponse.json(data,{headers:{'Cache-Control':'private, no-store'}});
   } catch(e) {
     if (input.action==='capture' || input.action==='history')
-      return error('No se pudo consultar o registrar el inventario. Revisa la migración del historial y vuelve a intentarlo.',503);
+      return error('No se pudieron leer ni anotar las unidades por hora. Intenta otra vez.',503);
     if (e instanceof ChannelError) return error(e.message,409);
-    if (e instanceof MeliApiError) return error('No se pudo verificar el precio con MeLi. Revisa la cuenta y los permisos.',422);
-    return error('No se pudo completar la revisión. Actualiza el plan y verifica los ajustes y el estado del precio.',502);
+    if (e instanceof MeliApiError) return error('Mercado Libre no dejó calcular el precio. Conecta la cuenta otra vez en Ajustes.',422);
+    return error('No sabemos si quedó hecho. Actualiza y mira el precio antes de repetir.',502);
   }
 }

@@ -134,27 +134,6 @@ export async function verifyAdminToken(token: string): Promise<AdminTokenPayload
   return payload;
 }
 
-export async function refreshAdminToken(token: string): Promise<string | null> {
-  try {
-    const payload = await verifyAdminToken(token);
-    const now = Math.floor(Date.now() / 1000);
-    const expiration = payload.exp ?? 0;
-    const lifetime = expiration - (payload.iat ?? 0);
-
-    if (expiration - now < lifetime / 2) {
-      return await signAdminToken({
-        email: payload.sub,
-        userId: payload.uid,
-        role: payload.role,
-        name: payload.name,
-      });
-    }
-    return token;
-  } catch {
-    return null;
-  }
-}
-
 // ─── Customer tokens ─────────────────────────────────────────────────────────
 
 export interface CustomerTokenPayload extends JWTPayload {

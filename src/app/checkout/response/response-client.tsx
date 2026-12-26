@@ -18,11 +18,13 @@ function countPayment(code: string) {
 
 export default function ResponseClient() {
   const params = useSearchParams();
-  const code = params?.get('referenceCode') ?? null, payment = params?.get('id') ?? null, soldOut = !!params?.get('agotado');
+  const code = params?.get('referenceCode') ?? null, payment = params?.get('id') ?? null;
+  // The payment link did not open Wompi, and says why.
+  const stopped = params?.get('agotado') ? 'SOLD_OUT' : params?.get('cerrado') ? 'CLOSED' : null;
   const [answer, setAnswer] = useState<PaymentState | null>(null);
 
   useEffect(() => {
-    if (soldOut || !code) return;
+    if (stopped || !code) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     // A bank transfer can be confirmed after the buyer comes back: the page asks again for a minute.
@@ -38,7 +40,7 @@ export default function ResponseClient() {
       active = false;
       clearTimeout(timer);
     };
-  }, [code, payment, soldOut]);
+  }, [code, payment, stopped]);
 
-  return <PaymentResult status={soldOut ? 'SOLD_OUT' : code ? answer : 'UNKNOWN'} code={code} />;
+  return <PaymentResult status={stopped ?? (code ? answer : 'UNKNOWN')} code={code} />;
 }

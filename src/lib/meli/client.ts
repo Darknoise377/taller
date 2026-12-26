@@ -46,8 +46,8 @@ async function meliRequest<T>(
   if (!res.ok) {
     const text = await res.text();
     let detail: unknown;
-    try { detail = JSON.parse(text); } catch { /* MeLi also answers with plain text */ }
-    throw new MeliApiError(res.status, `MeLi API ${method} ${path} → ${res.status}: ${text}`, detail);
+    try { detail = JSON.parse(text); } catch { /* Mercado Libre also answers with plain text */ }
+    throw new MeliApiError(res.status, `Mercado Libre API ${method} ${path} → ${res.status}: ${text}`, detail);
   }
 
   return res.status === 204 ? undefined as T : await res.json() as T;
@@ -216,15 +216,15 @@ export const meliApi = {
     meliRequest<{expected_date?:string;status?:string}>('GET', `/shipments/${shipmentId}/sla`),
 
   getShippingPDF: async (ids:string[]) => {
-    if (!ids.length || ids.some(id=>!/^\d+$/.test(id))) throw Error('Envío inválido');
+    if (!ids.length || ids.some(id=>!/^\d+$/.test(id))) throw Error('Ese envío no existe en Mercado Libre.');
     const token=await getValidToken();
     const res=await fetch(BASE+'/shipment_labels?shipment_ids='+ids.join(',')+'&response_type=pdf',{
       headers:{Authorization:'Bearer '+token,Accept:'application/pdf'},
       signal:AbortSignal.timeout(15000),cache:'no-store',redirect:'error',
     });
-    if (!res.ok) throw new MeliApiError(res.status,'MeLi no entregó la etiqueta');
+    if (!res.ok) throw new MeliApiError(res.status,'Mercado Libre no entregó la etiqueta');
     const pdf=await res.arrayBuffer();
-    if (!validLabelPDF(pdf)) throw new MeliApiError(502,'Formato de etiqueta inválido');
+    if (!validLabelPDF(pdf)) throw new MeliApiError(502,'Mercado Libre no entregó la etiqueta en PDF');
     return pdf;
   },
 

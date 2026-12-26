@@ -56,6 +56,6 @@ export async function GET(request: Request) {
     });
   } catch (err) {
     console.error('[GET /api/combos]', err);
-    return NextResponse.json({ error: 'Error al cargar combos' }, { status: 500 });
+    return NextResponse.json({ error: 'No pudimos cargar los combos. Intenta otra vez.' }, { status: 500 });
   }
 }

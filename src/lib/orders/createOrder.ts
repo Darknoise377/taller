@@ -126,15 +126,15 @@ function httpMessageForCode(code: CreateOrderErrorCode): string {
     case 'INVALID_COMBO':
       return 'Un combo de tu carrito ya no está disponible. Sácalo para seguir.';
     case 'EMPTY_CART':
-      return 'Debes enviar al menos un producto o combo';
+      return 'Tu carrito está vacío.';
     case 'INVALID_PRICE':
-      return 'Hay productos con precio inválido';
+      return 'Algo de tu carrito no tiene precio. Escríbenos por WhatsApp y te ayudamos.';
     case 'MISSING_RATE':
       return 'Consulta con el taller la tarifa de envío para este destino.';
     case 'MISSING_DEPARTMENT':
-      return 'Departamento requerido para calcular el envío';
+      return 'Elige el departamento para calcular el envío.';
     default:
-      return 'Datos inválidos';
+      return 'Revisa los datos del pedido.';
   }
 }
 
@@ -142,10 +142,7 @@ export function createOrderErrorToHttpMessage(error: unknown): string {
   if (error instanceof CreateOrderError) {
     return httpMessageForCode(error.code);
   }
-  if (error instanceof Error && error.message.startsWith('Stock insuficiente')) {
-    return httpMessageForCode('STOCK');
-  }
-  return 'Error interno del servidor';
+  return 'No pudimos registrar tu pedido y no se ha cobrado nada. Intenta otra vez o escríbenos por WhatsApp.';
 }
 
 export type AssistantOrderResult = {
@@ -393,7 +390,7 @@ export async function createOrderWithStock(input: CreateOrderInput): Promise<Cre
         data: { stock: { decrement: qty } },
       });
       if (result.count === 0) {
-        throw new Error(`Stock insuficiente para producto ${productId}`);
+        throw new CreateOrderError(`Stock insuficiente para producto ${productId}`, 'STOCK');
       }
     }
 
@@ -403,7 +400,7 @@ export async function createOrderWithStock(input: CreateOrderInput): Promise<Cre
         data: { stock: { decrement: line.quantity }, soldCount: { increment: line.quantity } },
       });
       if (result.count === 0) {
-        throw new Error(`Stock insuficiente para combo ${line.comboId}`);
+        throw new CreateOrderError(`Stock insuficiente para combo ${line.comboId}`, 'STOCK');
       }
     }
 
@@ -462,7 +459,7 @@ export async function createOrderWithStock(input: CreateOrderInput): Promise<Cre
   }
 
   // A serverless shutdown cannot lose work already committed with the sale.
-  void drainMeliJobs(6).catch(err => console.warn('[createOrder] MeLi pendiente de sincronización', err));
+  void drainMeliJobs(6).catch(err => console.warn('[createOrder] Mercado Libre pendiente de sincronización', err));
 
   return { order };
 }

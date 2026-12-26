@@ -73,6 +73,17 @@ test('punto de pedido, cobertura y presupuesto redondean solo al finalizar',()=>
   assert.equal(replenishment(0,0,defaults).buy,0);
 });
 
+test('de lo que se vende poco se compra cuando se agota, y el plan no se contradice',()=>{
+  const slow=(stock:number)=>{const {trigger,buy}=replenishment(1,stock,defaults);return {trigger,buy};};
+  assert.deepEqual([slow(1),slow(0)],[{trigger:0,buy:0},{trigger:0,buy:1}]);
+  // Whatever sells, with the units of the notice there is something to buy and with one more there is not.
+  for (const sold of [1,2,3,5,10,30,90]) {
+    const {trigger}=replenishment(sold,0,defaults);
+    assert.ok(replenishment(sold,trigger,defaults).buy>0,`${sold} vendidas, quedan ${trigger}`);
+    assert.equal(replenishment(sold,trigger+1,defaults).buy,0,`${sold} vendidas, quedan ${trigger+1}`);
+  }
+});
+
 test('ABC clasifica por monto, conserva empates y separa productos sin ventas',()=>{
   const grades=(values:number[])=>abc(values.map(gross=>({gross}))).map(r=>r.grade);
   assert.deepEqual(grades([1,80,15,4,0]),['A','B','C','C','—']);

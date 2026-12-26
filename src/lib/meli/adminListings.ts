@@ -9,6 +9,7 @@ import { auditProductCategory, type CategoryAuditResult } from './categoryAudit'
 export type AdminMeliListingRow = {
   productId: string;
   productName: string;
+  imageUrl: string | null;
   cost?: number | null;
   priceProtected?: boolean;
   quote?: unknown;
@@ -142,6 +143,7 @@ export async function loadAdminMeliListings(options: {
       cost: true,
       stock: true,
       category: true,
+      imageUrl: true,
       updatedAt: true,
       meliExport: true,
       meliListingType: true,
@@ -250,7 +252,8 @@ export async function loadAdminMeliListings(options: {
     const basis = priceBasis(p.price, p.cost);
     const quote = p.meliListing?.quote as { pricingKey?: string; base?: number } | null;
     const currentQuote = quote && quote.pricingKey === pricingKey(meliConfig) && quote.base === basis ? quote : null;
-    if (p.meliListing && !currentQuote && !p.meliListing.priceGuard) {
+    // Until the fixed cost is confirmed in Ajustes, no price can be sent and none is wrong.
+    if (p.meliListing && !currentQuote && !p.meliListing.priceGuard && meliConfig.fixedCostMode !== 'unconfirmed') {
       try {
         expectedMeliPrice = quoteListing(basis, meliConfig, p.meliListingType).meliPrice;
       } catch {
@@ -308,6 +311,7 @@ export async function loadAdminMeliListings(options: {
     rows.push({
       productId: p.id,
       productName: p.name,
+      imageUrl: p.imageUrl,
       cost: p.cost,
       priceProtected:!!p.meliListing?.priceGuard,
       quote: currentQuote,

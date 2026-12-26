@@ -3,12 +3,10 @@ import { NextResponse } from 'next/server';
 import { rejectWithoutPanelSession } from '@/lib/security/panelSession';
 import { META_STATE_COOKIE } from '@/lib/meta/oauthState';
 
-const APP_ID = process.env.META_APP_ID;
 const REDIRECT_URI = `${process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL}/api/meta/oauth/callback`;
-const SCOPES = [
-  'pages_show_list',
-  'pages_manage_posts',
-].join(',');
+const PAGE = ['pages_show_list', 'pages_manage_posts'];
+/** What Instagram asks for besides. Apart, because Facebook refuses the whole connection when the app may not ask for one of them. */
+const INSTAGRAM = ['pages_read_engagement', 'instagram_basic', 'instagram_content_publish'];
 
 export async function GET(req: Request) {
   const rejected = await rejectWithoutPanelSession(req);
@@ -17,17 +15,14 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const storeId = url.searchParams.get('storeId') || '';
 
-  if (!APP_ID) {
-    return NextResponse.json(
-      { error: 'META_APP_ID no configurado' },
-      { status: 500 }
-    );
-  }
+  // The person pressed a link: the panel tells what is missing.
+  const appId = process.env.META_APP_ID;
+  if (!appId) return NextResponse.redirect(new URL('/admin/meta?meta_error=not_configured', url.origin));
 
   const authUrl = new URL('https://www.facebook.com/v22.0/dialog/oauth');
-  authUrl.searchParams.set('client_id', APP_ID);
+  authUrl.searchParams.set('client_id', appId);
   authUrl.searchParams.set('redirect_uri', REDIRECT_URI);
-  authUrl.searchParams.set('scope', SCOPES);
+  authUrl.searchParams.set('scope', [...PAGE, ...(url.searchParams.get('instagram') ? INSTAGRAM : [])].join(','));
   // Facebook returns this value untouched: only the browser that started here can finish the connection.
   const state = JSON.stringify({ storeId, nonce: randomBytes(24).toString('base64url') });
   authUrl.searchParams.set('state', state);

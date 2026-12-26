@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CorrectionRow, LinkItem, sectionMatches } from '../src/app/admin/meli/components/MeliCorrectionRow';
-import { SectionForm } from '../src/app/admin/meli/components/MeliCategoryModal';
+import SectionForm from '../src/app/admin/meli/components/SectionForm';
 import type { ListingRow } from '../src/app/admin/meli/types';
 import type { Correction, LinkRow } from '../src/lib/meli/correctionModel';
 
@@ -21,7 +21,7 @@ const fields = (html: string) => [...html.matchAll(/class="fx-need"><span>([^<]*
 
 test('una fila completa muestra de dónde sale, a dónde va y los datos que se envían', () => {
   const html = draw();
-  for (const text of ['BALANCÍN DE ESCAPE NS200', 'Motor > Otros', 'Motor > Tapas de Cilindros > Balancines', 'Marca: Bajaj', 'Número de pieza: JL1111AA', '3 ventas'])
+  for (const text of ['Balancín de escape NS200', 'Motor > Otros', 'Motor > Tapas de Cilindros > Balancines', 'Marca: Bajaj, Número de pieza: JL1111AA', '3 ventas'])
     assert.ok(html.includes(text), text);
   assert.match(html, /href="https:\/\/articulo[^"]*MCO501"/);
   assert.match(box(html), /checked/);
@@ -47,12 +47,12 @@ test('solo pide lo que falta, y hasta entonces no se puede marcar', () => {
 test('un producto sin publicar muestra a qué precio saldría', () => {
   const missing = { ...base, itemId:null, permalink:null, status:null, sold:0, from:undefined, offer:{ price:48500, estimate:79900, stock:4 } };
   const html = draw({ base:missing, publishing:true }).replace(/\s/g, ' ');
-  assert.match(html, /Tienda \$ ?48\.500 · MeLi aprox\. \$ ?79\.900 · 4 unidades/);
+  assert.match(html, /Tienda \$ ?48\.500, Mercado Libre cerca de \$ ?79\.900, 4 unidades/);
   assert.match(html, /Editar producto/, 'el precio, los datos y las fotos se corrigen en la tienda');
   assert.doesNotMatch(html, /<small><\/small>/);
   assert.doesNotMatch(draw({ base:{ ...missing, key:'combo:k' }, publishing:true }), /Editar producto/);
   // Until the settings are complete there is no price to announce.
-  assert.match(draw({ base:{ ...missing, offer:{ price:48500, stock:1 } }, publishing:true }).replace(/\s/g, ' '), /Tienda \$ ?48\.500 · 1 unidad</);
+  assert.match(draw({ base:{ ...missing, offer:{ price:48500, stock:1 } }, publishing:true }).replace(/\s/g, ' '), /Tienda \$ ?48\.500, 1 unidad</);
 });
 
 test('dice qué falta decidir', () => {
@@ -89,7 +89,7 @@ test('un vínculo dice a qué producto pasa, o deja elegirlo', () => {
   const row: LinkRow = { itemId:'MCO1', name:'Filtro de aceite', status:'Activa', kind:'crossed', sure:true, linkedTo:a, product:b };
   const show = (more: Partial<React.ComponentProps<typeof LinkItem>> = {}) => renderToStaticMarkup(React.createElement(LinkItem, { id:'links MCO1', row, free:[], picked:true, act, ...more }));
   const html = show();
-  for (const text of ['Filtro de aceite', 'BOMBA NS150', 'FILTRO NS150', 'MCO2']) assert.ok(html.includes(text), text);
+  for (const text of ['Filtro de aceite', 'Hoy descuenta las unidades de Bomba NS150', 'Filtro NS150, JF2', 'MCO2']) assert.ok(html.includes(text), text);
   assert.match(box(html), /checked/);
   assert.match(box(show({ row:{ ...row, product:undefined } })), /disabled/);
 });
@@ -100,7 +100,7 @@ test('la ventana de una publicación propone su sección y espera los datos que 
     categoryAudit:{ status:'mismatch', label:'Sección equivocada', reason:'Debe ir en «Balancines».', needsCorrection:true, targetId:'MCO388600', sure:true } };
   const show = (more: Partial<ListingRow> = {}) => renderToStaticMarkup(React.createElement(SectionForm, { listing:{ ...listing, ...more }, changed:nothing, close:nothing })).replace(/&gt;/g, '>');
   const html = show();
-  for (const text of ['BALANCÍN DE ESCAPE NS200', 'Hoy en Motor > Otros', 'Debe ir en «Balancines».', 'Motor > Tapas de Cilindros > Balancines', 'Consultando']) assert.ok(html.includes(text), text);
+  for (const text of ['Balancín de escape NS200', 'Hoy en Motor > Otros', 'Debe ir en «Balancines».', 'Motor > Tapas de Cilindros > Balancines', 'Consultando']) assert.ok(html.includes(text), text);
   assert.match(html, /<button[^>]*disabled[^>]*>(?:<[^>]*>)*Mover a esta sección/);
   // One in its section has no proposal, but another section can be chosen.
   const right = show({ categoryAudit:{ status:'correct', label:'Correcta', reason:'La sección corresponde a la pieza.', needsCorrection:false } });

@@ -4,17 +4,13 @@ import type { NextRequest } from "next/server";
 import {
   verifyAdminToken,
   verifyCustomerToken,
-  refreshAdminToken,
-  getJwtCookieMaxAgeSeconds,
   type AdminTokenPayload,
 } from "./lib/auth/jwt";
 import { COOKIE_NAME, CUSTOMER_COOKIE_NAME } from "./config/admin";
+import { hasRole, screenFor } from "./config/adminMenu";
 import type { AdminRole } from "./types/auth";
 import { auditSecurityEventEdge as auditSecurityEvent } from "./lib/security/audit-edge";
 import { validateCsrfToken, CSRF_COOKIE_NAME, CSRF_HEADER_NAME } from "./lib/csrf";
-
-// ─── Role hierarchy ───────────────────────────────────────────────────────────
-const ROLE_RANK: Record<AdminRole, number> = { SUPERADMIN: 3, ADMIN: 2, VENDEDOR: 1 };
 
 type AccessRule = {
   pathPrefix: string;
@@ -22,19 +18,21 @@ type AccessRule = {
   requiredRole: AdminRole;
 };
 
+// The pages take their role from the menu (config/adminMenu). These are the services behind them.
 const accessRules: AccessRule[] = [
   // SUPERADMIN only
   { pathPrefix: "/api/admin/security-audit", requiredRole: "SUPERADMIN" },
-  { pathPrefix: "/admin/security-audit", requiredRole: "SUPERADMIN" },
-  { pathPrefix: "/admin/users", requiredRole: "SUPERADMIN" },
   { pathPrefix: "/api/users", requiredRole: "SUPERADMIN" },
   { pathPrefix: "/api/codes", methods: ["POST", "PUT", "DELETE"], requiredRole: "SUPERADMIN" },
   { pathPrefix: "/api/orders/", methods: ["DELETE"], requiredRole: "SUPERADMIN" },
   // ADMIN only
-  { pathPrefix: "/admin/meli", requiredRole: "ADMIN" },
+  { pathPrefix: "/api/admin/statistics", requiredRole: "ADMIN" },
+  { pathPrefix: "/api/admin/chat-analytics", requiredRole: "ADMIN" },
+  { pathPrefix: "/api/admin/combos", requiredRole: "ADMIN" },
+  { pathPrefix: "/api/admin/flash-sales", requiredRole: "ADMIN" },
+  { pathPrefix: "/api/admin/store-settings", requiredRole: "ADMIN" },
   { pathPrefix: "/api/admin/meli/", requiredRole: "ADMIN" },
   { pathPrefix: "/api/meli/", requiredRole: "ADMIN" },
-  { pathPrefix: "/admin/meta", requiredRole: "ADMIN" },
   { pathPrefix: "/api/meta/", requiredRole: "ADMIN" },
   // ADMIN only (write)
   { pathPrefix: "/api/orders", methods: ["PATCH"], requiredRole: "ADMIN" },
@@ -44,6 +42,9 @@ const accessRules: AccessRule[] = [
   { pathPrefix: "/api/orders", methods: ["GET"], requiredRole: "VENDEDOR" },
   { pathPrefix: "/api/codes", methods: ["GET"], requiredRole: "VENDEDOR" },
 ];
+
+/** Whoever reads it is a person in front of the store or the panel. */
+const NOT_FROM_HERE = "No pudimos comprobar que la petición sale de esta página. Actualízala e intenta otra vez.";
 
 function requiredRoleForRequest(pathname: string, method: string): AdminRole | null {
   const matchedRule = accessRules.find((rule) => {
@@ -56,8 +57,17 @@ function requiredRoleForRequest(pathname: string, method: string): AdminRole | n
 }
 
 function hasRequiredRole(role: AdminRole, requiredRole: AdminRole | null): boolean {
-  if (!requiredRole) return true;
-  return ROLE_RANK[role] >= ROLE_RANK[requiredRole];
+  return !requiredRole || hasRole(role, requiredRole);
+}
+
+/** The screen of the panel where the person pressed the link. */
+function screenBefore(req: NextRequest): string | undefined {
+  try {
+    const from = new URL(req.headers.get("referer") ?? "");
+    return from.host === req.headers.get("host") && from.pathname.startsWith("/admin") ? from.pathname + from.search : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export async function middleware(req: NextRequest) {
@@ -90,7 +100,7 @@ export async function middleware(req: NextRequest) {
       const cookieToken = req.cookies.get(CSRF_COOKIE_NAME)?.value;
       const headerToken = req.headers.get(CSRF_HEADER_NAME);
       if (!validateCsrfToken(cookieToken, headerToken)) {
-        return new NextResponse(JSON.stringify({ error: "Invalid CSRF token" }), {
+        return new NextResponse(JSON.stringify({ error: NOT_FROM_HERE }), {
           status: 403,
           headers: { "content-type": "application/json" },
         });
@@ -151,19 +161,24 @@ export async function middleware(req: NextRequest) {
   }
 
   const isAdmin = !!payload;
+  const loginFor = (asked?: string) => {
+    const login = new URL("/admin/login", req.url);
+    if (asked && asked !== "/admin") login.searchParams.set("volver", asked);
+    return NextResponse.redirect(login);
+  };
+  // A link of the panel (connect, a label, a file) that a person opened: they need a page, not the answer for a screen.
+  const opened = req.method === "GET" && req.headers.get("sec-fetch-mode") === "navigate";
 
   // 2️⃣ Panel de administración
   const isAdminRoute = pathname.startsWith("/admin");
   if (isAdminRoute) {
     if (isAdmin && pathname === "/admin/login")
       return NextResponse.redirect(new URL("/admin", req.url));
-    if (!isAdmin && pathname !== "/admin/login")
-      return NextResponse.redirect(new URL("/admin/login", req.url));
+    if (!isAdmin && pathname !== "/admin/login") return loginFor(pathname + req.nextUrl.search);
 
     // Role-based page protection
     if (isAdmin && payload && pathname !== "/admin/login") {
-      const requiredRole = requiredRoleForRequest(pathname, req.method);
-      if (requiredRole && !hasRequiredRole(payload.role, requiredRole)) {
+      if (!hasRequiredRole(payload.role, screenFor(pathname)?.role ?? null)) {
         return NextResponse.redirect(new URL("/admin?forbidden=1", req.url));
       }
     }
@@ -203,7 +218,7 @@ export async function middleware(req: NextRequest) {
     if (!origin || !host) {
       const hasCustomHeader = req.headers.get("x-requested-with") === "XMLHttpRequest";
       if (!hasCustomHeader) {
-        return new NextResponse(JSON.stringify({ error: "Forbidden: missing origin" }), {
+        return new NextResponse(JSON.stringify({ error: NOT_FROM_HERE }), {
           status: 403,
           headers: { "content-type": "application/json" },
         });
@@ -212,13 +227,13 @@ export async function middleware(req: NextRequest) {
       try {
         const originHost = new URL(origin).host;
         if (originHost !== host) {
-          return new NextResponse(JSON.stringify({ error: "Forbidden" }), {
+          return new NextResponse(JSON.stringify({ error: NOT_FROM_HERE }), {
             status: 403,
             headers: { "content-type": "application/json" },
           });
         }
       } catch {
-        return new NextResponse(JSON.stringify({ error: "Forbidden" }), {
+        return new NextResponse(JSON.stringify({ error: NOT_FROM_HERE }), {
           status: 403,
           headers: { "content-type": "application/json" },
         });
@@ -236,7 +251,7 @@ export async function middleware(req: NextRequest) {
       userAgent,
     });
 
-    const res = new NextResponse(JSON.stringify({ error: "Unauthorized" }), {
+    const res = opened ? loginFor(screenBefore(req)) : new NextResponse(JSON.stringify({ error: "Tu sesión terminó. Vuelve a entrar al panel." }), {
       status: 401,
       headers: { "content-type": "application/json" },
     });
@@ -245,7 +260,7 @@ export async function middleware(req: NextRequest) {
       res.cookies.set(COOKIE_NAME, "", {
         httpOnly: true,
         secure: process.env.NODE_ENV === "production",
-        sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+        sameSite: "lax",
         path: "/",
         maxAge: 0,
       });
@@ -268,7 +283,8 @@ export async function middleware(req: NextRequest) {
         ip: requestIp,
         userAgent,
       });
-      return new NextResponse(JSON.stringify({ error: "Forbidden: insufficient role" }), {
+      if (opened) return NextResponse.redirect(new URL("/admin?forbidden=1", req.url));
+      return new NextResponse(JSON.stringify({ error: "Tu usuario no puede hacer esto. Pídeselo a un administrador." }), {
         status: 403,
         headers: { "content-type": "application/json" },
       });
@@ -292,24 +308,12 @@ export async function middleware(req: NextRequest) {
   const response = NextResponse.next();
   response.headers.set("Cache-Control", "no-store");
 
-  if (token && isAdmin) {
-    const refreshedToken = await refreshAdminToken(token);
-    if (refreshedToken && refreshedToken !== token) {
-      response.cookies.set(COOKIE_NAME, refreshedToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
-        path: "/",
-        maxAge: getJwtCookieMaxAgeSeconds(),
-      });
-    }
-  }
-
+  // The session is renewed by /api/admin/me, which asks for the account first.
   if (shouldClearCookie) {
     response.cookies.set(COOKIE_NAME, "", {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
-      sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+      sameSite: "lax",
       path: "/",
       maxAge: 0,
     });

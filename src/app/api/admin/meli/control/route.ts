@@ -42,7 +42,7 @@ const action = z.discriminatedUnion('action', [
 export async function POST(req: Request) {
   if (!await authorized()) return forbidden();
   const parsed = action.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: 'Verifica los importes en pesos y el identificador.' }, { status: 400 });
+  if (!parsed.success) return NextResponse.json({ error: 'Revisa los valores. Van en pesos, sin centavos.' }, { status: 400 });
   const input = parsed.data;
   try {
     switch (input.action) {
@@ -70,7 +70,7 @@ export async function POST(req: Request) {
       }
       case 'quote': {
         const p = await prisma.product.findUniqueOrThrow({ where: { id: input.id }, include: { meliListing: true } });
-        if (!p.meliListing) return NextResponse.json({ error: 'Selecciona una publicación vinculada.' }, { status: 400 });
+        if (!p.meliListing) return NextResponse.json({ error: 'Elige un repuesto que esté publicado.' }, { status: 400 });
         const item = await meliApi.getItem(p.meliListing.meliItemId);
         const quote = await officialPrice(priceBasis(p.price, p.cost), p.meliListingType, item.category_id ?? p.meliListing.meliCategoryId ?? '', item, input.scenarioPrice);
         return NextResponse.json({ quote, current: item.price });
@@ -78,7 +78,7 @@ export async function POST(req: Request) {
     }
     return NextResponse.json({ ok: true });
   } catch (error) {
-    const reason = error instanceof Error && !error.message.includes('Prisma') ? error.message.slice(0, 180) : 'No se pudo ejecutar la operación.';
+    const reason = error instanceof Error && !error.message.includes('Prisma') ? error.message.slice(0, 180) : 'No se pudo completar. Intenta otra vez.';
     return NextResponse.json({ error: reason }, { status: 422 });
   }
 }

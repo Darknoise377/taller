@@ -28,17 +28,17 @@ export type ParsedMeliLiveStatus = {
 };
 
 const SUB_STATUS_LABELS: Record<string, string> = {
-  out_of_stock: 'Sin stock en Mercado Libre',
-  paused_by_seller: 'Pausado manualmente en MeLi',
-  picture_download_pending: 'Procesando imágenes de la publicación',
-  picture_downloading_pending: 'Descargando imágenes',
-  moderation_penalty: 'Moderación de Mercado Libre',
-  warning: 'Sigue a la venta, pero MeLi la oculta en dos días si no se corrige',
+  out_of_stock: 'Se agotó en Mercado Libre',
+  paused_by_seller: 'La pausaste en Mercado Libre',
+  picture_download_pending: 'Mercado Libre está cargando las fotos',
+  picture_downloading_pending: 'Mercado Libre está cargando las fotos',
+  moderation_penalty: 'Mercado Libre la limitó',
+  warning: 'Sigue a la venta, pero Mercado Libre la oculta en dos días si no se corrige',
   waiting_for_patch: 'Oculta hasta que se corrija',
-  held: 'MeLi la está revisando',
-  pending_documentation: 'MeLi pide documentos del producto',
-  forbidden: 'MeLi la dio de baja de forma definitiva',
-  suspended: 'Suspendida por MeLi',
+  held: 'Mercado Libre la está revisando',
+  pending_documentation: 'Mercado Libre pide documentos del repuesto',
+  forbidden: 'Mercado Libre la cerró para siempre',
+  suspended: 'Mercado Libre la suspendió',
 };
 
 export function mapApiStatusToDb(status: string): MeliListingStatus {
@@ -65,10 +65,10 @@ export function describeSubStatuses(subStatuses: string[], tags: string[]): stri
   }
 
   if (tags.includes('moderation_penalty')) {
-    parts.push('Publicación con penalización de moderación');
+    parts.push('Mercado Libre la limitó');
   }
 
-  return parts.length > 0 ? parts.join(' · ') : null;
+  return parts.length > 0 ? [...new Set(parts)].join('. ') : null;
 }
 
 export function parseMeliLiveStatus(item: MeliItemDetail | null): ParsedMeliLiveStatus | null {
@@ -87,20 +87,20 @@ export function parseMeliLiveStatus(item: MeliItemDetail | null): ParsedMeliLive
 
   if (liveStatus === 'closed') {
     health = 'error';
-    statusDetail = 'La publicación está cerrada en Mercado Libre';
+    statusDetail = 'Está cerrada en Mercado Libre';
   } else if (liveStatus === 'under_review') {
     health = 'warning';
-    statusDetail = describeSubStatuses(subStatuses, []) ?? 'En revisión por Mercado Libre';
+    statusDetail = describeSubStatuses(subStatuses, []) ?? 'Mercado Libre la está revisando';
   } else if (isPaused) {
     health = 'warning';
-    pauseReason = describeSubStatuses(subStatuses, tags) ?? 'Publicación pausada en Mercado Libre';
+    pauseReason = describeSubStatuses(subStatuses, tags) ?? 'Está pausada en Mercado Libre';
     statusDetail = pauseReason;
   } else if (subStatuses.includes('out_of_stock') || item.available_quantity === 0) {
     health = 'warning';
-    statusDetail = 'Sin unidades disponibles en MeLi';
+    statusDetail = 'Se agotó en Mercado Libre';
   } else if (tags.includes('moderation_penalty')) {
     health = 'warning';
-    statusDetail = 'Penalización de moderación activa';
+    statusDetail = 'Mercado Libre la limitó';
   }
 
   const statusLabel =

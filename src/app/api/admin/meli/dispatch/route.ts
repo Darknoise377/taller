@@ -19,12 +19,12 @@ export async function POST(req:Request) {
   const error=(error:string,status:number)=>NextResponse.json({error},{status,headers});
   const token=(await cookies()).get(COOKIE_NAME)?.value;
   if (!token || !await verifyAdminToken(token).catch(()=>null)) return error('No autorizado',401);
-  if (req.headers.get('content-type')?.split(';')[0].trim()!=='application/json') return error('Formato incorrecto',415);
+  if (req.headers.get('content-type')?.split(';')[0].trim()!=='application/json') return error('No se entendió lo que se envió. Actualiza la página.',415);
   const parsed=request.safeParse(await req.json().catch(()=>null));
-  if (!parsed.success) return error('Revisa los envíos seleccionados.',400);
+  if (!parsed.success) return error('Marca al menos un paquete.',400);
   try {
     const account=await prisma.meliToken.findUnique({where:{id:1},select:{siteId:true,meliUserId:true}});
-    if (account?.siteId!=='MCO') return error('Conecta una cuenta de Colombia.',409);
+    if (account?.siteId!=='MCO') return error('Conecta tu cuenta de Mercado Libre Colombia en Ajustes.',409);
     const seller=account.meliUserId;
     const input=parsed.data;
     if (input.action==='labels') {
@@ -36,6 +36,6 @@ export async function POST(req:Request) {
     return NextResponse.json(result,{headers});
   } catch (e) {
     if (e instanceof DispatchError) return error(e.message,409);
-    return error('No se pudo completar la consulta de despachos. Verifica la conexión y los permisos.',502);
+    return error('No se pudieron consultar los envíos. Intenta otra vez.',502);
   }
 }

@@ -26,7 +26,7 @@ export function auditProductCategory({ productName, kit = false, meliCategoryId,
   meliCategoryPath?: string | null;
 }): CategoryAuditResult {
   if (!meliCategoryId || !meliCategoryName) return { status: 'unassigned', label: 'Sin publicar', needsCorrection: false,
-    reason: 'El producto aún no cuenta con categoría asignada en Mercado Libre.' };
+    reason: 'Todavía no tiene sección en Mercado Libre.' };
 
   const path = `${meliCategoryPath || ''} ${meliCategoryName}`;
   const expected = (kit ? kitCategory : expectedCategory)(productName);

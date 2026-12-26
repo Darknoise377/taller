@@ -27,7 +27,7 @@ export function readModeration(reply: unknown): Moderation | null {
   const notices = Array.isArray(reply) ? list(reply) : record(reply) ? (Array.isArray(reply.infractions) ? list(reply.infractions) : [reply]) : [];
   const texts = (kind: 'REASON' | 'REMEDY') => [...new Set(notices.flatMap(notice => [notice[kind.toLowerCase()],
     ...list(notice.wordings).filter(w => String(w.type).toUpperCase() === kind).map(w => w.value)])
-    .flatMap(text => typeof text === 'string' && plainText(text) ? [plainText(text).replace(/\s+/g, ' ')] : []))].join(' · ') || undefined;
+    .flatMap(text => typeof text === 'string' && plainText(text) ? [plainText(text).replace(/\s+/g, ' ')] : []))].join(' ') || undefined;
   const reason = texts('REASON'), remedy = texts('REMEDY');
   return reason || remedy ? { reason, remedy } : null;
 }
@@ -116,15 +116,15 @@ const count = (n: number, one: string, many: string) => n + ' ' + (n === 1 ? one
 export const groupFacts = {
   wrong({ wrong }: Pick<Board, 'wrong'>) {
     const sure = wrong.filter(row => row.target?.sure).length;
-    return count(sure, 'segura', 'seguras') + ` · ${wrong.length - sure} por confirmar`;
+    return count(sure, 'segura', 'seguras') + `, ${wrong.length - sure} por confirmar`;
   },
   missing: ({ missing }: Pick<Board, 'missing'>) => missing.filter(isReady).length + ' con los datos completos',
   links({ links }: Pick<Board, 'links'>) {
-    const crossed = links.filter(link => link.kind === 'crossed').length, known = links.filter(link => link.product).length;
-    return [count(crossed, 'cruzado', 'cruzados'), known > crossed && known - crossed + ' por enlazar', links.length > known && links.length - known + ' sin producto']
-      .filter(Boolean).join(' · ');
+    const crossed = links.filter(link => link.kind === 'crossed').length, known = links.filter(link => link.product).length, alone = links.length - known;
+    const fixable = [crossed && count(crossed, 'cambiada entre sí', 'cambiadas entre sí'), known > crossed && known - crossed + ' por unir'].filter(Boolean).join(', ');
+    return (fixable || 'Nada por unir') + (alone ? `. Además, ${alone} sin repuesto` : '');
   },
-  review: () => 'Con el motivo que informa MeLi',
+  review: () => 'Con el motivo que da Mercado Libre',
 };
 
 /** Identifica una fila y lo que respondió MeLi. Si el producto cambia de publicación, la respuesta anterior ya no vale. */
@@ -168,14 +168,14 @@ export async function sendOneByOne<T>(list: T[], send: (item: T) => Promise<Outc
     if (halt) return outcome.text;
     unanswered = outcome.state === 'pending' ? unanswered + 1 : 0;
     // Each publication without an answer has to be checked by hand, so do not pile them up.
-    if (unanswered === 2) return 'MeLi no confirmó las dos últimas. Vuelve a consultar en unos minutos antes de seguir.';
+    if (unanswered === 2) return 'Mercado Libre no confirmó las dos últimas. Consulta otra vez en unos minutos antes de seguir.';
   }
 }
 
-/** «12 publicados · 1 no se pudo · 7 sin enviar». */
+/** «12 publicados, 1 no se pudo, 7 sin enviar». */
 export const summaryOf = ({ done, refused, pending }: Record<Outcome['state'], number>, left: number, [one, many]: readonly [string, string]) =>
   [done && `${done} ${done === 1 ? one : many}`, refused && `${refused} no se ${refused === 1 ? 'pudo' : 'pudieron'}`, pending && pending + ' sin confirmar',
-    left && left + ' sin enviar'].filter(Boolean).join(' · ');
+    left && left + ' sin enviar'].filter(Boolean).join(', ');
 
 // ─── Ajustes que impiden publicar ────────────────────────────────────────────
 
@@ -184,12 +184,12 @@ export type Blocker = { id: 'fixedCost' | 'logistics'; text: string; suggested?:
 export function settingsBlockers(settings: { fixedCostMode: string; fixedCostCOP?: number; logisticType?: string | null }, items: MeliItemDetail[]): Blocker[] {
   const blockers: Blocker[] = [];
   if (!['operating', 'shipping'].includes(settings.fixedCostMode)) blockers.push({ id:'fixedCost',
-    text:`Falta indicar qué cubre el costo fijo${settings.fixedCostCOP ? ' de ' + formatCurrency(settings.fixedCostCOP) : ''} por venta. Sin ese dato no se puede calcular el precio.` });
+    text:`Falta decir qué cubre el costo fijo${settings.fixedCostCOP ? ' de ' + formatCurrency(settings.fixedCostCOP) : ''} por venta. Sin eso no se puede calcular el precio.` });
   if (!settings.logisticType) {
     const types = items.flatMap(item => item.shipping?.logistic_type ?? []);
     const uses = (type: string) => types.filter(t => t === type).length;
     const [suggested] = [...new Set(types)].sort((a, b) => uses(b) - uses(a));
-    blockers.push({ id:'logistics', suggested, text:'Falta elegir la logística de las publicaciones nuevas.' +
+    blockers.push({ id:'logistics', suggested, text:'Falta elegir cómo entregas los paquetes de las publicaciones nuevas.' +
       (suggested ? ` ${uses(suggested)} de ${types.length} publicaciones de tu cuenta usan ${LOGISTICS[suggested] ?? suggested}.` : '') });
   }
   return blockers;

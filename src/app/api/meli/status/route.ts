@@ -23,7 +23,7 @@ export async function GET() {
     return NextResponse.json(status);
   } catch (err) {
     if (err instanceof Response) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
-    return NextResponse.json({ error: 'Error interno' }, { status: 500 });
+    return NextResponse.json({ error: 'No se pudo consultar la conexión. Intenta otra vez.' }, { status: 500 });
   }
 }
 
@@ -34,6 +34,6 @@ export async function DELETE() {
     return NextResponse.json({ ok: true });
   } catch (err) {
     if (err instanceof Response) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
-    return NextResponse.json({ error: 'Error interno' }, { status: 500 });
+    return NextResponse.json({ error: 'No se pudo desconectar. Intenta otra vez.' }, { status: 500 });
   }
 }

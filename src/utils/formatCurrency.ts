@@ -96,6 +96,12 @@ export function calculateDisplayPrices({
       if (targetPrice == null || !Number.isFinite(targetPrice)) {
         return { displayPrice: basePrice, originalPrice: null, discountPercentage: 0 };
       }
+      // Sin porcentaje, el tachado es el precio normal de la tienda, y solo cuando la oferta es menor.
+      if (safeDiscount === 0) {
+        return targetPrice < basePrice
+          ? { displayPrice: targetPrice, originalPrice: basePrice, discountPercentage: Math.round((1 - targetPrice / basePrice) * 100) }
+          : { displayPrice: targetPrice, originalPrice: null, discountPercentage: 0 };
+      }
       return {
         displayPrice: targetPrice,
         originalPrice: factor > 0 ? Math.ceil(targetPrice / factor) : targetPrice,

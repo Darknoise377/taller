@@ -43,21 +43,21 @@ export async function GET(
     });
 
     if (!combo) {
-      return NextResponse.json({ error: 'Combo no encontrado' }, { status: 404 });
+      return NextResponse.json({ error: 'Ese combo ya no está en la tienda.' }, { status: 404 });
     }
 
     if (!combo.isActive) {
-      return NextResponse.json({ error: 'Combo no disponible' }, { status: 404 });
+      return NextResponse.json({ error: 'Ese combo no se está vendiendo.' }, { status: 404 });
     }
 
     // Check expiry
     if (combo.expiresAt && combo.expiresAt < new Date()) {
-      return NextResponse.json({ error: 'Esta oferta ha expirado' }, { status: 410 });
+      return NextResponse.json({ error: 'Ese combo ya terminó.' }, { status: 410 });
     }
 
     return NextResponse.json(combo);
   } catch (err) {
     console.error('[GET /api/combos/[slug]]', err);
-    return NextResponse.json({ error: 'Error al cargar combo' }, { status: 500 });
+    return NextResponse.json({ error: 'No pudimos cargar el combo. Intenta otra vez.' }, { status: 500 });
   }
 }

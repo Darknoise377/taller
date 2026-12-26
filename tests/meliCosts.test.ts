@@ -40,7 +40,7 @@ test('detecta fórmulas aunque tengan resultado y rechaza columnas alteradas',as
   assert.equal((await readCosts(await excel(book),lines)).errors.length,1);
   sheet.getCell('B1').value='Otro nombre';
   const invalid=await excel(book);
-  await assert.rejects(()=>readCosts(invalid,lines),/plantilla/);
+  await assert.rejects(()=>readCosts(invalid,lines),/Descárgalo de nuevo/);
 });
 
 test('rechaza importes ambiguos, duplicados, referencias ajenas y cambios de costo',()=>{

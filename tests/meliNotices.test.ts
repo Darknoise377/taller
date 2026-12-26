@@ -36,26 +36,26 @@ test('explica los rechazos de MeLi sin mezclar avisos',()=>{
     {type:'error',code:'item.attributes.missing_required',message:'The attributes [BRAND, TOOTH_COUNT] are required for category MCO1 and channel marketplace.'},
   ]),{TOOTH_COUNT:'Dientes'}),['Faltan datos obligatorios: Marca, Dientes']);
   assert.deepEqual(meliReasons(refused([{type:'error',code:'item.description.type.invalid',message:'The description must be in plain text'}])),
-    ['La descripción tiene símbolos o un formato que MeLi no acepta']);
+    ['La descripción tiene símbolos que Mercado Libre no acepta']);
   assert.deepEqual(meliReasons(refused([{cause_id:509,message:'Picture id 650349 is below the minimum allowed size.'}])),
     ['Cada foto necesita al menos 500 píxeles en uno de sus lados']);
   assert.deepEqual(meliReasons(refused([],'Cannot update item MCO1 [status:active, has_bids:true]')),
-    ['La publicación ya tiene ventas y MeLi no permite cambiar este dato']);
+    ['La publicación ya tiene ventas y Mercado Libre no permite cambiar este dato']);
   // The reason MeLi gives in the text says more than the field it points to.
   assert.deepEqual(meliReasons(refused([{type:'error',code:'item.category_id.not_modifiable',message:'Category is not modifiable: item has bids'}])),
-    ['La publicación ya tiene ventas y MeLi no permite cambiar este dato']);
+    ['La publicación ya tiene ventas y Mercado Libre no permite cambiar este dato']);
   assert.deepEqual(meliReasons({message:'item optimistic locking error',status:409,cause:0}),
-    ['MeLi todavía procesa otro cambio. Espera un minuto y vuelve a intentar']);
+    ['Mercado Libre todavía está haciendo otro cambio. Espera un minuto e intenta otra vez']);
   assert.deepEqual(meliReasons(refused([{type:'error',code:'nuevo.codigo',message:'x'.repeat(500)}]))[0].length,218);
   assert.deepEqual(meliReasons('texto'),[]);
 });
 
 test('no muestra respuestas crudas, consultas ni detalles internos',()=>{
-  assert.match(explainError(new MeliApiError(403,'MeLi API GET /orders/1 → 403: {"secreto":1}')),/^MeLi no autorizó/);
-  assert.match(explainError(new MeliApiError(503,'x')),/Comprueba el resultado/);
-  assert.match(explainError(new MeliApiError(400,'MeLi API PUT → 400: <html>')),/^MeLi rechazó la operación/);
+  assert.match(explainError(new MeliApiError(403,'MeLi API GET /orders/1 → 403: {"secreto":1}')),/^Mercado Libre no dio permiso/);
+  assert.match(explainError(new MeliApiError(503,'x')),/Mira cómo quedó antes de repetir/);
+  assert.match(explainError(new MeliApiError(400,'MeLi API PUT → 400: <html>')),/^Mercado Libre no lo aceptó/);
   assert.match(explainError(Object.assign(new Error('Unique constraint failed on the fields'),{code:'P2002'})),/datos de la tienda/);
   assert.match(explainError(new DOMException('The operation was aborted due to timeout','TimeoutError')),/tardó en responder/);
   assert.equal(explainError(new Error('El combo no tiene imágenes.')),'El combo no tiene imágenes.');
-  assert.equal(explainError(null),'No se pudo completar la operación.');
+  assert.equal(explainError(null),'No se pudo completar. Intenta otra vez.');
 });

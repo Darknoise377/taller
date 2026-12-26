@@ -126,7 +126,7 @@ export async function POST(req: Request) {
   // ─── Path B: Text-to-image (no reference, or variation path failed) ────────
   if (!imageBase64) {
     if (!prompt.trim()) {
-      return NextResponse.json({ error: 'El prompt es requerido' }, { status: 400 });
+      return NextResponse.json({ error: 'Escribe primero el nombre del repuesto.' }, { status: 400 });
     }
 
     let imageModel;
@@ -134,7 +134,7 @@ export async function POST(req: Request) {
       imageModel = getAIImageModel();
     } catch {
       return NextResponse.json(
-        { error: 'No hay proveedor de IA de imágenes configurado. Configura GEMINI_API_KEY u OPENAI_API_KEY.' },
+        { error: 'Las fotos con IA no están activas en la tienda.' },
         { status: 503 }
       );
     }
@@ -154,8 +154,8 @@ export async function POST(req: Request) {
       });
       imageBase64 = image.base64;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Error al generar la imagen';
-      return NextResponse.json({ error: msg }, { status: 500 });
+      console.error('[generate-image] AI error:', err);
+      return NextResponse.json({ error: 'La IA no pudo crear la foto. Intenta otra vez.' }, { status: 500 });
     }
   }
 
@@ -166,12 +166,13 @@ export async function POST(req: Request) {
     const stream = cloudinary.uploader.upload_stream(
       { folder: 'products/ai-generated', resource_type: 'image' },
       (err, result) => {
-        if (err ?? !result) reject(err ?? new Error('Cloudinary upload failed'));
+        if (err ?? !result) reject(err ?? new Error('Sin respuesta de Cloudinary'));
         else resolve(result!.secure_url);
       }
     );
     stream.end(imgBuffer);
-  });
+  }).catch((err) => { console.error('[generate-image] upload:', err); return null; });
 
+  if (!cloudinaryUrl) return NextResponse.json({ error: 'No se pudo guardar la foto. Intenta otra vez.' }, { status: 502 });
   return NextResponse.json({ url: cloudinaryUrl });
 }

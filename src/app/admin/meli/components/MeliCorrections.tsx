@@ -1,13 +1,15 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, Checkbox, Popconfirm, Progress, Select, message } from 'antd';
+import { Alert, Button, Checkbox, Popconfirm, Progress, Select } from 'antd';
 import { ReloadOutlined, StopOutlined } from '@ant-design/icons';
 import { correctionRequest, groupFacts, isReady, linkRequest, rowId, sendOneByOne, startsPicked, summaryOf, withEdit, type Blocker, type Board, type Correction, type LinkRow,
   type Outcome, type StoreProduct } from '@/lib/meli/correctionModel';
 import { FIXED_COST, LOGISTICS } from '@/lib/meli/priceModel';
-import { channel } from './channelTools';
+import { channel, dateLabel } from './channelTools';
+import { readableName } from '@/lib/catalog/partName';
 import { AGAIN, CorrectionRow, LinkItem, useEdits, type RowActions } from './MeliCorrectionRow';
+import { message } from './notify';
 
 type Group = 'wrong'|'review'|'missing'|'links';
 /** Lo que hace un envío: mientras avanza y cuando termina. */
@@ -21,21 +23,21 @@ const listings = (n:number) => count(n,'publicación','publicaciones');
 const REPLACE: Kind = {doing:'Publicando de nuevo',done:['publicada de nuevo','publicadas de nuevo']};
 const MOVE = {
   button:(n:number)=>'Mover '+(n ? n+' ' : '')+'a su sección', ask:(n:number)=>'¿Mover '+listings(n)+' a su sección?', doing:'Moviendo a su sección', done:['corregida','corregidas'] as [string,string],
-  detail:'Se envían a Mercado Libre una por una. Conservan su número, sus visitas y sus preguntas. Si MeLi no permite un cambio, esa publicación queda como estaba.',
+  detail:'Se envían a Mercado Libre una por una. Conservan su número, sus visitas y sus preguntas. Si Mercado Libre no permite un cambio, esa publicación queda como estaba.',
 };
 const GROUPS: Record<Group,Kind & {title:string; intro:string; empty:string; button:(n:number)=>string; ask:(n:number)=>string; detail:string}> = {
-  wrong:{ title:'Sección equivocada', empty:'Ninguna publicación está en una sección equivocada.', ...MOVE,
-    intro:'Cambia la sección de las publicaciones que ya existen. Las que dicen «Por confirmar» no empiezan marcadas: revisa la sección y marca la casilla si es correcta. Tampoco las que MeLi dio de baja: lee antes el motivo.' },
-  missing:{ title:'Sin publicar', empty:'Todos los productos con existencias están publicados.', doing:'Publicando', done:['publicado','publicados'],
-    intro:'Productos con existencias que no están a la venta en Mercado Libre. Salen con las existencias y las fotos de la tienda, y con un precio que cubre la comisión y los costos de MeLi.',
-    button:n=>n ? 'Publicar '+n : 'Publicar', ask:n=>'¿Publicar '+count(n,'producto','productos')+' en Mercado Libre?',
-    detail:'Quedan a la venta apenas MeLi los acepta. Se envían uno por uno, y el precio se calcula con la tarifa que MeLi informa en ese momento.' },
-  links:{ title:'Vínculos', empty:'Cada publicación descuenta existencias de su propio producto.', doing:'Corrigiendo vínculos', done:['vínculo corregido','vínculos corregidos'],
-    intro:'Publicaciones que descuentan existencias de otro producto, o que están en tu cuenta y ningún producto de la tienda tiene.',
-    button:n=>'Corregir '+(n ? count(n,'vínculo','vínculos') : 'vínculos'), ask:n=>'¿Corregir '+count(n,'vínculo','vínculos')+'?',
-    detail:'Cada venta descontará del producto elegido, y MeLi recibirá sus existencias. El nombre y el precio publicados no cambian.' },
-  review:{ title:'Retenidas por MeLi', empty:'MeLi no retiene ninguna publicación que esté en su sección.', ...MOVE,
-    intro:'MeLi las ocultó o las limitó, y su sección corresponde a la pieza. Corrige en la ficha lo que pide. Si pide otra sección, elígela aquí y envíala.' },
+  wrong:{ title:'En otra sección', empty:'Todas están en su sección.', ...MOVE,
+    intro:'Cambia de sección las publicaciones que ya existen. Las que dicen «Por confirmar» no empiezan marcadas: mira la sección y marca la casilla si es la correcta. Tampoco las que Mercado Libre cerró: lee antes el motivo.' },
+  missing:{ title:'Sin publicar', empty:'Todos los repuestos con unidades están publicados.', doing:'Publicando', done:['publicado','publicados'],
+    intro:'Repuestos con unidades que no se venden en Mercado Libre. Salen con las unidades y las fotos de la tienda, y con un precio que cubre lo que cobra Mercado Libre.',
+    button:n=>n ? 'Publicar '+n : 'Publicar', ask:n=>'¿Publicar '+count(n,'repuesto','repuestos')+' en Mercado Libre?',
+    detail:'Quedan a la venta en cuanto Mercado Libre los acepta. Se envían uno por uno, y el precio se calcula con lo que Mercado Libre cobre en ese momento.' },
+  links:{ title:'Sin su repuesto', empty:'Cada publicación descuenta las unidades de su propio repuesto.', doing:'Uniendo a su repuesto', done:['unida a su repuesto','unidas a su repuesto'],
+    intro:'Publicaciones que descuentan las unidades de otro repuesto, o que están en tu cuenta y no tienen ninguno de la tienda.',
+    button:n=>'Unir '+(n ? n+' ' : '')+'a su repuesto', ask:n=>'¿Unir '+listings(n)+' a su repuesto?',
+    detail:'Cada venta descontará del repuesto elegido, y Mercado Libre recibirá sus unidades. El nombre y el precio publicados no cambian.' },
+  review:{ title:'Retenidas por Mercado Libre', empty:'Mercado Libre no tiene ninguna retenida, aparte de las que están en otra sección.', ...MOVE,
+    intro:'Mercado Libre las ocultó o las limitó, aunque están en su sección. Corrige en la ficha lo que pide. Si pide otra sección, elígela aquí y envíala.' },
 };
 const ORDER = Object.keys(GROUPS) as Group[];
 
@@ -58,14 +60,14 @@ function Settings({blockers,saved}:{blockers:Blocker[]; saved:()=>void}) {
     {blockers.map(({id,text,suggested})=><label key={id} className="fx-setting"><span>{text}</span>
       <Select aria-label={text} placeholder="Elegir" value={values[id]} onChange={(value:string)=>set({...values,[id]:value})}
         options={Object.entries({...(suggested && {[suggested]:suggested}),...labels[id]}).map(([value,label])=>({value,label}))}/></label>)}
-    {blockers.some(b=>b.id==='fixedCost') && <small>Con este dato también vuelven a actualizarse los precios publicados cuando guardas un producto o sincronizas.</small>}
-    <Button type="primary" loading={busy} disabled={blockers.some(b=>!values[b.id])} onClick={save}>Guardar ajustes</Button></div>;
+    {blockers.some(b=>b.id==='fixedCost') && <small>Con este dato, los precios publicados también se vuelven a actualizar cuando guardas un repuesto.</small>}
+    <Button type="primary" loading={busy} disabled={blockers.some(b=>!values[b.id])} onClick={save}>Guardar los ajustes</Button></div>;
 }
 
 function Summary({counts,left,done,reason,close}:Report & {close:()=>void}) {
   const doubt = counts.refused+counts.pending>0;
   return <Alert type={doubt || reason ? 'warning' : 'success'} showIcon closable onClose={close} message={summaryOf(counts,left,done)}
-    description={reason ?? (doubt ? 'Cada fila muestra lo que respondió Mercado Libre.' : undefined)}/>;
+    description={reason ?? (doubt ? 'Cada una muestra lo que respondió Mercado Libre.' : undefined)}/>;
 }
 
 /** Corrige la cuenta en conjunto: una lectura de todo y un envío que va de una en una. */
@@ -86,7 +88,7 @@ export default function MeliCorrections({openSheet,editProduct,changed,reloadSet
     const turn = ++reading.current;
     load(old=>({...old,busy:true,error:undefined}));
     const answer = await channel<Board>({action:'corrections'}).then(board=>({board,error:undefined,
-      at:new Date().toLocaleTimeString('es-CO',{hour:'numeric',minute:'2-digit',timeZone:'America/Bogota'})}),(e:Error)=>({error:e.message}));
+      at:dateLabel(Date.now())}),(e:Error)=>({error:e.message}));
     if (turn===reading.current) load(old=>({...old,...answer,busy:false}));
   },[]);
   useEffect(()=>{ void read(); return ()=>{stop.current = true;}; },[read]);
@@ -158,19 +160,19 @@ export default function MeliCorrections({openSheet,editProduct,changed,reloadSet
 
   return <div className="meli-control mg-area">
     <section><div className="mc-heading"><h2>Corregir publicaciones</h2>
-        <div className="mc-actions"><small>{busy ? 'Leyendo tu cuenta…' : 'Leído a las '+at}</small>
-          <Button icon={<ReloadOutlined/>} loading={busy} disabled={running} onClick={()=>{note({});pick({});tell(undefined);void read();}}>Volver a consultar</Button></div></div>
-      <p>{listings(board.right)} {board.right===1 ? 'está' : 'están'} en la sección correcta. Lo demás se corrige aquí en conjunto: revisa la lista, desmarca lo que no quieras enviar y confirma.</p>
+        <div className="mc-actions"><small>{busy ? 'Leyendo tu cuenta…' : 'Leído '+at}</small>
+          <Button icon={<ReloadOutlined/>} loading={busy} disabled={running} onClick={()=>{note({});pick({});tell(undefined);void read();}}>Consultar otra vez</Button></div></div>
+      <p>{listings(board.right)} {board.right===1 ? 'está' : 'están'} en la sección correcta. Lo demás se corrige aquí de una vez: revisa la lista, desmarca lo que no quieras enviar y confirma.</p>
       {status}
       {board.notes.map(note=><Alert key={note} type="info" showIcon message={note}/>)}
       {held && <Settings blockers={board.blockers} saved={()=>{load(old=>({...old,board:old.board && {...old.board,blockers:[]}}));reloadSettings();void read();}}/>}
     </section>
     <div className="mc-metrics" role="group" aria-label="Qué corregir">{ORDER.map(name=>
       <button key={name} type="button" aria-pressed={group===name} onClick={()=>go(name)}><span>{GROUPS[name].title}</span><strong>{left(name)}</strong><small>{groupFacts[name](open)}</small></button>)}</div>
-    {run && <div className="fx-run"><div className="mc-heading"><b role="status">{run.doing} · {run.sent} de {run.total}</b>
+    {run && <div className="fx-run"><div className="mc-heading"><b role="status">{run.doing}, van {run.sent} de {run.total}</b>
         <Button size="small" icon={<StopOutlined/>} loading={run.stopping} onClick={()=>{stop.current = true;setRun({...run,stopping:true});}}>Detener</Button></div>
-      <Progress percent={Math.round(run.sent/run.total*100)} showInfo={false} strokeColor="#087869"/>
-      <small>{run.name}</small><small>Puedes usar las otras pestañas de este panel mientras termina.</small></div>}
+      <Progress percent={Math.round(run.sent/run.total*100)} showInfo={false} strokeColor="var(--web)"/>
+      <small>{readableName(run.name)}</small><small>Puedes ver las otras partes de Mercado Libre mientras termina, pero no cierres esta página.</small></div>}
     {report && <Summary {...report} close={()=>tell(undefined)}/>}
     <section><h3>{text.title}</h3><p>{text.intro}</p>
       {!!(sendable.length || refused.length) && <div className="fx-bar">
@@ -182,15 +184,15 @@ export default function MeliCorrections({openSheet,editProduct,changed,reloadSet
         {refused.length>1 && <Popconfirm title={'¿Publicar de nuevo '+listings(refused.length)+'?'} description={AGAIN} okText="Publicar de nuevo" cancelText="Cancelar"
           overlayClassName="fx-confirm" disabled={waiting || held} onConfirm={()=>void send(REPLACE,refused.map(base=>({id:rowId(group,base),name:base.name,
             request:correctionRequest(withEdit(base,edits[base.key]),'replace')})))}>
-          <Button disabled={waiting || held}>Publicar de nuevo las {refused.length} que MeLi no dejó mover</Button></Popconfirm>}
-        {(blocked || (held && refused.length>1)) && <small>Completa antes los ajustes de publicación.</small>}
+          <Button disabled={waiting || held}>Publicar de nuevo las {refused.length} que Mercado Libre no dejó mover</Button></Popconfirm>}
+        {(blocked || (held && refused.length>1)) && <small>Completa primero lo que falta para publicar.</small>}
       </div>}
       {rows.map(base=>{ const id = rowId(group,base);
         return <CorrectionRow key={id} id={id} base={base} edit={edits[base.key]} outcome={outcomes[id]} picked={marked.has(id)} disabled={running}
           publishing={group==='missing'} held={held} act={act}/>; })}
       {links.filter(row=>!orphans.has(row.itemId)).map(linkItem)}
       {!listed && <div className="mc-empty">{text.empty}</div>}
-      {group==='links' && !!orphans.size && <details><summary>{listings(orphans.size)} de tu cuenta sin producto en la tienda</summary>
+      {group==='links' && !!orphans.size && <details><summary>{listings(orphans.size)} de tu cuenta sin repuesto en la tienda</summary>
         {links.filter(row=>orphans.has(row.itemId)).map(linkItem)}</details>}
     </section>
   </div>;

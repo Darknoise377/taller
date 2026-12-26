@@ -20,6 +20,6 @@ export async function POST() {
     return NextResponse.json({ success: true });
   } catch (err) {
     console.error("[ADMIN LOGOUT ERROR]", err);
-    return NextResponse.json({ error: "Error interno" }, { status: 500 });
+    return NextResponse.json({ error: "No se pudo cerrar la sesión. Intenta otra vez." }, { status: 500 });
   }
 }

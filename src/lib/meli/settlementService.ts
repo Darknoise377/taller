@@ -11,7 +11,7 @@ import { releaseData,releaseList } from './releaseReports';
 import { matchReleases,type PaymentLink,type ReleaseData } from './releases';
 
 export class SettlementConflict extends Error {}
-const stale='Cambió la orden o su cobro. Actualiza la conciliación antes de continuar.';
+const stale='La venta o su pago cambió. Actualiza antes de seguir.';
 const change=z.object({
   id:z.string().regex(/^\d{1,24}$/),version:z.number().int().nonnegative(),
   expected:z.number().int().safe().nullable(),
@@ -37,7 +37,7 @@ type Db=Prisma.TransactionClient;
 
 async function seller(db:Db) {
   const token=await db.meliToken.findUnique({where:{id:1},select:{meliUserId:true,siteId:true}});
-  if (token?.siteId!=='MCO') throw new SettlementConflict('Conecta una cuenta de Mercado Libre Colombia.');
+  if (token?.siteId!=='MCO') throw new SettlementConflict('Conecta tu cuenta de Mercado Libre Colombia en Ajustes.');
   return token.meliUserId;
 }
 
@@ -84,7 +84,7 @@ function board(sellerId:string,data:Awaited<ReturnType<typeof sales>>,packs:Map<
     const credit=record?.reference && record.credited && amount!==null?
       {reference:record.reference,credited:record.credited.toISOString().slice(0,10),amount}:null;
     orders.push({id,...basis,credit,version:record?.version??0,history:(record?.history??[]) as unknown as SettlementEvent[],
-      title:order.rawPayload?.order_items?.map(i=>i.item?.title).filter(Boolean).join(' · ') || 'Sin detalle de producto'});
+      title:order.rawPayload?.order_items?.map(i=>i.item?.title).filter(Boolean).join(', ') || 'No dice qué se vendió'});
   }
   return {sellerId,orders,omitted:data.omitted,now:Date.now()};
 }
@@ -135,7 +135,7 @@ export async function saveSettlements(payload:unknown,actor:string) {
   const ids=changes.map(c=>c.id);
   const refs=changes.flatMap(c=>c.credit?[c.credit.reference]:[]);
   if (new Set(ids).size!==ids.length || new Set(refs).size!==refs.length)
-    throw new SettlementConflict('El lote contiene órdenes o comprobantes repetidos.');
+    throw new SettlementConflict('Hay ventas o comprobantes repetidos.');
   if (await seller(prisma)!==sellerId) throw new SettlementConflict(stale);
   const released=origin==='mercadopago'?await releaseData(sellerId,offset!,reportId!):null;
   const evidence=new Map(released?.movements.map(m=>['MP-'+m.source,m.evidence]));
@@ -153,22 +153,22 @@ export async function saveSettlements(payload:unknown,actor:string) {
         const actual=allowed.get(c.id);
         if (!actual || !c.credit || actual.reference!==c.credit.reference ||
             actual.amount!==c.credit.amount || actual.credited!==c.credit.credited)
-          throw new SettlementConflict('El movimiento o su vínculo con la venta cambió. Vuelve a consultar Mercado Pago.');
+          throw new SettlementConflict('Ese pago cambió en Mercado Pago. Tráelo otra vez.');
       }
     }
     const writes=changes.map(c=>{
       const row=current.orders.find(r=>r.id===c.id);
       if (!row || row.version!==c.version || row.expected!==c.expected) throw new SettlementConflict(stale);
       const credit=c.credit;
-      if (origin!=='manual' && (row.credit || !credit)) throw new SettlementConflict('Corrige o anula los cobros existentes de forma individual.');
+      if (origin!=='manual' && (row.credit || !credit)) throw new SettlementConflict('Los pagos que ya están anotados se corrigen o se quitan uno por uno.');
       if (!credit && !row.credit) throw new SettlementConflict(stale);
       if (credit) {
-        if (row.expected===null || !validDate(credit.credited,row.time,now)) throw new SettlementConflict('Verifica el neto y la fecha de acreditación de la orden '+row.id+'.');
+        if (row.expected===null || !validDate(credit.credited,row.time,now)) throw new SettlementConflict('Revisa cuánto debías recibir y la fecha del pago de la venta '+row.id+'.');
         if (row.credit?.reference===credit.reference && row.credit.credited===credit.credited && row.credit.amount===credit.amount)
-          throw new SettlementConflict('El cobro ya está registrado.');
+          throw new SettlementConflict('Ese pago ya está anotado.');
       }
       const charges=credit?evidence.get(credit.reference):undefined;
-      const event:SettlementEvent={actor,at:new Date(now).toISOString(),origin,...(charges?{evidence:charges}:{}),note:released?`Liberaciones #${reportId} · ${note}`:note,credit,expected:row.expected};
+      const event:SettlementEvent={actor,at:new Date(now).toISOString(),origin,...(charges?{evidence:charges}:{}),note:released?`Reporte ${reportId} de Mercado Pago. ${note}`:note,credit,expected:row.expected};
       return {id:row.id,version:row.version,data:{sellerId,reference:credit?.reference??null,
         credited:credit?new Date(credit.credited+'T00:00:00Z'):null,
         amount:credit?new Prisma.Decimal(credit.amount).dividedBy(100):null,version:row.version+1,
@@ -184,7 +184,7 @@ export async function saveSettlements(payload:unknown,actor:string) {
     return {saved:writes.length};
   },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,timeout:15000}).catch(e=>{
     if (e instanceof Prisma.PrismaClientKnownRequestError && ['P2034','P2002'].includes(e.code))
-      throw new SettlementConflict('La orden cambió o el comprobante ya está en uso. Actualiza el historial.');
+      throw new SettlementConflict('La venta cambió o ese comprobante ya se usó. Actualiza antes de seguir.');
     throw e;
   });
 }
@@ -210,13 +210,13 @@ export async function saveExplanation(payload:unknown,actor:string) {
     if (!row || !row.credit || row.version!==version || row.credit.amount!==input.received ||
         row.expected!==input.expected || !sameBasis(row,basis)) throw new SettlementConflict(stale);
     const d=difference(row);
-    if (!d || d.delta===null) throw new SettlementConflict('La venta ya no tiene una diferencia verificable.');
+    if (!d || d.delta===null) throw new SettlementConflict('Esa venta ya no tiene una diferencia por explicar.');
     if (intent==='reopen') {
-      if (lines.length || !d.lines.length) throw new SettlementConflict('No hay una explicación vigente para reabrir.');
+      if (lines.length || !d.lines.length) throw new SettlementConflict('Esa diferencia no tiene explicación para quitar.');
     } else {
-      if (!fitsDifference(d.delta,lines)) throw new SettlementConflict('Revisa los conceptos y sus importes. El total debe cubrir parte o toda la diferencia.');
+      if (!fitsDifference(d.delta,lines)) throw new SettlementConflict('Revisa los valores. Juntos no pueden pasar de la diferencia.');
       if (d.lines.length===lines.length && d.lines.every(l=>lines.some(n=>n.reason===l.reason && n.amount===l.amount)))
-        throw new SettlementConflict('Ya se registró el mismo desglose.');
+        throw new SettlementConflict('Esa explicación ya está guardada.');
     }
     const event:SettlementEvent={origin:'explanation',actor,at:new Date().toISOString(),note,
       expected:row.expected,credit:row.credit,explanation:{lines,basis}};

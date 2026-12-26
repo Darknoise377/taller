@@ -1,102 +1,53 @@
-"use client";
+'use client';
 
-import "@ant-design/v5-patch-for-react-19";
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
+import type { AdminSessionUser } from '@/types/auth';
 
-import React, { createContext, useContext, useEffect, useState, ReactNode } from "react";
-import { message } from "antd";
-import { useRouter } from "next/navigation";
-import type { AdminSessionUser } from "@/types/auth";
-
-/**
- * Define la estructura del contexto de autenticación.
- */
 interface AuthContextType {
   user: AdminSessionUser | null;
   setUser: (user: AdminSessionUser | null) => void;
   logout: () => Promise<void>;
 }
 
-// ✅ CAMBIO CLAVE: Usamos 'null' en lugar de 'undefined' como valor inicial
-// Esto ayuda a evitar conflictos de tipos en el App Router de Next.js
 const AuthContext = createContext<AuthContextType | null>(null);
 
-/**
- * Proveedor de autenticación que maneja el estado del usuario y la lógica de cierre de sesión.
- */
-export function AuthProvider({
-  children,
-  initialUser,
-}: {
-  children: ReactNode;
-  initialUser: AdminSessionUser | null;
-}) {
-  const [user, setUser] = useState<AdminSessionUser | null>(initialUser);
+/** Who opened the panel. */
+export function AuthProvider({ children, initialUser }: { children: ReactNode; initialUser: AdminSessionUser | null }) {
+  const [user, setUser] = useState(initialUser);
   const router = useRouter();
 
-  // Restaura sesión en refresh (sin hacer el RootLayout dinámico).
+  // The pages are the same for everybody, so the browser asks who is there.
   useEffect(() => {
     if (user) return;
-
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch("/api/admin/me", {
-          method: "GET",
-          cache: "no-store",
-        });
-
-        if (!res.ok) return;
-        const data = (await res.json()) as { user: AdminSessionUser | null };
-        if (!cancelled && data?.user) setUser(data.user);
-      } catch {
-        // Silencioso: si falla, dejamos user en null.
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
+    const stop = new AbortController();
+    fetch('/api/admin/me', { cache: 'no-store', signal: stop.signal }).then((response) => {
+      // The account no longer opens the panel and its session has just been taken away: the server asks to sign in.
+      if (response.status === 401 && window.location.pathname !== '/admin/login') window.location.reload();
+      return response.ok ? response.json() : null;
+    }).then((answer: { user: AdminSessionUser | null } | null) => { if (answer?.user) setUser(answer.user); })
+      .catch(() => { /* Without an answer the menu stays empty, and each screen says what happened. */ });
+    return () => stop.abort();
   }, [user]);
 
-  /**
-   * Cierra la sesión del usuario, llama a la API de logout y redirige.
-   */
   const logout = async () => {
     try {
-      // Realiza la llamada a tu API Route para borrar la cookie de sesión
-      const res = await fetch("/api/admin/logout", { method: "POST" });
-      
-      if (!res.ok) {
-        // Lanza un error si el servidor responde con un status no exitoso
-        throw new Error(`Error al cerrar sesión: ${res.statusText}`);
-      }
-
-      message.success("Sesión cerrada correctamente");
-      setUser(null); // Limpiamos el estado local del usuario
-      router.push("/admin/login"); // Redirigimos al login
+      const response = await fetch('/api/admin/logout', { method: 'POST' });
+      if (!response.ok) throw new Error(response.statusText);
+      setUser(null);
+      router.push('/admin/login');
     } catch (error) {
-      console.error("[LOGOUT ERROR]", error);
-      message.error("No se pudo cerrar sesión. Inténtalo de nuevo.");
+      console.error('No se pudo cerrar la sesión:', error);
+      toast.error('No se pudo cerrar la sesión. Intenta otra vez.');
     }
   };
 
-  return (
-    <AuthContext.Provider value={{ user, setUser, logout }}>
-      {children}
-    </AuthContext.Provider>
-  );
+  return <AuthContext.Provider value={{ user, setUser, logout }}>{children}</AuthContext.Provider>;
 }
 
-/**
- * Hook para acceder fácilmente al estado de autenticación.
- */
 export function useAuth() {
   const context = useContext(AuthContext);
-  
-  // ✅ Manejamos el caso 'null' (que ahora es el valor inicial del contexto)
-  if (!context) {
-    throw new Error("useAuth debe ser usado dentro de un AuthProvider");
-  }
-  
+  if (!context) throw new Error('useAuth debe ser usado dentro de un AuthProvider');
   return context;
 }

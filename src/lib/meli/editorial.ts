@@ -120,9 +120,9 @@ export function publicText(text: string) {
 }
 export function checkCopy(title: string, description: string, limit = DEFAULT_TITLE_LIMIT, live?: Pick<LiveListing,'name'|'description'> | null) {
   if (title !== live?.name && (!title || sanitizeTitle(title,limit) !== title || !publicText(title)))
-    throw new ChannelError(`Usa un nombre de hasta ${limit} caracteres sin promociones, precios, símbolos ni contacto.`);
+    throw new ChannelError(`El nombre puede tener hasta ${limit} letras, sin promociones, precios, símbolos ni datos de contacto.`);
   if (description !== live?.description && (!description.trim() || !publicText(description) || description.search(EMOJI) >= 0))
-    throw new ChannelError('Revisa la descripción. Usa texto sin enlaces, HTML, emojis ni contacto.');
+    throw new ChannelError('La descripción no puede llevar enlaces, emojis ni datos de contacto.');
 }
 
 const toValue = (a: MeliCategoryAttribute | undefined, id: string, value: string): MeliValue => {
@@ -132,7 +132,7 @@ const toValue = (a: MeliCategoryAttribute | undefined, id: string, value: string
 
 export function publicationFields(attrs: MeliCategoryAttribute[], values: Fields) {
   const issues = issuesFor(attrs,values);
-  if (issues.length) throw new ChannelError('Completa los datos en Fichas. ' + issues.join(' · '));
+  if (issues.length) throw new ChannelError('Completa los datos en Fichas. ' + issues.join('. ') + '.');
   return editableFields(attrs).flatMap(a => values[a.id]?.trim() ? [toValue(a,a.id,values[a.id].trim())] : []);
 }
 
@@ -174,9 +174,9 @@ const flat = (text: string) => text.replace(/\r\n?/g,'\n').trim();
 /** Diferencias entre la ficha y la publicación. Lo que la ficha no menciona se deja como está. */
 export function changesOf(attrs: MeliCategoryAttribute[], live: LiveListing, sheet: Pick<Sheet,'title'|'description'|'attributes'>): Change[] {
   const changes: Change[] = [];
-  const catalog = live.catalog ? 'MeLi toma este dato del producto de catálogo.' : undefined;
+  const catalog = live.catalog ? 'Este dato lo pone Mercado Libre.' : undefined;
   if (sheet.title.trim() !== live.name.trim()) changes.push({ id:'title', label:'Nombre', before:live.name, after:sheet.title.trim(), blocked:catalog,
-    warning:live.sold ? 'Ya tiene ventas. MeLi suele rechazar el cambio de nombre en ese caso.' : undefined });
+    warning:live.sold ? 'Ya tiene ventas. Mercado Libre suele rechazar el cambio de nombre en ese caso.' : undefined });
   for (const a of editableFields(attrs)) {
     const before = live.attributes[a.id] ?? '', after = sheet.attributes[a.id]?.trim() ?? before;
     if (valuesOf(a,before).join() !== valuesOf(a,after).join()) changes.push({ id:a.id, label:a.name, before, after, blocked:catalog,
@@ -214,8 +214,8 @@ export function lostAttributes(before: MeliItemDetail, after: MeliItemDetail, ch
 export function validateAnswer(question: ChannelQuestion, seller: string, id: string, item: string, text: string) {
   if (!Number.isSafeInteger(question.id) || String(question.id) !== id || String(question.seller_id) !== seller ||
       question.item_id !== item || question.status !== 'UNANSWERED' || question.answer)
-    throw new ChannelError('La pregunta ya cambió o pertenece a otra cuenta. Actualiza la bandeja.');
-  if (!text.trim() || text.length > 2000 || !publicText(text)) throw new ChannelError('La respuesta requiere texto sin enlaces ni contacto externo.');
+    throw new ChannelError('Esa pregunta cambió. Actualiza la lista.');
+  if (!text.trim() || text.length > 2000 || !publicText(text)) throw new ChannelError('La respuesta no puede llevar enlaces ni datos de contacto.');
 }
 export function campaignFigures(campaign: Campaign) {
   const {clicks,prints,cost,total_amount: revenue} = campaign.metrics ?? {};

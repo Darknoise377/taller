@@ -69,6 +69,6 @@ test('Excel distingue conceptos históricos de vigentes y preserva ID, importes 
   assert.equal(saved.worksheets.length,3);
   assert.equal(saved.getWorksheet('Diferencias')!.getCell('A3').value,row.id);
   assert.equal(saved.getWorksheet('Diferencias')!.getCell('J3').value,-49.25);
-  assert.equal(saved.getWorksheet('Conceptos vigentes')!.rowCount,2);
+  assert.equal(saved.getWorksheet('Qué las explica')!.rowCount,2);
   assert.equal(saved.getWorksheet('Historial')!.rowCount,5);
 });

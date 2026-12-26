@@ -2,14 +2,16 @@ import type { StockSummary } from './stockHistory';
 import type { Plan } from './planning';
 
 export const portfolioGroups = {
-  grow:{label:'Impulsar',action:'Mantener existencias y evaluar más exposición.'},
-  improve:{label:'Revisar margen',action:'Revisar costos, flete y precio antes de aumentar el volumen.'},
-  explore:{label:'Mejorar alcance',action:'Revisar visitas, ficha y compatibilidades.'},
-  limit:{label:'Revisar compra',action:'Evitar sobreinventario y revisar precio y proveedor.'},
-  partial:{label:'Faltan datos',action:'Conciliar costos, cargos y órdenes con varias publicaciones.'},
-  stock:{label:'Sin rotación calculable',action:'Revisa el historial y el inventario promedio del período.'},
-  idle:{label:'Sin ventas',action:'Comprobar disponibilidad, estado y visitas.'},
+  grow:{label:'Se vende y deja',action:'No lo dejes agotar y muéstralo más.'},
+  improve:{label:'Se vende pero deja poco',action:'Revisa el costo, el envío y el precio antes de vender más.'},
+  explore:{label:'Deja pero se vende poco',action:'Revisa las visitas, la ficha y las motos compatibles.'},
+  limit:{label:'Se vende poco y deja poco',action:'No compres de más. Revisa el precio y el proveedor.'},
+  partial:{label:'Faltan datos',action:'Completa los costos de sus ventas.'},
+  stock:{label:'Falta el promedio',action:'Mira sus unidades por día o escribe cuántas sueles tener.'},
+  idle:{label:'Sin ventas',action:'Revisa si está activo, si quedan unidades y si tiene visitas.'},
 };
+/** Where the usual number of units comes from. */
+export const averageSources:Record<string,string>={Automático:'Según las horas anotadas',Manual:'Lo escribiste tú',Pendiente:'Falta anotar horas'};
 export type Group = keyof typeof portfolioGroups;
 export type Goals = {margin:number; pace:number; turns:number; mode:'pace'|'rotation'};
 export const initialGoals:Goals={margin:10,pace:5,turns:1,mode:'pace'};

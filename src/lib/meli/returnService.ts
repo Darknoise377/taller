@@ -15,7 +15,7 @@ type Sale=Prisma.MeliOrderGetPayload<{select:typeof projection}>;
 async function account(tx:Tx) {
   const [row]=await tx.$queryRaw<{meliUserId:string}[]>`
     SELECT "meliUserId" FROM "MeliToken" WHERE id=1 AND "siteId"='MCO' FOR SHARE`;
-  if (!row) throw new ReturnConflict('Conecta una cuenta de Mercado Libre Colombia.');
+  if (!row) throw new ReturnConflict('Conecta tu cuenta de Mercado Libre Colombia en Ajustes.');
   return row.meliUserId;
 }
 
@@ -56,7 +56,7 @@ export async function returnBoard():Promise<ReturnBoard> {
           const restored=new Set(entry.history.flatMap(e=>e.kits));
           entry.unrestoredKits=balance.combos.reduce((n,c)=>restored.has(c.id)?n:n+c.quantity,0);
         }
-        if (entry.open && (!eligible(row) || !balance.pending)) entry.blocked='Verifica el estado de la venta antes de recibir.';
+        if (entry.open && (!eligible(row) || !balance.pending)) entry.blocked='Primero revisa cómo quedó la venta en Mercado Libre.';
       } catch(e) {
         if (!(e instanceof ReturnConflict)) throw e;
         entry.blocked=e.message;
@@ -78,14 +78,14 @@ export async function receiveReturn(payload:unknown,actorId:string) {
   const {orderId,sellerId,lines,note,version}=input;
   return prisma.$transaction(async tx=>{
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'meli-order-'+orderId}))`;
-    if (await account(tx)!==sellerId) throw new ReturnConflict('Cambió la cuenta. Actualiza las devoluciones.');
+    if (await account(tx)!==sellerId) throw new ReturnConflict('Cambió la cuenta conectada. Actualiza la página.');
     const row=await tx.meliOrder.findUnique({where:{meliOrderId:orderId},select:projection});
     if (!row || !owned(row,sellerId) || !eligible(row) || row.returnEvents.length!==version)
-      throw new ReturnConflict('La devolución ya cambió o se cerró. Actualiza el historial antes de continuar.');
+      throw new ReturnConflict('Esta devolución cambió. Actualiza antes de seguir.');
     const balance=returnBalance(row.stockSnapshot,[...row.returnEvents.map(e=>e.lines),lines]);
     const products=lines.filter(l=>l.accepted>0).map(l=>({id:l.id,quantity:l.accepted})).sort((a,b)=>a.id.localeCompare(b.id));
     if (products.length!==await tx.product.count({where:{id:{in:products.map(p=>p.id)}}}))
-      throw new ReturnConflict('Algún repuesto ya no existe. Revisa las referencias antes de reponer.');
+      throw new ReturnConflict('Uno de los repuestos ya no está en la tienda, y sus unidades no se pueden sumar.');
     const combos=balance.complete && balance.combos.length ? await tx.combo.findMany({
       where:{id:{in:balance.combos.map(c=>c.id)}},
       select:{id:true,soldCount:true,items:{select:{productId:true,quantity:true}}},
@@ -98,7 +98,7 @@ export async function receiveReturn(payload:unknown,actorId:string) {
     return {pending:balance.pending,restocked:products.reduce((n,p)=>n+p.quantity,0),reviewKits:!balance.pending && kits.length<balance.combos.length};
   },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,timeout:12000}).catch(e=>{
     if (e instanceof Prisma.PrismaClientKnownRequestError && ['P2034','P2002'].includes(e.code))
-      throw new ReturnConflict('Otra operación modificó el inventario. Actualiza el historial y comprueba el saldo.');
+      throw new ReturnConflict('Las unidades cambiaron mientras guardabas. Actualiza y revisa lo que falta por recibir.');
     throw e;
   });
 }

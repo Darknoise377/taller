@@ -19,9 +19,9 @@ export interface MeliPriceResult {
 }
 
 /** Qué cubre el costo fijo por venta. Mientras no se indique, no se puede calcular el precio. */
-export const FIXED_COST = { operating: 'Preparación por pedido, adicional al flete', shipping: 'Provisión de envío, se sustituye por el flete' };
+export const FIXED_COST = { operating: 'Preparar el paquete (bolsa, caja)', shipping: 'El envío, hasta saber cuánto cuesta de verdad' };
 /** Modalidades de Mercado Envíos en Colombia. */
-export const LOGISTICS: Record<string, string> = { xd_drop_off: 'Entrega en punto de MeLi (Places)', cross_docking: 'Colecta', drop_off: 'Entrega en la transportadora',
+export const LOGISTICS: Record<string, string> = { xd_drop_off: 'Entrega en punto de Mercado Libre (Places)', cross_docking: 'Colecta', drop_off: 'Entrega en la transportadora',
   self_service: 'Flex', fulfillment: 'Full' };
 
 export function normalizeListingType(value: string) {
@@ -75,7 +75,7 @@ export function calculateMeliPriceSync(
   forceShipping?: boolean,
 ): MeliPriceResult {
   if (![productPrice, extraMarginPercent, fixedCostCOP, meliShippingCostCOP, freeShippingThresholdCOP]
-    .every(value => Number.isFinite(value) && value >= 0)) throw new Error('Valores de precio inválidos');
+    .every(value => Number.isFinite(value) && value >= 0)) throw new Error('Alguno de los valores del precio no es válido.');
   listingType = normalizeListingType(listingType);
   const meliCommissionRate = MELI_COMMISSION_RATES[listingType] ?? 16.5;
   const totalRate = meliCommissionRate + extraMarginPercent;

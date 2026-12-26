@@ -38,11 +38,11 @@ function validateMagicBytes(buffer: Buffer, declaredType: string): boolean {
 
 export async function POST(req: Request) {
   try {
-    // Rate limit: 30 uploads per 5 minutes
-    const limit = await rateLimit(req, { keyPrefix: 'upload', windowMs: 5 * 60 * 1000, max: 30 });
+    // Only an administrator gets here, and a part can have many photos: the stricter cap would refuse the sixth.
+    const limit = await rateLimit(req, { keyPrefix: 'upload', windowMs: 5 * 60 * 1000, max: 30, relaxed: true });
     if (!limit.ok) {
       return NextResponse.json(
-        { error: "Demasiadas subidas. Intenta más tarde." },
+        { error: "Subiste muchas fotos seguidas. Espera unos minutos y sigue con las demás." },
         { status: 429, headers: { 'Retry-After': String(limit.retryAfterSeconds ?? 60) } }
       );
     }
@@ -52,7 +52,7 @@ export async function POST(req: Request) {
 
     if (!file) {
       return NextResponse.json(
-        { error: "No se recibió ningún archivo" },
+        { error: "No llegó ningún archivo. Elígelo otra vez." },
         { status: 400 }
       );
     }
@@ -60,7 +60,7 @@ export async function POST(req: Request) {
     // Validate MIME type
     if (!ALLOWED_TYPES.has(file.type)) {
       return NextResponse.json(
-        { error: "Tipo de archivo no permitido. Solo se aceptan imágenes (JPEG, PNG, WebP, GIF)." },
+        { error: "Ese archivo no sirve. Usa una foto JPG, PNG o WebP, o un video MP4." },
         { status: 400 }
       );
     }
@@ -68,7 +68,7 @@ export async function POST(req: Request) {
     // Validate file size
     if (file.size > MAX_FILE_SIZE) {
       return NextResponse.json(
-        { error: "El archivo excede el tamaño máximo de 50 MB." },
+        { error: "El archivo pesa más de 50 MB." },
         { status: 400 }
       );
     }
@@ -80,7 +80,7 @@ export async function POST(req: Request) {
     // Validate magic bytes solo para imágenes, ignoramos videos para simplificar por ahora
         if (file.type.startsWith('image/') && !validateMagicBytes(buffer, file.type)) {
           return NextResponse.json(
-            { error: "El contenido del archivo de imagen no coincide con el tipo declarado." },
+            { error: "No pudimos leer esa foto. Ábrela, guárdala otra vez como JPG y súbela de nuevo." },
             { status: 400 }
           );
         }
@@ -107,7 +107,7 @@ export async function POST(req: Request) {
               return;
             }
           }
-          reject(new Error("Respuesta inválida de Cloudinary"));
+          reject(new Error("Sin respuesta de Cloudinary"));
         });
         uploadStream.end(buffer);
       });
@@ -148,9 +148,8 @@ export async function POST(req: Request) {
       public_id: uploadResult.public_id,
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Error desconocido";
     console.error("Error subiendo imagen:", error);
-    return NextResponse.json({ error: "Error al subir imagen: " + message }, { status: 500 });
+    return NextResponse.json({ error: "No se pudo subir el archivo. Intenta otra vez." }, { status: 500 });
   }
 }
 

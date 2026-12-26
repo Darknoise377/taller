@@ -118,8 +118,8 @@ export function titleIssues(title: string, limit = DEFAULT_TITLE_LIMIT) {
   const issues: string[] = [];
   const text = title.trim();
   if (text.split(/\s+/).filter(w => /[\p{L}\d]/u.test(w)).length < 3) issues.push('El nombre tiene menos de 3 palabras');
-  if (text.length > limit) issues.push(`El nombre supera ${limit} caracteres`);
-  if (isShouting(text)) issues.push('Nombre en mayúsculas sostenidas');
-  if (sanitizeTitle(text, Infinity) !== text.replace(/\s+/g, ' ')) issues.push('El nombre tiene promociones, contacto o símbolos no permitidos');
+  if (text.length > limit) issues.push(`El nombre tiene más de ${limit} letras`);
+  if (isShouting(text)) issues.push('El nombre está todo en mayúsculas');
+  if (sanitizeTitle(text, Infinity) !== text.replace(/\s+/g, ' ')) issues.push('El nombre tiene promociones, datos de contacto o símbolos que no se permiten');
   return issues;
 }

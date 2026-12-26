@@ -19,14 +19,14 @@ export default function MeliSimulator({ product, config, cost, target }: {
   const [busy, setBusy] = useState('');
   const [error, fail] = useState('');
   if (config.fixedCostMode !== 'shipping' && config.fixedCostMode !== 'operating') {
-    return <p>Clasifica el costo fijo en Ajustes para simular.</p>;
+    return <p>Falta decir en Ajustes qué cubre el costo fijo para hacer cuentas.</p>;
   }
   const reference = quoteListing(priceBasis(product.basePrice,cost),config,product.listingType);
   const useSuggestion = origin === 'suggestion' || !(live > 0);
   const saved = cost === (product.cost ?? null);
   const suggested = saved ? suggestion : undefined;
   const price = useSuggestion ? suggested?.meliPrice ?? reference.meliPrice : live;
-  if (!Number.isFinite(price) || price < 1) return <p>Falta el precio de referencia.</p>;
+  if (!Number.isFinite(price) || price < 1) return <p>Este repuesto no tiene precio en la tienda.</p>;
   const final = discountPrice(price,discount);
   const provision = config.fixedCostMode === 'shipping' ? config.fixedCostCOP : 0;
   const cached = verified?.meliPrice === final ? verified :
@@ -48,44 +48,49 @@ export default function MeliSimulator({ product, config, cost, target }: {
         body:JSON.stringify({action:'quote',id:product.productId,scenarioPrice:kind === 'final' ? final : undefined}),
       });
       const data = await response.json();
-      if (!response.ok || !data.quote) throw new Error(data.error || 'No fue posible cotizar.');
+      if (!response.ok || !data.quote) throw new Error(data.error);
       if (kind === 'suggestion') {
         suggest(data.quote);
         verify(undefined);
         choose('suggestion');
         setDiscount(0);
       } else verify(data.quote);
-    } catch (e) { fail(e instanceof Error ? e.message : 'No fue posible cotizar.'); }
+    } catch (e) { fail((e as Error).message || 'Mercado Libre no respondió. Intenta otra vez.'); }
     finally { setBusy(''); }
   }
   const change = (value: number) => {setDiscount(Math.min(99,Math.max(0,value)));fail('');};
   return <div className="mc-simulator">
-    <label>Precio de partida<Select value={useSuggestion?'suggestion':'live'} disabled={!!busy}
+    <label>Calcular desde<Select value={useSuggestion?'suggestion':'live'} disabled={!!busy}
       onChange={v=>{choose(v);change(0);}} options={[
-        ...(live>0?[{value:'live',label:(product.live?.livePrice?'En vivo':'Registrado')+' · '+money(live)}]:[]),
-        {value:'suggestion',label:(suggested?'Cotizado':'Sugerido local')+' · '+money(suggested?.meliPrice ?? reference.meliPrice)},
+        ...(live>0?[{value:'live',label:`El precio de hoy allá, ${money(live)}`}]:[]),
+        {value:'suggestion',label:`El precio sugerido, ${suggested?'':'cerca de '}${money(suggested?.meliPrice ?? reference.meliPrice)}`},
       ]} /></label>
     <div className="mc-heading"><b>Descuento</b>
-      <InputNumber aria-label="Descuento porcentual" value={discount} min={0} max={99} precision={1}
+      <InputNumber aria-label="Descuento en porcentaje" value={discount} min={0} max={99} precision={1}
         suffix="%" disabled={!!busy} onChange={v=>change(v??0)}/></div>
     <Slider aria-label="Descuento" min={0} max={99} value={discount} step={0.5} onChange={change} disabled={!!busy}/>
     <div className="mc-simulation" aria-live="polite">
-      <div><small>Venta final</small><strong>{money(final)}</strong></div>
-      <div><small>Contribución</small><strong className={result.contribution != null && result.contribution < 0?'mc-negative':''}>
-        {result.contribution == null?'Falta costo':money(result.contribution)}</strong></div>
-      <div><small>Margen</small><strong>{percent(result.margin)}</strong></div>
+      <div><small>Se vende en</small><strong>{money(final)}</strong></div>
+      <div><small>{result.contribution != null && result.contribution < 0 ? 'Pierdes' : 'Ganas'}</small><strong className={result.contribution != null && result.contribution < 0?'mc-negative':''}>
+        {result.contribution == null?'Falta el costo':money(Math.abs(result.contribution))}</strong></div>
+      <div><small>De lo vendido</small><strong>{percent(result.margin)}</strong></div>
     </div>
-    <p>{cached ? cached === product.quote ? 'Cotización guardada' : 'Comisión cotizada' : 'Comisión estimada'} {money(quote.fee)} · Flete {quote.freightSource} {money(quote.shipping)} · Preparación {money(quote.operating)} · Compra {cost ? money(cost) : 'pendiente'}</p>
-    {!cached && crossesThreshold && <p>El precio con descuento baja del umbral. Mantuvimos la previsión de envío para evitar sobreestimar el margen. Comprueba el flete al cotizar.</p>}
+    <p className="mc-readings">
+      <span>{cached ? 'Comisión' : 'Comisión, cerca de'} <b>{money(quote.fee)}</b></span>
+      <span>{quote.freightSource === 'estimado' ? 'Envío, cerca de' : 'Envío'} <b>{money(quote.shipping)}</b></span>
+      <span>Preparación <b>{money(quote.operating)}</b></span>
+      <span>Te cuesta <b>{cost ? money(cost) : 'sin escribir'}</b></span>
+    </p>
+    {!cached && crossesThreshold && <p>Con el descuento, el precio baja del monto con envío gratis obligatorio. Dejamos contado el envío para no calcular de más lo que ganas. Confírmalo con «Consultar los cobros».</p>}
     {result.minimum != null && <p><b className={final < result.minimum ? 'mc-negative':'mc-positive'}>
-      {result.contribution! < 0 ? 'Venta con pérdida' : final < result.minimum ? 'Por debajo del objetivo' : 'Cumple el objetivo'}</b>
-      {' · Mínimo para ' + percent(target) + ' con estos cargos ' + money(result.minimum)}. Las tarifas pueden variar al cambiar el precio.</p>}
-    {!saved && <p>El cálculo usa el costo escrito sin guardar. Guarda el costo para pedir un precio sugerido.</p>}
+      {result.contribution! < 0 ? 'Venderías perdiendo.' : final < result.minimum ? 'Ganas menos de lo que esperas.' : 'Ganas lo que esperas o más.'}</b>
+      {` Para ganar el ${percent(target)}, véndelo al menos en ${money(result.minimum)}.`}</p>}
+    {!saved && <p>La cuenta usa el costo que escribiste. Guárdalo para pedir un precio sugerido.</p>}
     {product.meliItemId && <div className="mc-actions">
-      <Button loading={busy==='final'} disabled={!!busy} onClick={()=>request('final')}>Cotizar precio final</Button>
-      <Button loading={busy==='suggestion'} disabled={!!busy || !saved} onClick={()=>request('suggestion')}>Pedir precio sugerido</Button>
+      <Button loading={busy==='final'} disabled={!!busy} onClick={()=>request('final')}>Consultar los cobros</Button>
+      <Button loading={busy==='suggestion'} disabled={!!busy || !saved} onClick={()=>request('suggestion')}>Pedir un precio sugerido</Button>
     </div>}
     {error && <Alert type="error" message={error} showIcon/>}
-    <small>Simulación por unidad. Cotizar consulta MeLi y deja la publicación intacta.</small>
+    <small>La cuenta es por unidad. Consultar no cambia tu publicación.</small>
   </div>;
 }

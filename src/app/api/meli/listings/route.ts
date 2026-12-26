@@ -33,7 +33,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ items, summary, refreshed: refresh });
   } catch (err) {
     console.error('[meli/listings]', err);
-    const message = err instanceof Error ? err.message : 'Error al cargar publicaciones';
+    const message = err instanceof Error ? err.message : 'No se pudieron leer las publicaciones. Intenta otra vez.';
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

@@ -31,8 +31,8 @@ export function saleBasis(order:MeliOrderRow) {
   const time=saleTime(order);
   const gross=hundredths(amounts.gross),fee=hundredths(amounts.commission),freight=hundredths(amounts.shipping);
   const reason=!amounts.paid?'Venta cancelada, reembolsada o sin pago confirmado':
-    gross==null?'Importe bruto sin confirmar':fee==null?'Comisión sin confirmar':
-    amounts.pack?'Flete compartido sin verificar':freight==null?'Flete sin confirmar':null;
+    gross==null?'No se sabe en cuánto se vendió':fee==null?'Falta la comisión que cobró Mercado Libre':
+    amounts.pack?'El envío va con otra venta y falta repartirlo':freight==null?'Falta lo que costó el envío':null;
   return {reason,gross,fee,freight,time:Number.isFinite(time)?time:null,
     expected:reason===null && gross!==null && fee!==null && freight!==null?gross-fee-freight:null};
 }
@@ -51,7 +51,7 @@ export function compare(row:SettlementRow) {
   return {state:delta<0?'short':delta>0?'extra':'matched',delta} as const;
 }
 export const states={
-  pending:'Sin registrar',matched:'Coincide',short:'Faltante',extra:'Excedente',unknown:'Sin base',review:'Revisar cobro',
+  pending:'Sin anotar',matched:'Completo',short:'Te pagaron menos',extra:'Te pagaron de más',unknown:'Falta un dato',review:'Por revisar',
 };
 export function periodRows(rows:SettlementRow[],days:number,now:number) {
   if (!days) return rows;

@@ -25,7 +25,7 @@ export async function GET(req: Request) {
     const productId = searchParams.get("productId")?.trim();
 
     if (!productId) {
-      return NextResponse.json({ error: "productId requerido" }, { status: 400 });
+      return NextResponse.json({ error: "Falta el repuesto." }, { status: 400 });
     }
 
     const admin = await isAdminRequest();
@@ -64,7 +64,7 @@ export async function GET(req: Request) {
     });
   } catch (error) {
     console.error("Error cargando reseñas:", error);
-    return NextResponse.json({ error: "Error interno" }, { status: 500 });
+    return NextResponse.json({ error: "No pudimos cargar las reseñas. Intenta otra vez." }, { status: 500 });
   }
 }
 
@@ -77,7 +77,7 @@ export async function POST(req: Request) {
 
   if (!limit.ok) {
     return NextResponse.json(
-      { error: "Demasiados intentos. Intenta más tarde." },
+      { error: "Demasiados intentos. Espera unos minutos y vuelve a probar." },
       { status: 429 }
     );
   }
@@ -100,13 +100,13 @@ export async function POST(req: Request) {
 
     if (!productId || !Number.isFinite(rating)) {
       return NextResponse.json(
-        { error: "Campos requeridos: productId, rating" },
+        { error: "Elige cuántas estrellas le das." },
         { status: 400 }
       );
     }
 
     if (rating < 1 || rating > 5) {
-      return NextResponse.json({ error: "Rating debe ser entre 1 y 5" }, { status: 400 });
+      return NextResponse.json({ error: "Elige de 1 a 5 estrellas." }, { status: 400 });
     }
 
     const exists = await prisma.product.findUnique({
@@ -115,7 +115,7 @@ export async function POST(req: Request) {
     });
 
     if (!exists) {
-      return NextResponse.json({ error: "Producto no encontrado" }, { status: 404 });
+      return NextResponse.json({ error: "Ese repuesto ya no está en la tienda." }, { status: 404 });
     }
 
     // Verify that the customer has purchased this product
@@ -178,6 +178,6 @@ export async function POST(req: Request) {
     );
   } catch (error) {
     console.error("Error creando reseña:", error);
-    return NextResponse.json({ error: "Error interno" }, { status: 500 });
+    return NextResponse.json({ error: "No pudimos guardar tu reseña. Intenta otra vez." }, { status: 500 });
   }
 }

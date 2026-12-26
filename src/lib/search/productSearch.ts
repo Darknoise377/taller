@@ -27,14 +27,21 @@ function base(word: string): string {
   return single.length > 3 ? single.replace(/e$/, '').replace(/a$/, 'o') : single;
 }
 
+function searchedWords(query: string): string[] {
+  const typed = split(query);
+  const useful = typed.filter(word => !FILLER.has(word));
+  return [...new Set(useful.length ? useful : typed)];
+}
+
+/** The same for «kit de arrastre», «kit arrastre» and «kits arrastre»: what a search asks for, to count it once. */
+export const searchKey = (query: string): string => searchedWords(query).map(base).sort().join(' ');
+
 /**
  * Products that have every word of the search, in any order, the ones named like it first. The order received breaks the ties.
  * When no product has them all, `exact` is false and `items` are the ones named after the first word (the part they need) that have the most words.
  */
 export function searchProducts<T extends SearchableProduct>(products: T[], query: string): { exact: boolean; items: T[] } {
-  const typed = split(query);
-  const useful = typed.filter(word => !FILLER.has(word));
-  const words = [...new Set(useful.length ? useful : typed)];
+  const words = searchedWords(query);
   if (!words.length) return { exact: false, items: [] };
 
   // 2: the whole word. 1: only its beginning, which is enough for the last word (still being typed) and for the long ones.

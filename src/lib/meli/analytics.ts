@@ -3,7 +3,8 @@ import { orderAmounts, summarizeOrders } from './orderAmounts';
 
 export const DAY = 86400000;
 const bogotaOffset = 5 * 3600000;
-const localDay = (time: number) => Math.floor((time - bogotaOffset) / DAY) * DAY + bogotaOffset;
+/** When the day of a moment begins in Bogotá. */
+export const localDay = (time: number) => Math.floor((time - bogotaOffset) / DAY) * DAY + bogotaOffset;
 export const periods = [7, 30, 90, 0].map(value => ({ value, label: value ? value + ' días' : 'Historial' }));
 
 // Use the actual timestamp of the sale. Import time can be much later.

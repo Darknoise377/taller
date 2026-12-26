@@ -57,8 +57,8 @@ const notice = (topic,resource,more) => ({topic,resource,user_id:123,application
   for (let n=0; n<6; n++) { await db.job.updateMany({where:{status:'PENDING'},data:past}); await drainMeliJobs(); }
   const [shipment,item] = await db.job.findMany({orderBy:{id:'asc'}});
   assert.deepEqual([shipment.status,shipment.attempts,item.status,item.attempts],['COMPLETED',6,'COMPLETED',1]);
-  assert.match(shipment.lastError,/no corresponde/);
-  assert.match(item.lastError,/sin vínculo/);
+  assert.match(shipment.lastError,/no es de una venta de esta cuenta/);
+  assert.match(item.lastError,/no está unida a un repuesto/);
 
   await db.job.deleteMany();
   await db.job.createMany({data:Array.from({length:300},(_,i)=>({type:'MELI_ORDERS_V2',payload:{orderId:String(i)}}))});

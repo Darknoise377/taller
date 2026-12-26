@@ -66,23 +66,23 @@ const {dispatchRows}=require('../src/lib/meli/dispatch.ts');
     assert.equal((await current()).deadline,Date.parse('2030-12-23T02:00:00Z'));
     assert.ok((await labelPDF(seller,[id])) instanceof ArrayBuffer);
     global.fetch=async()=>Response.json({url:'invalid'});
-    await assert.rejects(labelPDF(seller,[id]),/inválido/);
+    await assert.rejects(labelPDF(seller,[id]),/no entregó la etiqueta en PDF/);
     global.fetch=async()=>{throw Error('Descarga inesperada');};
-    await assert.rejects(labelPDF(queueSeller,[id]),/cuenta/);
+    await assert.rejects(labelPDF(queueSeller,[id]),/No se pudo leer una de las ventas/);
     for(const change of [{status:'cancelled'},{seller:{id:400}},{payments:[{transaction_amount_refunded:100}]},
       {pack_id:null},{order_items:[{item:{id:'MCO1',variation_id:34},quantity:2}]},
       {order_items:[{item:{id:'MCO1',variation_id:35},quantity:1}]}]){
       meliApi.getOrder=async n=>({...sale(n),...change});
-      await assert.rejects(labelPDF(seller,[id]),/Cambió/);
+      await assert.rejects(labelPDF(seller,[id]),/ventas cambió/);
     }
     meliApi.getOrder=async n=>sale(n);
     for(const orders of [[{id:88001}],[{id:88001},{id:88002},{id:88003}],[{id:88001},{id:88001}]]) {
       meliApi.getPack=async()=>({orders});
-      await assert.rejects(labelPDF(seller,[id]),/incompleto/);
+      await assert.rejects(labelPDF(seller,[id]),/le falta una venta/);
     }
     meliApi.getPack=async()=>({orders:ids.map(n=>({id:Number(n)}))});
     meliApi.getShipment=async()=>({...ready(id),substatus:'picked_up'});
-    await assert.rejects(labelPDF(seller,[id]),/disponible/);
+    await assert.rejects(labelPDF(seller,[id]),/ya no se puede imprimir/);
     assert.equal(pdf,1);
     meliApi.getShipment=async()=>({...ready(id),sender_id:'xxx'});
     assert.equal((await refreshShipments(seller,[id])).failed,1);

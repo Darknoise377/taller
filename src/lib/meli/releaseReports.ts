@@ -3,7 +3,7 @@ import { parseString } from '@fast-csv/parse';
 import { ReleaseError,reportPage,type Movement,type ReleaseData,type ReleaseReport } from './releases';
 
 const root='https://api.mercadopago.com/v1/account/release_report/';
-const invalid='El reporte de Liberaciones no tiene el formato CSV esperado.';
+const invalid='Ese reporte de Mercado Pago no se puede leer. Elige el de «Liberaciones» en formato CSV.';
 const maxSize=6_000_000;
 const required=['DATE','SOURCE_ID','RECORD_TYPE','DESCRIPTION','NET_CREDIT_AMOUNT','NET_DEBIT_AMOUNT'];
 
@@ -42,7 +42,7 @@ export async function parseReleaseCSV(raw:string):Promise<ReleaseData> {
       const type=read('RECORD_TYPE').toLowerCase();
       if (['total','initial_available_balance','available_balance'].includes(type)) {ignored++;continue;}
       if (type!=='release') throw new ReleaseError(invalid);
-      if (read('CURRENCY_ID') && read('CURRENCY_ID')!=='COP') throw new ReleaseError('El reporte contiene otra moneda.');
+      if (read('CURRENCY_ID') && read('CURRENCY_ID')!=='COP') throw new ReleaseError('El reporte no está en pesos colombianos.');
       const source=read('SOURCE_ID');
       const order=read('ORDER_ID');
       const description=read('DESCRIPTION').toLowerCase();
@@ -56,7 +56,7 @@ export async function parseReleaseCSV(raw:string):Promise<ReleaseData> {
       movements.push({source,order,description,timestamp:instant(read('DATE')),
         ...(Object.keys(evidence).length?{evidence}:{}),
         credit:cents(read('NET_CREDIT_AMOUNT')),debit:cents(read('NET_DEBIT_AMOUNT') || '0')});
-      if (movements.length>20000) throw new ReleaseError('Selecciona un reporte con hasta 20.000 movimientos.');
+      if (movements.length>20000) throw new ReleaseError('El reporte trae demasiados pagos. Usa uno de menos días.');
     }
   } catch(e) {
     if (e instanceof ReleaseError) throw e;
@@ -70,9 +70,9 @@ async function get(path:string,token:string,limit:number) {
   try {
     const response=await fetch(root+path,{method:'GET',headers:{Authorization:'Bearer '+token},
       redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000)});
-    if (response.status===401 || response.status===403) throw new ReleaseError('Verifica los permisos del token de Mercado Pago para consultar Liberaciones.');
-    if (response.status===429) throw new ReleaseError('Mercado Pago limitó las consultas. Espera unos minutos y vuelve a intentar.');
-    if (!response.ok || !response.body) throw new ReleaseError('Mercado Pago no pudo entregar el reporte. Actualiza la lista.');
+    if (response.status===401 || response.status===403) throw new ReleaseError('La llave de Mercado Pago no tiene permiso para leer los reportes de pagos.');
+    if (response.status===429) throw new ReleaseError('Mercado Pago pide esperar. Intenta otra vez en unos minutos.');
+    if (!response.ok || !response.body) throw new ReleaseError('Mercado Pago no entregó el reporte. Actualiza la lista.');
     const reader=response.body.getReader();
     const decoder=new TextDecoder('utf-8',{fatal:true});
     let size=0;
@@ -82,14 +82,14 @@ async function get(path:string,token:string,limit:number) {
         const {value,done}=await reader.read();
         if (done) break;
         size+=value.byteLength;
-        if (size>limit) throw new ReleaseError('El reporte es demasiado grande. Usa un período más corto.');
+        if (size>limit) throw new ReleaseError('El reporte es demasiado grande. Usa uno de menos días.');
         text+=decoder.decode(value,{stream:true});
       }
       return text+decoder.decode();
     } finally {await reader.cancel().catch(()=>undefined);}
   } catch(e) {
     if (e instanceof ReleaseError) throw e;
-    throw new ReleaseError('No se pudo consultar Mercado Pago. Verifica la conexión y el formato del reporte.');
+    throw new ReleaseError('No se pudo consultar Mercado Pago. Intenta otra vez.');
   }
 }
 
@@ -100,7 +100,7 @@ function identifier(value:unknown) {
 async function files(sellerId:string,offset:number,token:string) {
   const raw=await get('search?currency_id=COP&format=CSV&limit='+reportPage+'&offset='+offset,token,1_000_000);
   let page;
-  try {page=JSON.parse(raw);} catch {throw new ReleaseError('Respuesta de Mercado Pago inválida.');}
+  try {page=JSON.parse(raw);} catch {throw new ReleaseError('Mercado Pago respondió algo que no se entiende. Intenta otra vez.');}
   if (!Array.isArray(page?.results)) throw new ReleaseError('No se pudo leer la lista de reportes.');
   const reports:ReportFile[]=[];
   for (const r of page.results) {
@@ -111,7 +111,7 @@ async function files(sellerId:string,offset:number,token:string) {
     reports.push({id:String(r.id),start:r.begin_date,end:r.end_date,created:r.date_created,file:r.file_name});
   }
   if (!reports.length && page.results.length && page.results.every((r:{user_id?:unknown})=>identifier(r?.user_id)!==sellerId))
-    throw new ReleaseError('Los reportes no corresponden al vendedor conectado.');
+    throw new ReleaseError('Los reportes son de otra cuenta, no de la que está conectada.');
   const more=offset+reportPage<=10000 &&
     (Number.isInteger(page.paging?.total)?offset+reportPage<page.paging.total:page.results.length===reportPage);
   return {reports,more};
@@ -126,14 +126,14 @@ export async function releaseList(sellerId:string,offset:number) {
 
 export async function releaseData(sellerId:string,offset:number,id:string) {
   const token=process.env.MELI_MP_ACCESS_TOKEN?.trim();
-  if (!token) throw new ReleaseError('Configura el acceso de Mercado Pago en el servidor.');
+  if (!token) throw new ReleaseError('Falta la llave de Mercado Pago para traer los pagos.');
   const {reports}=await files(sellerId,offset,token);
   const matches=reports.filter(r=>r.id===id);
-  if (matches.length!==1) throw new ReleaseError('El reporte cambió o dejó de estar disponible. Actualiza la lista.');
+  if (matches.length!==1) throw new ReleaseError('Ese reporte ya no está. Actualiza la lista.');
   const report=matches[0];
   const data=await parseReleaseCSV(await get(encodeURIComponent(report.file),token,maxSize));
   const start=Date.parse(report.start),end=Date.parse(report.end);
   if (start>end || data.movements.some(m=>m.timestamp!==null && (m.timestamp<start || m.timestamp>end+999)))
-    throw new ReleaseError('Hay movimientos fuera del período del reporte. Revisa las fechas en Mercado Pago.');
+    throw new ReleaseError('El reporte trae pagos de otros días. Créalo otra vez en Mercado Pago.');
   return data;
 }

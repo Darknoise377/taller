@@ -60,7 +60,7 @@ test('señala nombres cortados, en mayúsculas o con promociones',()=>{
   assert.match(titleIssues('Filtro').join(),/3 palabras/);
   assert.match(titleIssues('FILTRO DE ACEITE PULSAR NS200').join(),/mayúsculas/);
   assert.match(titleIssues('Filtro de aceite en promo NS200').join(),/promociones/);
-  assert.match(titleIssues('Filtro de aceite '+'a'.repeat(60)).join(),/supera 60/);
+  assert.match(titleIssues('Filtro de aceite '+'a'.repeat(60)).join(),/más de 60 letras/);
 });
 
 test('la descripción queda en texto plano con sus líneas',()=>{

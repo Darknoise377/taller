@@ -28,16 +28,16 @@ export class ReturnConflict extends Error {}
 
 export function returnBalance(original:unknown,events:unknown[]) {
   const data=snapshot.safeParse(original);
-  if (!data.success) throw new ReturnConflict('Falta el detalle original del descuento. Revisa el inventario antes de continuar.');
+  if (!data.success) throw new ReturnConflict('No quedó guardado qué unidades salieron en esta venta. Corrige las unidades en Productos.');
   const products=data.data.products.map(p=>({...p,pending:p.quantity,accepted:0,damaged:0,missing:0}));
   const index=new Map(products.map(p=>[p.id,p]));
   for (const event of events) {
     const parsed=lines.safeParse(event);
-    if (!parsed.success) throw new ReturnConflict('Revisa las cantidades y las referencias de la devolución.');
+    if (!parsed.success) throw new ReturnConflict('Revisa las cantidades que escribiste.');
     for (const l of parsed.data) {
       const p=index.get(l.id);
       const total=l.accepted+l.damaged+l.missing;
-      if (!p || total>p.pending) throw new ReturnConflict('La referencia o cantidad no coincide con el saldo pendiente. Actualiza la vista.');
+      if (!p || total>p.pending) throw new ReturnConflict('No puede volver más de lo que falta por recibir. Actualiza y revisa las cantidades.');
       p.pending-=total;
       p.accepted+=l.accepted;
       p.damaged+=l.damaged;
@@ -68,7 +68,7 @@ export function matchingKits(balance:ReturnType<typeof returnBalance>,current:{
         quantities.size!==combo.parts.length || !combo.parts.every(p=>quantities.get(p.id)===p.quantity)) continue;
     for (const p of combo.parts) {
       const left=(remaining.get(p.id)??0)-p.quantity*combo.quantity;
-      if (left<0) throw new ReturnConflict('La composición del kit supera las cantidades descontadas.');
+      if (left<0) throw new ReturnConflict('El combo trae más unidades de las que salieron. Corrige las unidades en Combos.');
       remaining.set(p.id,left);
     }
     matched.push({id:kit.id,quantity:combo.quantity});

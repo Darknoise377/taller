@@ -19,14 +19,14 @@ export async function POST(req: Request) {
       ip,
       userAgent,
     });
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
+    return NextResponse.json({ error: 'Solo un administrador puede reenviar correos.' }, { status: 403 });
   }
 
   try {
     const body = await req.json();
     const { referenceCode } = body;
     if (!referenceCode || typeof referenceCode !== 'string') {
-      return NextResponse.json({ error: 'referenceCode is required' }, { status: 400 });
+      return NextResponse.json({ error: 'No sabemos de qué pedido es el correo. Actualiza e intenta otra vez.' }, { status: 400 });
     }
 
     await flushQueuedEmailsForOrder(referenceCode);
@@ -47,6 +47,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true }, { status: 200 });
   } catch (error) {
     console.error('Error flushing queued emails:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    return NextResponse.json({ error: 'No se pudo enviar el correo. Intenta otra vez en un momento.' }, { status: 500 });
   }
 }

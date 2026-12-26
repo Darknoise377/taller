@@ -2,15 +2,13 @@
  * GET /api/meli/auth
  * Redirects the admin to the MeLi OAuth authorization page.
  */
-import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
+import { NextResponse, type NextRequest } from 'next/server';
 import { buildAuthUrl, generateCodeVerifier } from '@/lib/meli/auth';
 import { verifyAdminToken } from '@/lib/auth';
 import { COOKIE_NAME } from '@/config/admin';
 
-export async function GET() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(COOKIE_NAME)?.value;
+export async function GET(req: NextRequest) {
+  const token = req.cookies.get(COOKIE_NAME)?.value;
   if (!token) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
   try {
     await verifyAdminToken(token);
@@ -31,7 +29,8 @@ export async function GET() {
     });
     return res;
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Configuration error';
-    return NextResponse.json({ error: msg }, { status: 500 });
+    // The person pressed a link: the panel tells what is missing.
+    console.error('[meli/auth]', err);
+    return NextResponse.redirect(new URL('/admin/meli?error=not_configured', req.url));
   }
 }

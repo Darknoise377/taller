@@ -13,14 +13,14 @@ export async function POST(req: Request) {
   const token = cookieStore.get(CUSTOMER_COOKIE_NAME)?.value;
 
   if (!token) {
-    return NextResponse.json({ error: "No autenticado" }, { status: 401 });
+    return NextResponse.json({ error: "Tu sesión terminó. Vuelve a entrar." }, { status: 401 });
   }
 
   let payload;
   try {
     payload = await verifyCustomerToken(token);
   } catch {
-    return NextResponse.json({ error: "Sesión inválida" }, { status: 401 });
+    return NextResponse.json({ error: "Tu sesión terminó. Vuelve a entrar." }, { status: 401 });
   }
 
   const body = (await req.json()) as {
@@ -32,7 +32,7 @@ export async function POST(req: Request) {
 
   if (!currentPassword || !newPassword) {
     return NextResponse.json(
-      { error: "Todos los campos son requeridos" },
+      { error: "Escribe tu contraseña actual y la nueva." },
       { status: 400 },
     );
   }
@@ -49,13 +49,13 @@ export async function POST(req: Request) {
 
   const user = await prisma.user.findUnique({ where: { id: payload.uid } });
   if (!user) {
-    return NextResponse.json({ error: "Usuario no encontrado" }, { status: 404 });
+    return NextResponse.json({ error: "No encontramos tu cuenta." }, { status: 404 });
   }
 
   const valid = await verifyPassword(currentPassword, user.password);
   if (!valid) {
     return NextResponse.json(
-      { error: "La contraseña actual es incorrecta" },
+      { error: "Tu contraseña actual no es esa." },
       { status: 400 },
     );
   }

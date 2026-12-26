@@ -5,7 +5,7 @@ export const reasons={
   promotion:'Promoción',compensation:'Compensación',other:'Otro ajuste',
 };
 export const reportFields={
-  GROSS_AMOUNT:'Bruto',MP_FEE_AMOUNT:'Comisión',SHIPPING_FEE_AMOUNT:'Envío',
+  GROSS_AMOUNT:'Vendido',MP_FEE_AMOUNT:'Comisión',SHIPPING_FEE_AMOUNT:'Envío',
   FINANCING_FEE_AMOUNT:'Financiación',TAXES_AMOUNT:'Retenciones',EFFECTIVE_COUPON_AMOUNT:'Descuento del vendedor',
 };
 export type Evidence=Partial<Record<keyof typeof reportFields,number>>;
@@ -13,7 +13,7 @@ export type Reason=keyof typeof reasons;
 export type ExplanationLine={reason:Reason;amount:number};
 export type CostBasis={gross:number;fee:number;freight:number};
 export type Explanation={lines:ExplanationLine[];basis:CostBasis};
-export const stages={open:'Sin explicar',partial:'Parcial',resolved:'Explicada',changed:'Revisar de nuevo',blocked:'Sin base'};
+export const stages={open:'Sin explicar',partial:'Explicada en parte',resolved:'Explicada',changed:'Revisar de nuevo',blocked:'Falta un dato'};
 export type DifferenceStage=keyof typeof stages;
 export const reasonKeys=Object.keys(reasons) as Reason[];
 export const evidenceKeys=Object.keys(reportFields) as (keyof Evidence)[];
@@ -85,5 +85,5 @@ export function differenceTotals(rows:Difference[]) {
 
 export function eventLabel(e:SettlementEvent) {
   if (e.origin==='explanation') return e.explanation?.lines.length?'Explicación':'Reapertura';
-  return e.origin==='excel'?'Excel':e.origin==='mercadopago'?'Mercado Pago':'Manual';
+  return e.origin==='excel'?'Excel':e.origin==='mercadopago'?'Mercado Pago':'A mano';
 }

@@ -8,7 +8,7 @@ export async function GET(req: Request) {
   const productId = searchParams.get("productId")?.trim();
 
   if (!productId) {
-    return NextResponse.json({ error: "productId requerido" }, { status: 400 });
+    return NextResponse.json({ error: "Falta el repuesto." }, { status: 400 });
   }
 
   const customer = await getCustomerFromCookie(req);

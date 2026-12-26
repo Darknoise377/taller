@@ -49,7 +49,7 @@ const {planCatalog,propose,applyReview,resolveReview}=require('../src/lib/meli/p
   const moved=await propose(itemId,seller,10,20);
   let reads=0;
   meliApi.getItem=async()=>({...live,price:++reads===1?live.price:20100});
-  await assert.rejects(()=>applyReview(moved.id,seller),/difiere|Cambió/);
+  await assert.rejects(()=>applyReview(moved.id,seller),/otro precio|Cambió/);
   meliApi.getItem=async()=>({...live});
   live.variations=[{id:123}];
   await assert.rejects(()=>propose(itemId,seller,10,20),/variantes/);
@@ -69,7 +69,7 @@ const {planCatalog,propose,applyReview,resolveReview}=require('../src/lib/meli/p
   await resolveReview(itemId,p.id,seller,true);
   live.price=20000;fail=true;
   const uncertain=await propose(itemId,seller,10,20);
-  await assert.rejects(()=>applyReview(uncertain.id,seller),/sin confirmar/);
+  await assert.rejects(()=>applyReview(uncertain.id,seller),/No sabemos si el precio cambió/);
   await assert.rejects(()=>applyReview(uncertain.id,seller));
   await db.meliPriceReview.update({where:{id:uncertain.id},data:{updatedAt:new Date(0)}});
   assert.equal((await resolveReview(itemId,uncertain.id,seller,false)).status,'applied');

@@ -25,10 +25,10 @@ export function orderTotals(order:InboundOrder) {
 }
 
 export function deliveryStatus(order:InboundOrder,today:string) {
-  if (order.status==='cancelled') return 'Saldo cancelado';
-  if (order.status==='received') return 'Recibido';
+  if (order.status==='cancelled') return 'Cancelado';
+  if (order.status==='received') return 'Ya llegó';
   if (order.expected<today) return 'Atrasado';
-  return order.items.some(i=>i.received>0)?'Parcial':'En tránsito';
+  return order.items.some(i=>i.received>0)?'Llegó una parte':'En camino';
 }
 
 export type Arrival = {inDays:number;units:number};

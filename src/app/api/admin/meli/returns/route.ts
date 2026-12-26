@@ -12,14 +12,14 @@ export async function POST(request:Request) {
   const token=(await cookies()).get(COOKIE_NAME)?.value;
   const actor=token && await verifyAdminToken(token).catch(()=>null);
   if (!actor || !actor.uid) return error('No autorizado',401);
-  if (request.headers.get('content-type')?.split(';')[0].trim()!=='application/json') return error('Formato incorrecto',415);
+  if (request.headers.get('content-type')?.split(';')[0].trim()!=='application/json') return error('No se entendió lo que se envió. Actualiza la página.',415);
   const input=await request.json().catch(()=>null);
   try {
     const result=input?.action==='board'?await returnBoard():await receiveReturn(input,actor.uid);
     return NextResponse.json(result,{headers});
   } catch(e) {
-    if (e instanceof ZodError) return error('Verifica las cantidades, el motivo y la confirmación.',400);
+    if (e instanceof ZodError) return error('Revisa las cantidades y escribe qué encontraste.',400);
     if (e instanceof ReturnConflict) return error(e.message,409);
-    return error('Resultado sin confirmar. Actualiza el historial antes de intentar otra recepción.',500);
+    return error('No sabemos si quedó guardado. Actualiza y mira la devolución antes de repetir.',500);
   }
 }

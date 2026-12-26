@@ -51,25 +51,25 @@ export function matchReleases(data:ReleaseData,links:PaymentLink[],orders:Settle
     const result:ReleaseResult={source,id,day,amount,expected:row?.expected??null,state:'review',reason:'',change:null};
     rows.push(result);
     const reference='MP-'+source;
-    if (!id) result.reason='Pago compartido o repetido en las ventas';
-    else if (!matches[0].eligible) result.reason='Varios pagos, reembolso o estado pendiente';
+    if (!id) result.reason='El pago es de varias ventas';
+    else if (!matches[0].eligible) result.reason='La venta tiene varios pagos, un reembolso o aún no se paga';
     else if (moves.length!==1 || m.description!=='payment' || affected.has(id))
       result.reason='Hay ajustes, devoluciones o varios movimientos';
-    else if (m.order && m.order!==id) result.reason='El reporte señala otra orden';
-    else if (!row || row.expected===null) result.reason='Falta verificar la venta o el neto';
-    else if (amount===null || amount<=0 || m.debit!==0) result.reason='Crédito inválido o débito asociado';
+    else if (m.order && m.order!==id) result.reason='El reporte dice que es de otra venta';
+    else if (!row || row.expected===null) result.reason='Falta saber cuánto debías recibir';
+    else if (amount===null || amount<=0 || m.debit!==0) result.reason='El valor no es claro o trae un descuento';
     else if (m.timestamp===null || m.timestamp>now || !day || !validDate(day,row.time,now))
-      result.reason='Fecha de liberación incompatible con la venta';
+      result.reason='La fecha del pago no cuadra con la de la venta';
     else if (row.credit) {
       if (row.credit.amount===amount && row.credit.credited===day && row.credit.reference===reference) {
         result.state='existing';
-        result.reason='Ya registrado';
-      } else result.reason='Existe un cobro diferente. Revisa su historial.';
-    } else if (refs.has(reference)) result.reason='Comprobante usado en otra orden';
-    else if (row.version>0) result.reason='Hay una anulación previa. Revisa el historial.';
+        result.reason='Ya está anotado';
+      } else result.reason='Ya hay otro pago anotado. Mira su historial.';
+    } else if (refs.has(reference)) result.reason='El comprobante ya está en otra venta';
+    else if (row.version>0) result.reason='Antes se quitó un pago de esta venta. Mira el historial.';
     else {
       result.state=amount===row.expected?'match':'difference';
-      result.reason=result.state==='match'?'Coincide con el neto':'Importe distinto del neto';
+      result.reason=result.state==='match'?'Es lo que debías recibir':'No es lo que debías recibir';
       result.change={id,version:row.version,expected:row.expected,credit:{reference,amount,credited:day}};
     }
   }

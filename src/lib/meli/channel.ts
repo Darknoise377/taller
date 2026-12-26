@@ -47,7 +47,7 @@ async function answer(input: Extract<Input,{action:'answer'}>, seller: string) {
   // Never replay an uncertain send while MeLi may still be processing the first request.
   await prisma.meliReplyGuard.deleteMany({where:{questionId,sent:false,createdAt:{lt:new Date(Date.now()-180000)}}});
   const guard = await prisma.meliReplyGuard.createMany({data:[{questionId}],skipDuplicates:true});
-  if (!guard.count) throw new ChannelError('Hay una respuesta registrada o en proceso. Actualiza la bandeja.');
+  if (!guard.count) throw new ChannelError('Esa pregunta ya tiene una respuesta. Actualiza la lista.');
   try {
     await meliApi.answer(q.id,text);
     await prisma.meliReplyGuard.update({where:{questionId},data:{sent:true}});
@@ -56,7 +56,7 @@ async function answer(input: Extract<Input,{action:'answer'}>, seller: string) {
       await prisma.meliReplyGuard.deleteMany({where:{questionId,sent:false}});
       throw e;
     }
-    throw new ChannelError('El envío quedó sin confirmar. Actualiza la bandeja antes de reintentar en tres minutos.');
+    throw new ChannelError('No sabemos si la respuesta salió. Actualiza la lista y, si no está, inténtalo en tres minutos.');
   }
   return {ok:true};
 }
@@ -65,7 +65,7 @@ async function answer(input: Extract<Input,{action:'answer'}>, seller: string) {
 export async function runChannel(input: Input, actorId?: string) {
   const account = await prisma.meliToken.findUnique({where:{id:1},select:{meliUserId:true,siteId:true}});
   const seller = account?.meliUserId;
-  if (account?.siteId!=='MCO' || !seller || !/^\d+$/.test(seller)) throw new ChannelError('Conecta la cuenta de Mercado Libre Colombia.');
+  if (account?.siteId!=='MCO' || !seller || !/^\d+$/.test(seller)) throw new ChannelError('Conecta tu cuenta de Mercado Libre Colombia en Ajustes.');
   switch (input.action) {
     case 'catalog': return listCatalog();
     case 'sheet': return sheetDetails(input.key,seller);
@@ -86,7 +86,7 @@ export async function runChannel(input: Input, actorId?: string) {
       const pending = item.tags?.includes('pending_compatibilities') ?? false;
       const catalogId = item.catalog_product_id ?? null;
       if (input.action === 'accept') {
-        if (!pending || catalogId !== input.catalogId) throw new ChannelError('Las sugerencias cambiaron. Vuelve a consultarlas.');
+        if (!pending || catalogId !== input.catalogId) throw new ChannelError('Las motos que propone Mercado Libre cambiaron. Actualiza y míralas otra vez.');
         const result = await meliApi.acceptFit(item.id);
         return {created:result?.created_compatibilities_count,failed:result?.failed_compatibilities?.length ?? 0};
       }
@@ -112,14 +112,14 @@ export async function runChannel(input: Input, actorId?: string) {
     case 'answer': return answer(input,seller);
     case 'reputation': {
       const user = await meliApi.reputation(seller);
-      if (String(user.id)!==seller || !user.seller_reputation) throw new ChannelError('MeLi no informó reputación para esta cuenta.');
+      if (String(user.id)!==seller || !user.seller_reputation) throw new ChannelError('Mercado Libre no dio la reputación de esta cuenta.');
       return user.seller_reputation;
     }
     case 'promotions': return meliApi.promotions(seller,input.offset);
     case 'ads': {
       const advertisers = (await meliApi.advertisers()).advertisers.filter(a=>a.site_id==='MCO');
       const advertiser = input.advertiser == null ? advertisers[0] : advertisers.find(a=>a.advertiser_id===input.advertiser);
-      if (!advertiser) throw new ChannelError('Esta cuenta no tiene un anunciante habilitado en Colombia.');
+      if (!advertiser) throw new ChannelError('Esta cuenta todavía no usa los anuncios de Mercado Libre.');
       const end = Date.now()-5*3600000;
       const day = (offset:number)=>new Date(end-offset*86400000).toISOString().slice(0,10);
       const from = day(input.days-1), to = day(0);

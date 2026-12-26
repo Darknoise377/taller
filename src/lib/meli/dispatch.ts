@@ -3,7 +3,7 @@ import type { MeliShipmentResponse } from './client';
 export const dispatchBatch=6;
 export type DispatchStage='prepare'|'transit'|'delivered'|'issues'|'full'|'unknown';
 export const dispatchLabels:Record<DispatchStage,string>={
-  prepare:'Por despachar',transit:'En camino',delivered:'Entregados',issues:'Por revisar',full:'Full',unknown:'Sin verificar',
+  prepare:'Por despachar',transit:'En camino',delivered:'Entregados',issues:'Por revisar',full:'Los envía Mercado Libre',unknown:'Sin consultar',
 };
 export type DispatchOrder={
   id:string;stockState:string;status:string;refunded:boolean;shipmentId:string|null;
@@ -39,31 +39,31 @@ export function validDeadline(value?:string|null) {
 }
 
 export function orderProblem(orders:DispatchOrder[]) {
-  if (orders.some(o=>o.stockState==='review_return')) return 'Devolución pendiente de recepción física';
-  if (orders.some(o=>o.refunded || o.status!=='paid')) return 'Revisar pago, cancelación o reembolso';
-  if (orders.some(o=>o.stockState==='shortage')) return 'Stock insuficiente en la tienda';
-  if (orders.some(o=>o.stockState==='unmapped')) return 'Falta vincular un repuesto';
-  if (orders.some(o=>!['counted','debited','historical','legacy'].includes(o.stockState))) return 'Inventario pendiente de verificación';
-  if (orders.some(o=>!o.lines.length || o.lines.some(l=>!l.itemId || !l.quantity || l.quantity<1 || !Number.isSafeInteger(l.quantity)))) return 'Detalle de productos incompleto';
+  if (orders.some(o=>o.stockState==='review_return')) return 'Hay una devolución por recibir';
+  if (orders.some(o=>o.refunded || o.status!=='paid')) return 'La venta se canceló o se devolvió dinero';
+  if (orders.some(o=>o.stockState==='shortage')) return 'En la tienda no hay unidades suficientes';
+  if (orders.some(o=>o.stockState==='unmapped')) return 'Una publicación no está unida a su repuesto';
+  if (orders.some(o=>!['counted','debited','historical','legacy'].includes(o.stockState))) return 'Sus unidades todavía no se descuentan de la tienda';
+  if (orders.some(o=>!o.lines.length || o.lines.some(l=>!l.itemId || !l.quantity || l.quantity<1 || !Number.isSafeInteger(l.quantity)))) return 'No se sabe qué se vendió';
   return null;
 }
 export function classifyShipment(orders:DispatchOrder[],reading?:DispatchReading):{stage:DispatchStage;reason:string} {
   const problem=orderProblem(orders);
   if (problem) return {stage:'issues',reason:problem};
-  if (!orders[0]?.shipmentId) return {stage:'issues',reason:'Sin envío asociado. Verifica la modalidad de entrega.'};
+  if (!orders[0]?.shipmentId) return {stage:'issues',reason:'Sin envío de Mercado Libre. La entrega se acuerda con el comprador'};
   if (!reading?.checkedAt || !reading.status || reading.attempted>reading.checkedAt)
-    return {stage:'unknown',reason:reading?'Consulta fallida. Vuelve a verificar.':'Pendiente de consulta a MeLi'};
+    return {stage:'unknown',reason:reading?'No pudimos consultarlo. Intenta otra vez':'Todavía no se consulta en Mercado Libre'};
   const {status,substatus,logistic}=reading;
   if (['cancelled','not_delivered','returned'].includes(status) ||
       ['returning_to_sender','returned_to_sender','lost','damaged'].includes(substatus??''))
-    return {stage:'issues',reason:status==='cancelled'?'Envío cancelado':'Entrega fallida o devolución en curso'};
-  if (status==='delivered') return {stage:'delivered',reason:'Entrega confirmada'};
-  if (inTransit({status,substatus:substatus??undefined})) return {stage:'transit',reason:'En manos del transportista'};
-  if (logistic==='fulfillment') return {stage:'full',reason:'Mercado Libre gestiona la preparación'};
-  if (!logistic) return {stage:'issues',reason:'Modalidad de entrega sin confirmar'};
+    return {stage:'issues',reason:status==='cancelled'?'El envío se canceló':'No se pudo entregar o viene de vuelta'};
+  if (status==='delivered') return {stage:'delivered',reason:'El comprador ya lo recibió'};
+  if (inTransit({status,substatus:substatus??undefined})) return {stage:'transit',reason:'Ya lo tiene el transportador'};
+  if (logistic==='fulfillment') return {stage:'full',reason:'Mercado Libre lo empaca y lo envía'};
+  if (!logistic) return {stage:'issues',reason:'Mercado Libre no dijo cómo se entrega'};
   if (['handling','pending','ready_to_ship'].includes(status))
-    return {stage:'prepare',reason:substatus==='printed'?'Etiqueta generada':substatus==='ready_to_print'?'Etiqueta disponible':'En preparación'};
-  return {stage:'issues',reason:'Comprobar estado en MeLi'};
+    return {stage:'prepare',reason:substatus==='printed'?'La etiqueta ya se imprimió':substatus==='ready_to_print'?'La etiqueta está lista':'La etiqueta todavía no está'};
+  return {stage:'issues',reason:'Mira cómo está en Mercado Libre'};
 }
 export const bogotaDay=(n:number)=>new Date(n-18000000).toISOString().slice(0,10);
 export function dispatchRows(orders:DispatchOrder[],readings:Record<string,DispatchReading>,now:number) {

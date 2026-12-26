@@ -2,9 +2,10 @@
 
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { PaymentMethod } from '@prisma/client';
+import { PaymentMethod, Prisma } from '@prisma/client';
 import { rateLimit } from '@/lib/rateLimit';
 import { getCustomerFromCookie } from '@/lib/auth/customerSession';
+import { ORDER_VIEW, orderView } from '@/lib/panel/orderView';
 import {
   createOrderWithStock,
   createOrderErrorToHttpMessage,
@@ -32,13 +33,13 @@ const createOrderSchema = z.object({
     .optional()
     .default([]),
   paymentMethod: z.nativeEnum(PaymentMethod),
-  customerName: z.string().trim().min(1, 'Nombre requerido').max(200),
-  customerEmail: z.string().trim().email('Email inválido').max(254),
-  address: z.string().trim().min(1, 'Dirección requerida').max(500),
-  city: z.string().trim().min(1, 'Ciudad requerida').max(200),
+  customerName: z.string().trim().min(1, 'Escribe tu nombre.').max(200),
+  customerEmail: z.string().trim().email('Revisa tu correo: parece que le falta algo.').max(254),
+  address: z.string().trim().min(1, 'Escribe la dirección de entrega.').max(500),
+  city: z.string().trim().min(1, 'Escribe la ciudad.').max(200),
   department: z.string().trim().max(200).optional(),
   state: z.string().trim().max(200).optional(),
-  phone: z.string().trim().min(1, 'Teléfono requerido').max(30),
+  phone: z.string().trim().min(1, 'Escribe tu teléfono.').max(30),
   postalCode: z.string().trim().max(20).optional(),
   cedula: z.string().trim().max(30).optional(),
   sellerId: z.string().trim().optional(),
@@ -56,24 +57,22 @@ export async function GET(req: Request) {
     const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit') || '100')));
     const skip = (page - 1) * limit;
 
-    const [orders, total] = await Promise.all([
+    const [orders, total, unsent] = await Promise.all([
       prisma.order.findMany({
-        include: {
-          products: { include: { product: true } },
-          orderCombos: { include: { combo: true } },
-          seller: true,
-        },
+        select: ORDER_VIEW,
         orderBy: { createdAt: 'desc' },
         skip,
         take: limit,
       }),
       prisma.order.count(),
+      prisma.order.findMany({ where: { rawResponse: { path: ['emailQueue', '0'], not: Prisma.AnyNull } }, select: { id: true } }),
     ]);
+    const waiting = new Set(unsent.map(({ id }) => id));
 
-    return NextResponse.json({ items: orders, total, page, limit }, { status: 200 });
+    return NextResponse.json({ items: orders.map((order) => ({ ...orderView(order), unsent: waiting.has(order.id) })), total, page, limit }, { status: 200, headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     console.error('❌ Error al obtener órdenes:', error);
-    return NextResponse.json({ message: 'Error interno del servidor' }, { status: 500 });
+    return NextResponse.json({ message: 'No se pudieron cargar los pedidos. Intenta otra vez.' }, { status: 500 });
   }
 }
 
@@ -90,7 +89,7 @@ export async function POST(req: Request) {
     });
     if (!limit.ok) {
       return NextResponse.json(
-        { message: 'Demasiadas solicitudes. Intenta más tarde.' },
+        { message: 'Demasiados intentos. Espera unos minutos y vuelve a probar.' },
         {
           status: 429,
           headers: {
@@ -105,7 +104,7 @@ export async function POST(req: Request) {
 
     const parseResult = createOrderSchema.safeParse(await req.json());
     if (!parseResult.success) {
-      const message = parseResult.error.issues[0]?.message ?? 'Datos inválidos';
+      const message = parseResult.error.issues[0]?.message ?? 'Revisa los datos del pedido.';
       return NextResponse.json({ message }, { status: 400 });
     }
 
@@ -128,7 +127,7 @@ export async function POST(req: Request) {
 
     if (products.length === 0 && combos.length === 0) {
       return NextResponse.json(
-        { message: 'Debes enviar al menos un producto o combo' },
+        { message: 'Tu carrito está vacío.' },
         { status: 400 },
       );
     }
@@ -155,10 +154,8 @@ export async function POST(req: Request) {
     const { id, referenceCode, status, total } = order;
     return NextResponse.json({ id, referenceCode, status, total }, { status: 201 });
   } catch (error) {
-    if (error instanceof CreateOrderError || (error instanceof Error && error.message.startsWith('Stock insuficiente'))) {
-      return NextResponse.json({ message: createOrderErrorToHttpMessage(error) }, { status: 400 });
-    }
-    console.error('❌ Error al crear orden:', error);
-    return NextResponse.json({ message: 'Error interno del servidor' }, { status: 500 });
+    const known = error instanceof CreateOrderError;
+    if (!known) console.error('❌ Error al crear orden:', error);
+    return NextResponse.json({ message: createOrderErrorToHttpMessage(error) }, { status: known ? 400 : 500 });
   }
 }

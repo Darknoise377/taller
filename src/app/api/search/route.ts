@@ -26,14 +26,14 @@ export async function GET(req: Request) {
   const q = searchParams.get('q')?.trim();
 
   if (!q || q.length < 3) {
-    return Response.json({ error: 'El parámetro q es requerido (mín. 3 caracteres)' }, { status: 400 });
+    return Response.json({ error: 'Escribe al menos 3 letras.' }, { status: 400 });
   }
 
   // Rate limit: 30 búsquedas / minuto por IP
   const rl = await rateLimit(req, { keyPrefix: 'ai-search', windowMs: 60_000, max: 30 });
   if (!rl.ok) {
     return Response.json(
-      { error: 'Demasiadas solicitudes.' },
+      { error: 'Espera un momento y busca otra vez.' },
       { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds ?? 10) } }
     );
   }
@@ -111,6 +111,6 @@ Extrae las palabras clave más relevantes para buscar en un catálogo, la catego
     });
   } catch (err) {
     console.error('[/api/search] DB error:', err);
-    return Response.json({ error: 'Error al consultar el catálogo' }, { status: 500 });
+    return Response.json({ error: 'No pudimos buscar. Intenta otra vez.' }, { status: 500 });
   }
 }
