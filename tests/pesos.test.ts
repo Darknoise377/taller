@@ -12,11 +12,14 @@ type Row = Record<string, unknown>;
 /** Brake pads that the panel saved in dollars: the store showed «US$ 30.000,00» and nobody could pay them. */
 const pads = { id: 'pastillas', slug: 'pastillas', name: 'PASTILLAS FRENO PULSAR NS200', description: 'Para moto', price: 30_000, currency: 'USD', stock: 20, category: 'frenos',
   images: [], imageUrl: null, sizes: [], colors: [], tags: [], cost: 10_000 };
+const combo = { id: 'c', slug: 'frenos', name: 'COMBO DE FRENOS', description: 'Para moto', price: 55_000, originalPrice: 60_000, currency: 'USD', stock: 5, isActive: true, expiresAt: null,
+  images: [], imageUrl: null, surpriseGift: null, createdAt: new Date(), updatedAt: new Date(), items: [{ id: 1, quantity: 2, product: pads }] };
 const orders: Row[] = [], saved: Row[] = [];
 /** A table answers with nothing unless the test says what it holds. */
 const table = (own: Row = {}): Row => new Proxy(own, { get: (_, name: string) => own[name] ?? (async () => name === 'findMany' ? [] : name === 'updateMany' ? { count: 1 } : null) });
 const prisma: Row = new Proxy({
   product: table({ findMany: async () => [pads], findUnique: async () => pads, update: async ({ data }: { data: Row }) => { saved.push(data); return { ...pads, ...data }; } }),
+  combo: table({ findUnique: async () => combo }),
   order: table({ create: async ({ data }: { data: Row }) => { orders.push(data); return { ...data, products: [], orderCombos: [] }; } }),
   $transaction: async (work: (tx: Row) => unknown) => work(prisma),
 } as Row, { get: (own, name: string) => own[name] ?? table() });
@@ -27,6 +30,12 @@ test('el precio se enseña en pesos', async () => {
   const card = renderToString(React.createElement(CartProvider, null, React.createElement(ProductCard, { product: pads as unknown as Product })));
   assert.match(card, /\$\s30\.000</);
   assert.doesNotMatch(card, /US\$/);
+});
+
+test('Google lee en pesos el precio de un combo', async () => {
+  const { default: ComboPage } = await import('../src/app/combos/[slug]/page');
+  const page = renderToString(React.createElement(CartProvider, null, await ComboPage({ params: Promise.resolve({ slug: 'frenos' }) })));
+  assert.deepEqual([...page.matchAll(/"priceCurrency":"(\w+)"/g)].map(([, currency]) => currency), ['COP']);
 });
 
 test('el pedido se cobra en pesos, la única moneda que recibe Wompi', async (t) => {

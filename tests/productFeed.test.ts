@@ -48,6 +48,14 @@ test('el precio es el que cobra la tienda, con la rebaja aparte', async () => {
   assert.deepEqual(await prices({ mode: 'FIXED_PRICE', products: [{ productId: part().id, targetPrice: 453000 }] }), ['453000.00 COP', undefined]);
 });
 
+// The brake pads are still saved in dollars: their page said $ 30.000 and this list, 30000.00 USD.
+test('el precio va en pesos aunque el repuesto siga guardado en otra moneda', async () => {
+  for (const reader of ['google', 'meta'] as const) {
+    const { items: [field] } = await read(reader, [part({ currency: 'USD' })], [offer({})]);
+    assert.deepEqual([field('price')[0], field('sale_price')[0]], ['380600.00 COP', '342540.00 COP']);
+  }
+});
+
 test('Google y Facebook reciben la disponibilidad con sus palabras, también la de lo agotado', async () => {
   const parts = [part(), part({ stock: 0 })];
   const words = async (reader: 'google' | 'meta') => (await read(reader, parts)).items.map((field) => field('availability')[0]);

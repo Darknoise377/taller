@@ -22,7 +22,7 @@ export async function productFeed(availability: { yes: string; no: string }) {
   const [parts, offers] = await Promise.all([
     prisma.product.findMany({
       orderBy: { createdAt: 'desc' },
-      select: { id: true, slug: true, name: true, description: true, price: true, currency: true, imageUrl: true, images: true, sku: true, brand: true, stock: true, category: true },
+      select: { id: true, slug: true, name: true, description: true, price: true, imageUrl: true, images: true, sku: true, brand: true, stock: true, category: true },
     }),
     getActiveOffers(),
   ]);
@@ -31,7 +31,7 @@ export async function productFeed(availability: { yes: string; no: string }) {
     const photos = part.images.length ? part.images : part.imageUrl ? [part.imageUrl] : [];
     if (!photos.length) return [];
     const { displayPrice } = priceToday(part, offers);
-    const money = (amount: number) => `${amount.toFixed(2)} ${part.currency || 'COP'}`;
+    const money = (amount: number) => `${amount.toFixed(2)} COP`;
     const [photo, ...others] = photos.map(accepted);
     const fields: [name: string, value: string | false | undefined][] = [
       ['id', part.id],

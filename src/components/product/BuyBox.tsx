@@ -67,7 +67,7 @@ export default function BuyBox({ product, name, children }: { product: Product; 
 
       {stock > 0 && !freeShipping && <ShippingQuote subtotal={displayPrice * quantity} />}
 
-      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-40 flex items-stretch gap-3 border-t border-slate-200 bg-white px-4 py-2.5 shadow-[0_-4px_20px_rgba(7,18,46,0.12)] dark:border-slate-700 dark:bg-[#0b1220] md:hidden">
+      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-40 mb-0 flex items-stretch gap-3 border-t border-slate-200 bg-white px-4 py-2.5 shadow-[0_-4px_20px_rgba(7,18,46,0.12)] dark:border-slate-700 dark:bg-[#0b1220] md:hidden">
         <Quantity value={quantity} stock={stock} onChange={setQuantity} />
         {action(`Añadir · ${formatCurrency(displayPrice * quantity)}`, 'min-h-[46px] px-3 text-[15px]')}
       </div>

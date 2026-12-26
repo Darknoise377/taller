@@ -270,7 +270,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
               <h2 id="relacionados" className="text-xl font-bold text-[#0A2A66] dark:text-white">{related.title}</h2>
               <Link href={related.href} className="shrink-0 py-1 text-sm font-semibold text-[#2E5FA7] underline dark:text-[#8FB6EA]">Ver todos</Link>
             </div>
-            <div className="-mx-4 mt-4 grid snap-x auto-cols-[46%] grid-flow-col gap-3 overflow-x-auto px-4 pb-3 sm:mx-0 sm:auto-cols-auto sm:grid-flow-row sm:grid-cols-3 sm:gap-4 sm:px-0 lg:grid-cols-4">
+            <div className="-mx-4 mt-4 grid snap-x scroll-px-4 auto-cols-[46%] grid-flow-col gap-3 overflow-x-auto px-4 pb-3 sm:mx-0 sm:auto-cols-auto sm:grid-flow-row sm:grid-cols-3 sm:gap-4 sm:px-0 lg:grid-cols-4">
               {related.products.map((part) => <div key={part.id} className="flex snap-start"><ProductCard product={part} /></div>)}
             </div>
           </section>

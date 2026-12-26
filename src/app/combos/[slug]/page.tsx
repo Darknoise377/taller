@@ -64,7 +64,7 @@ export default async function ComboDetailPage({ params }: PageProps) {
     offers: {
       '@type': 'Offer',
       url,
-      priceCurrency: combo.currency || 'COP',
+      priceCurrency: 'COP',
       price: combo.price,
       availability: `https://schema.org/${combo.stock > 0 ? 'InStock' : 'OutOfStock'}`,
       seller: { '@type': 'Organization', name: SITE_NAME },
