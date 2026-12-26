@@ -1,10 +1,22 @@
-import type { HomeSearchCatalogItem } from '@/lib/seo/searchSuggestions';
 import { searchProducts } from '@/lib/search/productSearch';
 
 const MAX_RESULTS = 8;
 
+export type HomeSearchCatalogItem = {
+  id: string;
+  name: string;
+  sku?: string;
+  description?: string;
+  slug?: string;
+  image?: string;
+  price?: number;
+  category?: string;
+  brand?: string;
+  tags?: string[];
+  sizes?: string[];
+};
+
 export interface Suggestions {
-  popular: string[];
   find: (query: string) => { exact: boolean; items: HomeSearchCatalogItem[] };
 }
 
@@ -30,9 +42,7 @@ export function loadSuggestions(): Promise<Suggestions> {
       minMatchCharLength: 2,
       ignoreDiacritics: true,
     });
-    const terms = products.slice(0, 50).flatMap((p) => [p.brand?.toLowerCase(), p.category?.replace(/_/g, ' ')]);
     return {
-      popular: Array.from(new Set(terms)).filter((term): term is string => Boolean(term)).slice(0, 8),
       // The same answer as the catalogue. Fuse helps when there is none, which is usually a typing mistake.
       find: (query: string) => {
         const { exact, items } = searchProducts(products, query);

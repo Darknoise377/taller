@@ -1,389 +1,180 @@
-﻿'use client';
+'use client';
 
-import { useStoreSeason } from "./SeasonalGlobalTheme";
-import { useEffect, useState, useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { useCart } from '@/context/CartContext';
-import { useCustomerAuth } from '@/context/CustomerAuthContext';
 import { usePathname } from 'next/navigation';
 import { useTheme } from 'next-themes';
+import { ChevronDownIcon, HeartIcon, HomeIcon, MoonIcon, ShoppingCartIcon, SunIcon, UserIcon, WrenchScrewdriverIcon } from '@heroicons/react/24/outline';
+import { HelpOptions, WhatsAppIcon } from '@/components/HelpMenu';
+import PartsMenu from '@/components/PartsMenu';
+import SearchBox from '@/components/SearchBox';
+import { useStoreSeason } from '@/components/SeasonalGlobalTheme';
+import Sheet from '@/components/Sheet';
+import { useCart } from '@/hooks/useCart';
+import { useCustomerAuth } from '@/context/CustomerAuthContext';
+import { useDismiss } from '@/hooks/useDismiss';
+import { useWishlist } from '@/hooks/useWishlist';
 import { isCheckoutPath, visiblePath } from '@/utils/routeUtils';
 import { shareHeight } from '@/utils/shareHeight';
-import { toast } from 'sonner';
-import {
-  ShoppingCartIcon,
-  SunIcon,
-  MoonIcon,
-  HomeIcon,
-  CubeIcon,
-  UserIcon,
-  PhoneIcon,
-  TruckIcon,
-  Squares2X2Icon,
-  XMarkIcon,
-} from '@heroicons/react/24/outline';
-import { Package } from 'lucide-react';
-import MegaMenu from '@/components/home/MegaMenu';
-import { PRODUCT_CATEGORY_LABELS } from '@/constants/productCategories';
-import { useStoreCategories } from '@/hooks/useStoreCategories';
 
 const menuHeight = shareHeight('--menu-height');
+const FOCUS = 'focus:outline-none focus-visible:ring-4 focus-visible:ring-[#5B9BD5]';
+const ACTION = `hidden min-h-[44px] items-center gap-2 rounded-xl px-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/10 md:flex ${FOCUS}`;
+const ICON = `grid size-11 shrink-0 place-items-center rounded-xl text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10 ${FOCUS}`;
+const TAB = `flex h-full w-full flex-col items-center justify-center gap-0.5 text-xs ${FOCUS} focus-visible:ring-inset`;
+const HERE = 'font-bold text-[#0A2A66] dark:text-white';
+const AWAY = 'text-slate-600 dark:text-slate-300';
 
-const Navbar = () => {
-  const { totalItems, openCartModal } = useCart();
-  const { user } = useCustomerAuth();
-  const categories = useStoreCategories();
-  const pathname = visiblePath(usePathname());
+function Counted({ icon: Icon, units }: { icon: typeof HeartIcon; units: number }) {
+  return (
+    <span className="relative">
+      <Icon aria-hidden="true" className="size-6" />
+      {units > 0 && <span aria-hidden="true" className="absolute -right-2 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-[#8B1E2F] px-1 text-[11px] font-bold leading-none text-white">{units}</span>}
+    </span>
+  );
+}
+
+/** It appears with the first part that the visitor keeps, and shows where it went. */
+export function FavoritesLink({ count }: { count: number }) {
+  if (!count) return null;
+  return <Link href="/favoritos" aria-label={`Tus favoritos, ${count}`} className={ICON}><Counted icon={HeartIcon} units={count} /></Link>;
+}
+
+function ThemeButton() {
   const { resolvedTheme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  const [badgeBounce, setBadgeBounce] = useState(false);
-  const { isNavidad, canToggleChristmas } = useStoreSeason();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const prevTotalRef = useRef(totalItems);
-
-  useEffect(() => setMounted(true), []);
-  const toggleNavidad = () => {
-    const next = !isNavidad;
-    const key = next ? 'navidad' : 'none';
-    try {
-      localStorage.setItem('ar-season-theme', key);
-    } catch {
-      // ignore
-    }
-    window.dispatchEvent(new CustomEvent('ar-season-theme-change', { detail: { key } }));
-    if (next) {
-      toast.success('Edición de Navidad activada');
-    } else {
-      toast('Tema Estándar activado');
-    }
-  };
-
-  // Animate badge when items count increases
-  useEffect(() => {
-    if (totalItems > prevTotalRef.current) {
-      setBadgeBounce(true);
-      const timer = setTimeout(() => setBadgeBounce(false), 300);
-      return () => clearTimeout(timer);
-    }
-    prevTotalRef.current = totalItems;
-  }, [totalItems]);
-
-  // En checkout ocultamos navbar (flujo de pago más limpio)
-  if (isCheckoutPath(pathname)) return null;
-
-  const isDark = resolvedTheme === 'dark';
-  const toggleTheme = () => {
+  const change = () => {
     // Without this, every card would change colour at its own pace.
     const still = document.createElement('style');
     still.textContent = '*,*::before,*::after{transition:none!important}';
     document.head.append(still);
-    setTheme(isDark ? 'light' : 'dark');
+    setTheme(resolvedTheme === 'dark' ? 'light' : 'dark');
     setTimeout(() => still.remove(), 100);
   };
+  return (
+    <button type="button" onClick={change} aria-label="Cambiar entre fondo claro y oscuro" className={ICON}>
+      <MoonIcon aria-hidden="true" className="size-5 dark:hidden" />
+      <SunIcon aria-hidden="true" className="hidden size-5 dark:block" />
+    </button>
+  );
+}
 
-  const links = [
-    { href: '/', label: 'Inicio', icon: HomeIcon },
-    { href: '/products', label: 'Productos', icon: CubeIcon },
-  ];
+export default function Navbar() {
+  const { totalItems, openCartModal } = useCart();
+  const { user } = useCustomerAuth();
+  const { items: favorites } = useWishlist();
+  const { isNavidad } = useStoreSeason();
+  const pathname = visiblePath(usePathname()) ?? '';
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [sheet, setSheet] = useState<'repuestos' | 'ayuda' | null>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const closeSheet = useCallback(() => setSheet(null), []);
+  useDismiss(menu, menuOpen, closeMenu);
+
+  // Nothing takes the visitor away from the payment.
+  if (isCheckoutPath(pathname)) return null;
+
+  const cartLabel = totalItems > 0 ? `Carrito, ${totalItems} ${totalItems === 1 ? 'producto' : 'productos'}` : 'Carrito';
+  const inParts = /^\/(products|repuestos)(\/|$)/.test(pathname);
+  const inAccount = pathname.startsWith('/cuenta');
 
   return (
     <>
-      {/* --- NAVBAR SUPERIOR --- */}
-      <header className="w-full max-w-full flex items-center justify-between px-3 sm:px-4 md:px-5 lg:px-8 xl:px-12 py-2.5 sm:py-3 sticky top-0 z-50 bg-white/85 dark:bg-[#07122e]/90 backdrop-blur-lg border-b border-slate-200/80 dark:border-slate-800 transition-colors duration-300" ref={menuHeight}>
-        {/* Logo y Nombre */}
-        <div className="flex items-center gap-4">
-          <Link href="/" className="flex items-center gap-3 group">
-            <div className={`relative h-11 w-11 overflow-hidden rounded-full ring-2 shadow-md transition-all duration-300 ${
-              isNavidad
-                ? "ring-[#D6B46A] shadow-[0_0_12px_rgba(214,180,106,0.35)]"
-                : "ring-slate-200 dark:ring-slate-700"
-            }`}>
-              <Image
-                src="/logo.png"
-                alt="Logo Taller de Motos A&R"
-                fill
-                sizes="44px"
-                className="object-cover"
-                priority
-              />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-base md:text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
-                  Motoservicio A&amp;R
-                </span>
-                {isNavidad && (
-                  <span className="hidden lg:inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-[#173D32] text-[#D6B46A] border border-[#D6B46A]/45 shadow-sm">
-                    Navidad Sobre Ruedas
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 hidden sm:block">
-                Repuestos y servicio técnico
-              </p>
-            </div>
-          </Link>
-        </div>
-
-        {/* Navegación (Desktop) */}
-        <nav className="flex items-center gap-2 md:gap-3 lg:gap-4 xl:gap-5">
-          {links.map(({ href, label, icon: Icon }) => (
-            <Link
-              key={href}
-              href={href}
-              aria-current={pathname === href ? 'page' : undefined}
-              className={`hidden md:flex items-center gap-2 text-sm font-medium transition-colors pb-0.5 border-b-2 ${
-                pathname === href
-                  ? isNavidad
-                    ? 'text-[#0e3d2f] dark:text-[#f3cf65] border-[#cf9e33] font-bold'
-                    : 'text-[#0A2A66] dark:text-white border-[#0A2A66] dark:border-white font-semibold'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border-transparent hover:border-slate-300 dark:hover:border-slate-600'
-              } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#cf9e33] focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#070617] rounded`}
-            >
-              <Icon className="w-5 h-5" />
-              {label}
-            </Link>
-          ))}
-
-          {/* Mega Menu de Categorías */}
-          <MegaMenu />
-
-          {/* Cuenta / Mis pedidos (desktop) */}
-          {user ? (
-            <Link
-              href="/cuenta/pedidos"
-              className={`hidden md:flex items-center gap-2 text-sm font-medium transition-colors pb-0.5 border-b-2 ${
-                pathname?.startsWith('/cuenta')
-                  ? isNavidad
-                    ? 'text-[#0e3d2f] dark:text-[#f3cf65] border-[#cf9e33] font-bold'
-                    : 'text-[#0A2A66] dark:text-white border-[#0A2A66] dark:border-white font-semibold'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border-transparent hover:border-slate-300 dark:hover:border-slate-600'
-              } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#cf9e33] focus-visible:ring-offset-2 rounded`}
-            >
-              <Package className="w-5 h-5" />
-              Mis pedidos
-            </Link>
-          ) : (
-            <>
-              <Link
-                href="/seguimiento"
-                className={`hidden lg:flex items-center gap-2 text-sm font-medium transition-colors pb-0.5 border-b-2 ${
-                  pathname === '/seguimiento'
-                    ? isNavidad
-                      ? 'text-[#0e3d2f] dark:text-[#f3cf65] border-[#cf9e33] font-bold'
-                      : 'text-[#0A2A66] dark:text-white border-[#0A2A66] dark:border-white font-semibold'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border-transparent hover:border-slate-300 dark:hover:border-slate-600'
-                } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#cf9e33] focus-visible:ring-offset-2 rounded`}
-              >
-                <TruckIcon className="w-5 h-5" />
-                Rastrear pedido
-              </Link>
-              <Link
-                href="/cuenta/login"
-                className="hidden lg:flex items-center gap-2 text-sm font-medium transition-colors text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#cf9e33] focus-visible:ring-offset-2 rounded"
-              >
-                <UserIcon className="w-5 h-5" />
-                Cuenta
-              </Link>
-            </>
-          )}
-
-          {/* WhatsApp rápido (desktop grande) */}
-          <a
-            href="https://wa.me/573015271104?text=Hola%2C%20quiero%20informaci%C3%B3n"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Contactar por WhatsApp"
-            className="hidden xl:flex items-center gap-1.5 text-xs font-semibold text-white bg-[#25D366] hover:bg-[#1ebe5d] transition-colors px-3 py-1.5 rounded-full shadow-sm"
-          >
-            <PhoneIcon className="w-4 h-4" />
-            WhatsApp
-          </a>
-
-          {/* Carrito (Desktop - en móvil está en la barra inferior) */}
-          <button
-            type="button"
-            onClick={openCartModal}
-            className="hidden md:flex relative items-center text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800"
-            aria-label="Abrir carrito"
-          >
-            <ShoppingCartIcon className="w-6 h-6" />
-            {totalItems > 0 && (
-              <span className={`absolute -top-1 -right-1 text-white text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center shadow-md transition-transform duration-300 ${badgeBounce ? "scale-125" : "scale-100"} ${
-                isNavidad
-                  ? "bg-gradient-to-r from-[#891a2b] to-[#cf9e33] text-white ring-1 ring-white/30"
-                  : "bg-gradient-to-r from-[#0A2A66] to-[#2E5FA7]"
-              }`}>
-                {totalItems}
-              </span>
-            )}
-          </button>
-
-          {canToggleChristmas && <button
-            type="button"
-            onClick={toggleNavidad}
-            aria-label={isNavidad ? "Navidad, desactivar edición navideña" : "Tema clásico, activar edición especial de Navidad"}
-            title={isNavidad ? "Campaña Navidad activa (Clic para volver a tema clásico)" : "Activar Edición Especial de Navidad"}
-            className={`flex items-center gap-2 px-3 py-1.5 min-h-[38px] rounded-full text-xs font-bold transition-all duration-300 shadow-sm hover:scale-105 focus-visible:outline-none focus-visible:ring-2 ${
-              isNavidad
-                ? "bg-[#173D32] text-[#F5F1E8] border border-[#D6B46A]/60 shadow-[0_2px_14px_rgba(214,180,106,0.25)] ring-1 ring-[#D6B46A]/40 focus-visible:ring-[#D6B46A]"
-                : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-[#2E5FA7] dark:hover:border-[#5B8DD9] focus-visible:ring-[#2E5FA7]"
-            }`}
-          >
-            <span className="w-2 h-2 rounded-full bg-[#D6B46A]" />
-            <span>
-              {isNavidad ? "Navidad" : "Tema Clásico"}
-            </span>
-          </button>}
-
-          {/* Botón de Tema (Claro / Oscuro) con tamaño accesible */}
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label="Cambiar tema claro u oscuro"
-            className={`w-10 h-10 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm hover:scale-105 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#07122e] ${
-              isNavidad ? "focus-visible:ring-[#cf9e33]" : "focus-visible:ring-[#2E5FA7] dark:focus-visible:ring-[#5B8DD9]"
-            }`}
-          >
-            {!mounted ? null : isDark ? (
-              <SunIcon className={`w-5 h-5 ${isNavidad ? "text-[#f3cf65]" : "text-[#C7D2E0]"}`} />
-            ) : (
-              <MoonIcon className={`w-5 h-5 ${isNavidad ? "text-[#165640]" : "text-[#2E5FA7]"}`} />
-            )}
-          </button>
-        </nav>
-      </header>
-
-      {/* --- NAV INFERIOR (Solo móvil) --- */}
-      <nav aria-label="Navegación móvil" className={`md:hidden fixed bottom-0 left-0 w-full bg-white/90 dark:bg-[#070617]/90 backdrop-blur-lg border-t border-slate-200 dark:border-slate-800 flex justify-around items-center pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] z-50 transition-colors duration-300 ${pathname === '/' ? 'pr-14' : ''}`}>
-        {links.map(({ href, label, icon: Icon }) => (
-          <Link
-            key={href}
-            href={href}
-            aria-current={pathname === href ? 'page' : undefined}
-            className={`flex flex-col items-center text-xs ${
-              pathname === href
-                ? isNavidad
-                  ? 'text-[#0e3d2f] dark:text-[#f3cf65] font-bold'
-                  : 'text-[#0A2A66] dark:text-white font-semibold'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-            } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#cf9e33] focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#070617] rounded`}
-          >
-            <Icon className="w-6 h-6" />
-            {label}
-          </Link>
-        ))}
-
-        {/* Categorías (móvil drawer trigger) */}
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen(true)}
-          className={`flex flex-col items-center text-xs ${
-            mobileMenuOpen
-              ? isNavidad
-                ? 'text-[#0e3d2f] dark:text-[#f3cf65] font-bold'
-                : 'text-[#0A2A66] dark:text-white font-semibold'
-              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-          }`}
-          aria-label="Abrir categorías"
-        >
-          <Squares2X2Icon className="w-6 h-6" />
-          Categorías
-        </button>
-
-        {/* Cuenta (móvil) */}
-        <Link
-          href={user ? '/cuenta' : '/cuenta/login'}
-          className={`flex flex-col items-center text-xs ${
-            pathname?.startsWith('/cuenta')
-              ? isNavidad
-                ? 'text-[#0e3d2f] dark:text-[#f3cf65] font-bold'
-                : 'text-[#0A2A66] dark:text-white font-semibold'
-              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-          }`}
-        >
-          <UserIcon className="w-6 h-6" />
-          Cuenta
+      {/* On a phone the first row, of the same height as the negative `top`, leaves with the page and the search box stays. */}
+      <header className="sticky -top-14 z-50 flex flex-wrap items-center gap-x-1 border-b border-slate-200 bg-white px-4 text-slate-900 dark:border-slate-800 dark:bg-[#07122e] dark:text-slate-100 md:top-0 md:h-[72px] md:flex-nowrap md:gap-x-3 lg:px-[max(2rem,calc(50%-38rem))]" ref={menuHeight}>
+        <Link href="/" className={`flex h-14 min-w-0 flex-1 items-center gap-2.5 rounded-lg md:h-auto md:flex-none ${FOCUS}`}>
+          <Image src="/logo.png" alt="" width={40} height={40} priority className={`size-10 shrink-0 rounded-full object-cover ring-2 ${isNavidad ? 'ring-[#D6B46A]' : 'ring-slate-200 dark:ring-slate-700'}`} />
+          <span className="min-w-0 leading-tight">
+            <span className="block whitespace-nowrap text-lg font-extrabold tracking-tight text-[#0A2A66] dark:text-white max-[343px]:text-base md:text-base lg:text-lg">Motoservicio A&amp;R</span>
+            <span className="block truncate text-xs text-slate-600 dark:text-slate-400 md:hidden lg:block">Repuestos y taller<span className="max-[343px]:hidden"> en La Ceja</span></span>
+          </span>
         </Link>
 
-        {/* Carrito */}
-        <button
-          type="button"
-          onClick={openCartModal}
-          className="relative flex flex-col items-center text-xs text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-        >
-          <ShoppingCartIcon className="w-6 h-6" />
-          {totalItems > 0 && (
-            <span className={`absolute -top-1 -right-1 text-white text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center shadow-md ${
-              isNavidad
-                ? 'bg-gradient-to-r from-[#891a2b] to-[#cf9e33]'
-                : 'bg-gradient-to-r from-[#0A2A66] to-[#2E5FA7]'
-            }`}>
-              {totalItems}
-            </span>
+        <div ref={menu} className="hidden shrink-0 md:block">
+          <button
+            type="button"
+            aria-expanded={menuOpen}
+            aria-controls="menu-repuestos"
+            onClick={() => setMenuOpen(!menuOpen)}
+            className={`flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#0A2A66] px-4 text-sm font-bold text-white transition-colors hover:bg-[#123a85] dark:bg-[#2E5FA7] dark:hover:bg-[#3a6fbd] ${FOCUS}`}
+          >
+            Repuestos
+            <ChevronDownIcon aria-hidden="true" className={`size-4 transition-transform ${menuOpen ? 'rotate-180' : ''}`} />
+          </button>
+          {menuOpen && (
+            <div id="menu-repuestos" className="fade-in absolute inset-x-0 top-full max-h-[calc(100dvh-72px)] overflow-y-auto border-b border-slate-200 bg-white px-4 py-7 shadow-xl dark:border-slate-800 dark:bg-[#07122e] lg:px-[max(2rem,calc(50%-38rem))]">
+              <PartsMenu onPick={closeMenu} />
+            </div>
           )}
-          Carrito
+        </div>
+
+        <div className="order-last w-full pb-2 md:order-none md:w-auto md:min-w-0 md:flex-1 md:pb-0">
+          <SearchBox />
+        </div>
+
+        <FavoritesLink count={favorites.length} />
+        <ThemeButton />
+        <Link href={user ? '/cuenta/pedidos' : '/cuenta/login'} className={ACTION}>
+          <UserIcon aria-hidden="true" className="size-6" />
+          <span className="sr-only lg:not-sr-only">{user ? 'Mis pedidos' : 'Entrar'}</span>
+        </Link>
+        <button type="button" onClick={openCartModal} aria-label={cartLabel} className={ACTION}>
+          <Counted icon={ShoppingCartIcon} units={totalItems} />
+          <span className="hidden lg:inline">Carrito</span>
         </button>
+      </header>
+
+      <nav aria-label="Navegación móvil" className="fixed inset-x-0 bottom-0 z-50 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] dark:border-slate-800 dark:bg-[#07122e] md:hidden">
+        <ul className="grid h-14 grid-cols-5">
+          <li>
+            <Link href="/" aria-current={pathname === '/' ? 'page' : undefined} className={`${TAB} ${pathname === '/' ? HERE : AWAY}`}>
+              <HomeIcon aria-hidden="true" className="size-6" />
+              Inicio
+            </Link>
+          </li>
+          <li>
+            <button type="button" aria-haspopup="dialog" onClick={() => setSheet('repuestos')} className={`${TAB} ${inParts ? HERE : AWAY}`}>
+              <WrenchScrewdriverIcon aria-hidden="true" className="size-6" />
+              Repuestos
+            </button>
+          </li>
+          <li>
+            <button type="button" aria-haspopup="dialog" onClick={() => setSheet('ayuda')} className={`${TAB} ${AWAY}`}>
+              <WhatsAppIcon className="size-6 text-[#128C7E] dark:text-[#25D366]" />
+              WhatsApp
+            </button>
+          </li>
+          <li>
+            <Link href={user ? '/cuenta' : '/cuenta/login'} aria-current={inAccount ? 'page' : undefined} className={`${TAB} ${inAccount ? HERE : AWAY}`}>
+              <UserIcon aria-hidden="true" className="size-6" />
+              Cuenta
+            </Link>
+          </li>
+          <li>
+            <button type="button" onClick={openCartModal} aria-label={cartLabel} className={`${TAB} ${AWAY}`}>
+              <Counted icon={ShoppingCartIcon} units={totalItems} />
+              Carrito
+            </button>
+          </li>
+        </ul>
       </nav>
 
-      {/* ─── DRAWER MÓVIL DE CATEGORÍAS ─── */}
-      {mobileMenuOpen && (
-        <div className="md:hidden fixed inset-0 z-[100] flex">
-          <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
-            onClick={() => setMobileMenuOpen(false)}
-            aria-hidden="true"
-          />
-          <div className="relative w-[85%] max-w-xs bg-white dark:bg-[#07122e] h-full shadow-2xl flex flex-col z-10 overflow-y-auto">
-            {/* Header del Drawer */}
-            <div className="flex items-center justify-between p-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0a1838]">
-              <div className="flex items-center gap-2">
-                <Squares2X2Icon className="w-5 h-5 text-[#0A2A66] dark:text-[#5B8DD9]" />
-                <span className="font-bold text-slate-900 dark:text-white text-sm">Categorías de Repuestos</span>
-              </div>
-              <button
-                onClick={() => setMobileMenuOpen(false)}
-                className="p-1.5 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/50 dark:hover:bg-slate-700/50"
-                aria-label="Cerrar menú"
-              >
-                <XMarkIcon className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Lista de Categorías */}
-            <nav className="p-3 space-y-1 flex-1">
-              {categories.map((cat) => (
-                <Link
-                  key={cat}
-                  href={`/products/category/${cat}`}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 active:bg-slate-200 transition-colors"
-                >
-                  <span className="flex items-center gap-2.5">
-                    <span className="w-2 h-2 rounded-full bg-[#2E5FA7] dark:bg-[#5B8DD9]" />
-                    {PRODUCT_CATEGORY_LABELS[cat]}
-                  </span>
-                  <span className="text-slate-400 text-xs">→</span>
-                </Link>
-              ))}
-            </nav>
-
-            {/* Footer del Drawer */}
-            <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0a1838]">
-              <Link
-                href="/products"
-                onClick={() => setMobileMenuOpen(false)}
-                className="w-full py-2.5 block text-center text-xs font-bold bg-[#0A2A66] dark:bg-[#2E5FA7] text-white rounded-xl shadow-sm hover:opacity-95 transition-opacity"
-              >
-                Ver todos los repuestos
-              </Link>
-            </div>
-          </div>
-        </div>
+      {sheet === 'repuestos' && (
+        <Sheet title="Repuestos" onClose={closeSheet}>
+          <PartsMenu onPick={closeSheet} />
+          <ul className="mt-4 grid grid-cols-3 border-t border-slate-200 pt-2 text-center dark:border-slate-700">
+            {[['/combos', 'Combos'], ['/taller', 'Taller'], ['/seguimiento', 'Rastrear pedido']].map(([href, label]) => (
+              <li key={href}><Link href={href} onClick={closeSheet} className={`grid min-h-[44px] place-items-center rounded-lg text-sm font-semibold text-[#2E5FA7] dark:text-[#8FB6EA] ${FOCUS}`}>{label}</Link></li>
+            ))}
+          </ul>
+        </Sheet>
+      )}
+      {sheet === 'ayuda' && (
+        <Sheet title="¿En qué te ayudamos?" onClose={closeSheet}>
+          <HelpOptions onPick={closeSheet} />
+        </Sheet>
       )}
     </>
   );
-};
-
-export default Navbar;
+}

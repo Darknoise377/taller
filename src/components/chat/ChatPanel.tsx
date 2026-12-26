@@ -116,12 +116,10 @@ const SUGGESTIONS = [
 interface ChatPanelProps {
   open: boolean;
   onClose: () => void;
-  onAnswer: () => void;
-  onHistoryChange: (hasHistory: boolean) => void;
 }
 
 /** Conversation window. It stays mounted while closed, so an answer in progress is not lost. */
-export default function ChatPanel({ open, onClose, onAnswer, onHistoryChange }: ChatPanelProps) {
+export default function ChatPanel({ open, onClose }: ChatPanelProps) {
   const [input, setInput] = useState("");
   const [initialMessages] = useState<UIMessage[]>(loadChatHistory);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -138,7 +136,6 @@ export default function ChatPanel({ open, onClose, onAnswer, onHistoryChange }: 
       },
     }),
     messages: initialMessages,
-    onFinish: onAnswer,
     onError: (err: Error) => {
       console.error("[ChatPanel] error:", err);
     },
@@ -147,8 +144,7 @@ export default function ChatPanel({ open, onClose, onAnswer, onHistoryChange }: 
   // Persist messages to localStorage whenever they change
   useEffect(() => {
     if (messages.length > 0) saveChatHistory(messages);
-    onHistoryChange(messages.length > 0);
-  }, [messages, onHistoryChange]);
+  }, [messages]);
 
   // Clear chat helper (exposed via a "Nueva conversación" button)
   const clearChat = useCallback(() => {

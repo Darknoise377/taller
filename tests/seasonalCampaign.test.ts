@@ -42,6 +42,17 @@ test('la campaña respeta fechas inclusivas, apagado y configuración anterior',
   assert.equal(campaignInSeason(DEFAULT_SEASONAL_CAMPAIGN, '2026-12-25'), true);
 });
 
+// The store had Christmas on without a last day: in March it would still have the lights on.
+test('sin último día, la Navidad se apaga sola después de Reyes y vuelve en noviembre', () => {
+  const shown = (day: string, campaign: Partial<SeasonalCampaignConfig> = {}) => campaignInSeason({ ...DEFAULT_SEASONAL_CAMPAIGN, ...campaign }, day);
+  assert.deepEqual(['2027-01-06', '2027-01-07', '2027-10-31', '2027-11-01'].map((day) => shown(day)), [true, false, false, true]);
+  assert.equal(shown('2027-01-31', { endsOn: '2027-01-31' }), true, 'el día que eligió la tienda manda');
+  assert.equal(shown('2027-06-01', { key: 'halloween' }), true, 'las otras campañas siguen hasta que alguien las apague');
+  const lastDay = page({}, '2027-01-06');
+  assert.equal(firstPaint(lastDay, '2027-01-07T04:59:59Z'), 'navidad');
+  assert.equal(firstPaint(lastDay, '2027-01-07T05:00:00Z'), 'none');
+});
+
 test('la configuración admite fechas abiertas y rechaza fechas imposibles o invertidas', () => {
   assert.ok(validCampaignDates(DEFAULT_SEASONAL_CAMPAIGN));
   assert.ok(validCampaignDates({ ...DEFAULT_SEASONAL_CAMPAIGN, endsOn: '2028-02-29' }));

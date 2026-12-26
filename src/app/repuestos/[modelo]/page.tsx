@@ -1,14 +1,15 @@
 import type { Metadata } from 'next';
-import Form from 'next/form';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import PartsIndex from './PartsIndex';
 import { ProductCard } from '@/components/ProductCard';
 import { getProductCategoryLabel } from '@/constants/productCategories';
+import { readableName } from '@/lib/catalog/partName';
 import { SITE_NAME } from '@/lib/seo/brand';
 import { sharePicture } from '@/lib/seo/share';
 import { getModelParts, getModelsForHome } from '@/lib/seo/queries';
 import { getBaseUrl } from '@/lib/site';
+import { whatsapp } from '@/lib/store/contact';
 
 export const revalidate = 600;
 
@@ -75,7 +76,7 @@ export default async function ModelPage({ params }: PageProps) {
         '@type': 'ListItem',
         position: index + 1,
         url: `${baseUrl}/products/${product.slug ?? product.id}`,
-        name: product.name,
+        name: readableName(product.name),
       })),
     },
   };
@@ -86,32 +87,15 @@ export default async function ModelPage({ params }: PageProps) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd).replace(/</g, '\\u003c') }}
       />
-      <header className="bg-gradient-to-br from-[#050F2C] via-[#0A2A66] to-[#0d3580] py-6 md:py-10">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <h1 className="text-balance text-3xl font-black tracking-tight text-white md:text-5xl">Repuestos para {name}</h1>
-          <p className="mt-2 text-sm text-[#C8DCEF] md:text-base">
+      <div className="bg-white text-slate-900 dark:bg-[#070617] dark:text-slate-100">
+        <div className="mx-auto max-w-7xl px-4 pb-4 pt-6 sm:px-6 md:pt-8 lg:px-8">
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#0A2A66] dark:text-white md:text-3xl">
+            Repuestos para <span className="plate">{name}</span>
+          </h1>
+          <p className="mt-2 text-slate-600 dark:text-slate-400">
             {count} {count === 1 ? 'repuesto' : 'repuestos'}, con envío a toda Colombia.
           </p>
-          <Form action="/products" className="mt-5 flex max-w-xl gap-2">
-            <input type="hidden" name="model" value={name} />
-            <input
-              type="search"
-              name="q"
-              aria-label={`Buscar repuestos para ${name}`}
-              placeholder="Busca tu repuesto"
-              className="min-h-[48px] min-w-0 flex-1 rounded-xl bg-white px-3 text-base text-slate-900 placeholder:text-slate-500 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#5B9BD5] sm:px-4"
-            />
-            <button
-              type="submit"
-              className="min-h-[48px] rounded-xl bg-[#D6B46A] px-4 font-bold text-[#07122E] transition-colors hover:bg-[#E3C684] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#5B9BD5] sm:px-5"
-            >
-              Buscar
-            </button>
-          </Form>
         </div>
-      </header>
-
-      <div className="bg-gray-50 dark:bg-[#070617]">
         <PartsIndex
           shelves={shelves.map(({ category, products }) => ({ id: category, label: getProductCategoryLabel(category), count: products.length }))}
         />
@@ -146,7 +130,7 @@ export default async function ModelPage({ params }: PageProps) {
               <h2 className="text-lg font-bold text-[#0A2A66] dark:text-slate-100">¿No ves el repuesto que buscas?</h2>
               <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Escríbenos por WhatsApp y te ayudamos a encontrarlo.</p>
               <a
-                href={`https://wa.me/573015271104?text=${encodeURIComponent(`Hola, tengo una ${name} y busco este repuesto: `)}`}
+                href={whatsapp(`Hola, tengo una ${name} y busco este repuesto: `)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="mt-4 inline-flex min-h-[44px] items-center rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-emerald-800"

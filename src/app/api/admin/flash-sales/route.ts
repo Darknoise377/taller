@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { prisma } from '@/lib/prisma';
 import { verifyAdminToken } from '@/lib/auth';
 import { COOKIE_NAME } from '@/config/admin';
+import { refreshStorefront } from '@/lib/store/refreshStorefront';
 
 async function requireAdmin() {
   const cookieStore = await cookies();
@@ -125,6 +126,7 @@ export async function POST(req: Request) {
       },
     });
 
+    refreshStorefront();
     return NextResponse.json(sale);
   } catch (err) {
     console.error('Error creating flash sale:', err);

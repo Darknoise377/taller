@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCustomerAuth } from "@/context/CustomerAuthContext";
 import { useCsrf } from "@/hooks/useCsrf";
+import { TEXT_LINK } from "@/components/InfoPage";
 
 export default function LoginPage() {
   const { setUser } = useCustomerAuth();
@@ -37,7 +38,9 @@ export default function LoginPage() {
 
       if (data.user) {
         setUser({ id: data.user.id, email: data.user.email, name: data.user.name });
-        router.push("/cuenta/pedidos");
+        // Whoever came from a part goes back to it. Any other address is ignored.
+        const back = new URLSearchParams(window.location.search).get("redirect") ?? "";
+        router.push(/^\/products\/[\w-]+$/.test(back) ? back : "/cuenta/pedidos");
       }
     } catch {
       setError("Error de conexión. Intenta nuevamente.");
@@ -67,7 +70,7 @@ export default function LoginPage() {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label htmlFor="email" className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-                Email
+                Correo
               </label>
               <input
                 id="email"
@@ -76,7 +79,7 @@ export default function LoginPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#0A2A66]"
+                className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 text-base focus:outline-none focus:ring-2 focus:ring-[#0A2A66]"
               />
             </div>
 
@@ -96,7 +99,7 @@ export default function LoginPage() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#0A2A66]"
+                className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 text-base focus:outline-none focus:ring-2 focus:ring-[#0A2A66]"
               />
             </div>
 
@@ -116,6 +119,11 @@ export default function LoginPage() {
             </Link>
           </p>
         </div>
+        <p className="mt-6 px-2 text-center text-slate-700 dark:text-slate-300">
+          Para comprar no necesitas cuenta. Sin ella también puedes{" "}
+          <Link href="/seguimiento" className={TEXT_LINK}>rastrear tu pedido</Link> y{" "}
+          <Link href="/favoritos" className={TEXT_LINK}>ver tus favoritos</Link>.
+        </p>
       </div>
     </div>
   );

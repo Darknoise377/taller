@@ -6,13 +6,11 @@ import { Combo, ComboCartItem } from './combo';
 /**
  * @interface CartItem
  * @description Define la estructura de un ítem dentro del carrito de compras.
- * Incluye la información del producto, la cantidad y las variaciones seleccionadas.
+ * Cada producto ocupa una sola línea.
  */
 export interface CartItem {
   product: Product;       // Producto completo
   quantity: number;       // Cantidad de este producto en el carrito
-  selectedSize?: string;  // Talla seleccionada (opcional)
-  selectedColor?: string; // Color seleccionado (opcional)
 }
 
 /**
@@ -23,37 +21,21 @@ export interface CartContextType {
   items: CartItem[];      // Ítems en el carrito
   totalItems: number;     // Total de ítems (suma cantidades)
   cartTotal: number;      // Total monetario
-  CartNotification: React.ReactNode;
 
   // 🛒 Funciones para manipular el carrito
-  addToCart: (
-    product: Product,
-    quantity: number,
-    selectedSize?: string,
-    selectedColor?: string
-  ) => void;
-
-  removeItem: (
-    productId: string,
-    selectedSize?: string,
-    selectedColor?: string
-  ) => void;
-
-  updateItemQuantity: (
-    productId: string,
-    newQuantity: number,
-    selectedSize?: string,
-    selectedColor?: string
-  ) => void;
+  addToCart: (product: Product, quantity?: number) => void; // Añade y abre el carrito
+  updateItemQuantity: (productId: string, quantity: number) => void; // Con 0 sale del carrito
 
   clearCart: () => void;
 
   // 🎁 Combos en el carrito
   comboItems: ComboCartItem[];
   comboTotal: number;
-  addComboToCart: (combo: Combo, quantity?: number) => void;
-  removeComboFromCart: (comboId: string) => void;
-  updateComboQuantity: (comboId: string, newQuantity: number) => void;
+  addComboToCart: (combo: Combo) => void; // Añade y abre el carrito
+  updateComboQuantity: (comboId: string, quantity: number) => void; // Con 0 sale del carrito
+
+  // 🔄 Toma los precios y las unidades de ahora, y dice qué cambió
+  refreshCart: () => Promise<string[]>;
 
   // 📦 Control modal
   isCartModalOpen: boolean;

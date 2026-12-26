@@ -9,10 +9,12 @@ import { Toaster } from 'sonner';
 import { ThemeProvider } from "./theme-provider";
 import { getBaseUrl, getBaseUrlAsUrl } from "@/lib/site";
 import { SITE_NAME, SITE_DESCRIPTION, SITE_KEYWORDS } from "@/lib/seo/brand";
+import { organizationJsonLd } from "@/lib/seo/organization";
 import { STORE_PICTURE } from "@/lib/seo/share";
 import { DEFAULT_SHIPPING_CONFIG, colombiaDay } from "@/config/shippingRates";
+import { getOffersForPage } from "@/lib/store/getActiveOffers";
 import { getShippingConfig } from "@/lib/store/getShippingConfig";
-import { getStoreCategories } from "@/lib/store/getStoreCategories";
+import { getStoreMenu } from "@/lib/store/getStoreMenu";
 
 // Every page knows the day it was written: none may keep a finished campaign for long.
 export const revalidate = 3600;
@@ -21,48 +23,6 @@ const inter = Inter({ subsets: ["latin"], display: "swap" });
 
 const metadataBase = getBaseUrlAsUrl();
 const baseUrl = getBaseUrl();
-
-const organizationJsonLd = {
-  "@context": "https://schema.org",
-  "@type": "AutoRepair",
-  name: SITE_NAME,
-  url: baseUrl,
-  logo: `${baseUrl}/logo.png`,
-  image: `${baseUrl}/logo.png`,
-  description: "Taller especializado en motos y almacén de repuestos originales y genéricos. Servicio técnico, mantenimiento y venta de partes para todas las marcas.",
-  address: {
-    "@type": "PostalAddress",
-    streetAddress: "Calle 27 #14-29",
-    addressLocality: "La Ceja",
-    addressRegion: "Antioquia",
-    addressCountry: "CO",
-  },
-  geo: {
-    "@type": "GeoCoordinates",
-    latitude: 6.0333,
-    longitude: -75.4333,
-  },
-  contactPoint: [
-    {
-      "@type": "ContactPoint",
-      telephone: "+57-301-527-1104",
-      contactType: "customer service",
-      areaServed: "CO",
-      availableLanguage: ["es"],
-    },
-  ],
-  openingHoursSpecification: [
-    {
-      "@type": "OpeningHoursSpecification",
-      dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
-      opens: "08:00",
-      closes: "18:00",
-    },
-  ],
-  sameAs: ["https://www.facebook.com/AlmacenyTallerAYR/", "https://www.instagram.com/motoservicioayr/"],
-  priceRange: "$$",
-  hasMap: "https://www.google.com/maps/search/?api=1&query=Calle+27+%2314-29+La+Ceja+Antioquia+Colombia",
-};
 
 const websiteJsonLd = {
   "@context": "https://schema.org",
@@ -120,12 +80,13 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const [shipping, categories] = await Promise.all([
+  const [shipping, menu, offers] = await Promise.all([
     getShippingConfig().catch((error) => {
       console.error("Error loading store settings:", error);
       return DEFAULT_SHIPPING_CONFIG;
     }),
-    getStoreCategories(),
+    getStoreMenu(),
+    getOffersForPage(),
   ]);
 
 return (
@@ -152,7 +113,7 @@ return (
             type="application/ld+json"
             dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }}
           />
-          <RouteShell shipping={shipping} categories={categories} today={colombiaDay()}>{children}</RouteShell>
+          <RouteShell shipping={shipping} menu={menu} offers={offers} today={colombiaDay()}>{children}</RouteShell>
           <Toaster position="top-center" richColors closeButton />
           {process.env.NODE_ENV === 'production' && <SpeedInsights />}
           {process.env.NODE_ENV === 'production' && <Analytics />}

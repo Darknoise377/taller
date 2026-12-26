@@ -147,7 +147,6 @@ export default function ProductFormModal({
   const [price, setPrice] = useState<number>(0);
   const [cost, setCost] = useState<number>(0);
   const [stock, setStock] = useState<number>(0);
-  const [currency, setCurrency] = useState<'COP' | 'USD' | 'EUR'>('COP');
 
   // Tags and Lists
   const [sizes, setSizes] = useState<string[]>([]);
@@ -218,7 +217,6 @@ export default function ProductFormModal({
       setPrice(Number(product.price) || 0);
       setCost(Number((product as unknown as { cost?: number }).cost) || 0);
       setStock(product.stock ?? 0);
-      setCurrency(product.currency || 'COP');
 
       setSizes(Array.isArray(product.sizes) ? product.sizes : []);
       setColors(Array.isArray(product.colors) ? product.colors : []);
@@ -243,7 +241,6 @@ export default function ProductFormModal({
       setPrice(0);
       setCost(0);
       setStock(1);
-      setCurrency('COP');
       setSizes([]);
       setColors([]);
       setTags([]);
@@ -561,7 +558,7 @@ export default function ProductFormModal({
       price: Number(price),
       cost: cost > 0 ? Number(cost) : undefined,
       stock: Number(stock ?? 0),
-      currency,
+      currency: 'COP',
       images,
       imageUrl: images[0] || undefined,
       videoUrl: videoUrl.trim() || null,

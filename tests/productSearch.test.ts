@@ -44,6 +44,12 @@ test('la moto y el aceite se encuentran como estén escritos', () => {
   assert.equal(searchProducts(catalogue, 'pulsar n200').exact, false, 'la N200 es otra moto');
 });
 
+// 72 parts keep the motorcycles they fit in a list that the search did not read: «RS200» found 3 parts of 7.
+test('se encuentra por las motos a las que sirve, aunque el nombre no las diga', () => {
+  const clutch = { id: 'clutch', name: 'INTERRUPTOR DE CLUTCH PARA DOMINAR 250 / 400', sizes: ['Dominar 400', 'Pulsar RS200'], category: 'electrico' };
+  assert.deepEqual(searchProducts([...catalogue, clutch], 'pulsar rs200'), { exact: true, items: [clutch] });
+});
+
 test('sirven el singular, el plural y el género', () => {
   assert.deepEqual(ids('cilindros'), ['cilindro']);
   assert.deepEqual(ids('termostatos'), ['termostato']);

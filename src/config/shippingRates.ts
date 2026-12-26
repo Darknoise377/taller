@@ -37,10 +37,12 @@ export function colombiaDay(now = Date.now()) {
   return new Date(now - 5 * 3600000).toISOString().slice(0, 10);
 }
 
-/** Inclusive commercial dates, evaluated in Colombian local time. */
+/** Inclusive commercial dates, evaluated in Colombian local time. Without a last day, Christmas goes from November until 6 January. */
 export function campaignInSeason(campaign: SeasonalCampaignConfig, today: string) {
-  return campaign.enabled && (!campaign.startsOn || today >= campaign.startsOn)
-    && (!campaign.endsOn || today <= campaign.endsOn);
+  if (!campaign.enabled || (campaign.startsOn && today < campaign.startsOn)) return false;
+  if (campaign.endsOn) return today <= campaign.endsOn;
+  const day = today.slice(5);
+  return campaign.key !== "navidad" || day <= "01-06" || day >= "11-01";
 }
 
 export function validCampaignDates(campaign: SeasonalCampaignConfig) {

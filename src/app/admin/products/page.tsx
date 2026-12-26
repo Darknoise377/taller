@@ -697,7 +697,7 @@ useEffect(() => {
           return (
             <div>
               <span style={{ fontWeight: 700, color: '#0f172a', fontSize: '13px' }}>
-                {formatCurrency(price, record.currency ?? 'COP')}
+                {formatCurrency(price)}
               </span>
               {cost && margin !== null ? (
                 <div style={{ fontSize: 10, color: margin >= 30 ? '#16a34a' : '#d97706', marginTop: 2 }}>

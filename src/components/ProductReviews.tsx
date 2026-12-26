@@ -1,299 +1,126 @@
-"use client";
+'use client';
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import { StarIcon } from "@heroicons/react/24/solid";
-import { StarIcon as StarOutlineIcon } from "@heroicons/react/24/outline";
-import { CheckBadgeIcon } from "@heroicons/react/24/solid";
-import { useCustomerAuth } from "@/context/CustomerAuthContext";
+import { useEffect, useState, type FormEvent } from 'react';
+import Link from 'next/link';
+import { CheckBadgeIcon, StarIcon } from '@heroicons/react/24/solid';
+import { useCustomerAuth } from '@/context/CustomerAuthContext';
 
-type Review = {
+export interface ProductReview {
   id: number;
   rating: number;
   comment: string | null;
   author: string;
-  createdAt: string;
+  createdAt: Date;
   verifiedPurchase: boolean;
-};
-
-type ReviewStats = {
-  average: number;
-  count: number;
-};
-
-type ProductReviewsProps = {
-  productId: string;
-};
-
-function StarRating({
-  rating,
-  onSelect,
-  size = "w-5 h-5",
-}: {
-  rating: number;
-  onSelect?: (value: number) => void;
-  size?: string;
-}) {
-  return (
-    <div className="flex items-center gap-0.5">
-      {[1, 2, 3, 4, 5].map((star) =>
-        star <= rating ? (
-          <StarIcon
-            key={star}
-            className={`${size} text-amber-400 ${onSelect ? "cursor-pointer" : ""}`}
-            onClick={() => onSelect?.(star)}
-          />
-        ) : (
-          <StarOutlineIcon
-            key={star}
-            className={`${size} text-amber-400 ${onSelect ? "cursor-pointer" : ""}`}
-            onClick={() => onSelect?.(star)}
-          />
-        )
-      )}
-    </div>
-  );
 }
 
-function formatTimeAgo(dateStr: string) {
-  const diffMs = Date.now() - new Date(dateStr).getTime();
-  const days = Math.floor(diffMs / 86400000);
-  if (days <= 0) return "Hoy";
-  if (days === 1) return "Ayer";
-  if (days < 30) return `Hace ${days} dias`;
-  if (days < 365) return `Hace ${Math.floor(days / 30)} meses`;
-  return `Hace ${Math.floor(days / 365)} anos`;
-}
+const STARS = [1, 2, 3, 4, 5];
+const day = (date: Date) => new Date(date).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/Bogota' });
+const star = (on: boolean) => on ? 'text-amber-500' : 'text-slate-300 dark:text-slate-600';
 
-export default function ProductReviews({ productId }: ProductReviewsProps) {
+/** What the buyers of a part say. Only who bought it can write, and without reviews it takes one line. */
+export default function ProductReviews({ productId, address, reviews }: { productId: string; address: string; reviews: ProductReview[] }) {
   const { user } = useCustomerAuth();
-
-  const [reviews, setReviews] = useState<Review[]>([]);
-  const [stats, setStats] = useState<ReviewStats>({ average: 0, count: 0 });
-  const [isPurchaser, setIsPurchaser] = useState<boolean | null>(null);
-  const [checkingPurchase, setCheckingPurchase] = useState(false);
-  const [showForm, setShowForm] = useState(false);
+  const [bought, setBought] = useState(false);
+  const [writing, setWriting] = useState(false);
   const [rating, setRating] = useState(5);
-  const [comment, setComment] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
-  const [error, setError] = useState("");
+  const [comment, setComment] = useState('');
+  const [sending, setSending] = useState(false);
+  const [thanks, setThanks] = useState('');
+  const [error, setError] = useState('');
 
-  const fetchReviews = useCallback(async () => {
-    try {
-      const res = await fetch(`/api/reviews?productId=${encodeURIComponent(productId)}`, {
-        cache: "no-store",
-      });
-      if (!res.ok) return;
-      const data = await res.json();
-      setReviews(Array.isArray(data?.reviews) ? data.reviews : []);
-      setStats({
-        average: Number(data?.stats?.average ?? 0),
-        count: Number(data?.stats?.count ?? 0),
-      });
-    } catch {
-      // Silent fail
-    }
-  }, [productId]);
-
-  // Check if the logged-in customer has purchased this product
   useEffect(() => {
-    if (!user) {
-      setIsPurchaser(null);
-      return;
-    }
-    setCheckingPurchase(true);
+    if (!user) return;
+    let current = true;
     fetch(`/api/cuenta/verificar-compra?productId=${encodeURIComponent(productId)}`)
-      .then((r) => r.json())
-      .then((data) => {
-        setIsPurchaser(!!data?.purchased);
-      })
-      .catch(() => {
-        setIsPurchaser(false);
-      })
-      .finally(() => {
-        setCheckingPurchase(false);
-      });
+      .then((response) => response.json())
+      .then((data) => { if (current) setBought(Boolean(data?.purchased)); })
+      .catch(() => { /* Without the answer nobody is invited to write: the server would check it again anyway. */ });
+    return () => { current = false; };
   }, [user, productId]);
 
-  useEffect(() => {
-    fetchReviews();
-  }, [fetchReviews]);
-
-  const roundedAvg = useMemo(() => Math.round(stats.average), [stats.average]);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-    setSubmitting(true);
-
+  const send = async (event: FormEvent) => {
+    event.preventDefault();
+    setError('');
+    setSending(true);
     try {
-      const res = await fetch("/api/reviews", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          productId,
-          rating,
-          comment,
-        }),
+      const response = await fetch('/api/reviews', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ productId, rating, comment }),
       });
-
-      const data = await res.json().catch(() => ({}));
-
-      if (!res.ok) {
-        setError(String(data?.error || "No se pudo enviar la resena."));
-        return;
-      }
-
-      setSubmitted(true);
-      setShowForm(false);
-      setRating(5);
-      setComment("");
-      fetchReviews();
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) return setError(data?.error || 'No pudimos guardar tu reseña. Inténtalo otra vez.');
+      setThanks(data?.message || 'Gracias por tu reseña.');
+      setWriting(false);
     } catch {
-      setError("Error de conexion. Intenta nuevamente.");
+      setError('No hay conexión. Inténtalo otra vez.');
     } finally {
-      setSubmitting(false);
+      setSending(false);
     }
   };
 
-  // --- Write-review CTA logic ---
-  function ReviewCTA() {
-    if (submitted) return null;
-
-    if (!user) {
-      return (
-        <Link
-          href={`/cuenta/login?redirect=/products/${encodeURIComponent(productId)}`}
-          className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white rounded-xl bg-gradient-to-r from-[#0A2A66] to-[#2E5FA7] hover:opacity-90"
-        >
-          Iniciar sesion para opinar
-        </Link>
-      );
-    }
-
-    if (checkingPurchase) {
-      return (
-        <div className="text-sm text-slate-500 dark:text-slate-400">Verificando compra...</div>
-      );
-    }
-
-    if (isPurchaser === false) {
-      return (
-        <p className="text-sm text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800/50 rounded-xl px-4 py-3">
-          Solo quienes han comprado este producto pueden dejar una resena.
-        </p>
-      );
-    }
-
-    if (isPurchaser === true && !showForm) {
-      return (
-        <button
-          type="button"
-          onClick={() => setShowForm(true)}
-          className="w-full sm:w-auto px-5 py-2.5 text-sm font-semibold text-white rounded-xl bg-gradient-to-r from-[#0A2A66] to-[#2E5FA7] hover:opacity-90"
-        >
-          Escribir resena
-        </button>
-      );
-    }
-
-    return null;
-  }
+  const invitation = thanks || writing || (user && !bought) ? null : (
+    <p className="text-sm text-slate-600 dark:text-slate-400">
+      ¿Ya lo compraste?{' '}
+      {user
+        ? <button type="button" onClick={() => setWriting(true)} className="py-2 font-semibold text-[#2E5FA7] underline dark:text-[#8FB6EA]">Escribe tu reseña</button>
+        : <Link href={`/cuenta/login?redirect=${encodeURIComponent(address)}`} className="inline-block py-2 font-semibold text-[#2E5FA7] underline dark:text-[#8FB6EA]">Entra a tu cuenta y cuéntanos cómo te fue</Link>}
+    </p>
+  );
 
   return (
-    <section className="mt-14 sm:mt-16">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-        <div>
-          <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100">Reseñas</h2>
-          {stats.count > 0 ? (
-            <div className="flex items-center gap-2 mt-2">
-              <StarRating rating={roundedAvg} />
-              <span className="text-sm text-slate-600 dark:text-slate-300">
-                {stats.average.toFixed(1)} ({stats.count} {stats.count === 1 ? "reseña" : "reseñas"})
-              </span>
-            </div>
-          ) : (
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Aún no hay reseñas para este producto.</p>
-          )}
-        </div>
-
-        <ReviewCTA />
-      </div>
-
-      {submitted && (
-        <div className="mb-6 p-3 rounded-xl border border-green-200 bg-green-50 text-green-800 text-sm">
-          Gracias. Tu resena fue publicada correctamente.
-        </div>
+    <section id="resenas" aria-label="Reseñas" className="mt-14 scroll-mt-28">
+      {reviews.length > 0 && (
+        <>
+          <h2 className="text-xl font-bold text-[#0A2A66] dark:text-white">Reseñas</h2>
+          <ul className="mt-2 divide-y divide-slate-200 dark:divide-slate-800">
+            {reviews.map((review) => (
+              <li key={review.id} className="py-4">
+                <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                  <span role="img" aria-label={`${review.rating} de 5`} className="flex">
+                    {STARS.map((value) => <StarIcon key={value} aria-hidden="true" className={`size-4 ${star(value <= review.rating)}`} />)}
+                  </span>
+                  <strong>{review.author}</strong>
+                  {review.verifiedPurchase && (
+                    <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
+                      <CheckBadgeIcon aria-hidden="true" className="size-4" /> Compra verificada
+                    </span>
+                  )}
+                  <span className="text-slate-600 dark:text-slate-400">{day(review.createdAt)}</span>
+                </p>
+                {review.comment && <p className="mt-1.5 max-w-[70ch] leading-relaxed text-slate-700 dark:text-slate-300">{review.comment}</p>}
+              </li>
+            ))}
+          </ul>
+        </>
       )}
 
-      {showForm && isPurchaser && (
-        <form onSubmit={handleSubmit} className="mb-6 p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/60 space-y-4">
-          <div className="flex items-center gap-2 text-sm text-green-700 dark:text-green-400 font-medium">
-            <CheckBadgeIcon className="w-5 h-5" />
-            Resena de compra verificada
-          </div>
+      {invitation}
+      {thanks && <p role="status" className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">{thanks}</p>}
 
-          <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Calificacion</label>
-            <StarRating rating={rating} onSelect={setRating} size="w-7 h-7" />
-          </div>
-
-          <textarea
-            value={comment}
-            onChange={(e) => setComment(e.target.value)}
-            maxLength={500}
-            rows={3}
-            placeholder="Tu comentario (opcional)"
-            className="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0b0a1f] text-slate-900 dark:text-slate-100 resize-none"
-          />
-
-          {error && <p className="text-sm text-red-600">{error}</p>}
-
-          <div className="flex flex-col sm:flex-row gap-2">
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full sm:w-auto px-5 py-2.5 text-sm font-semibold text-white rounded-xl bg-gradient-to-r from-[#0A2A66] to-[#2E5FA7] hover:opacity-90 disabled:opacity-60"
-            >
-              {submitting ? "Enviando..." : "Publicar"}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowForm(false)}
-              className="w-full sm:w-auto px-5 py-2.5 text-sm font-medium text-slate-600 dark:text-slate-300"
-            >
-              Cancelar
-            </button>
+      {writing && (
+        <form onSubmit={send} className="mt-3 max-w-xl space-y-4 rounded-2xl border border-slate-200 p-4 dark:border-slate-700">
+          <fieldset>
+            <legend className="text-sm font-semibold">¿Cuántas estrellas le das?</legend>
+            <div className="mt-1 flex">
+              {STARS.map((value) => (
+                <button key={value} type="button" aria-label={value === 1 ? '1 estrella' : `${value} estrellas`} aria-pressed={value === rating} onClick={() => setRating(value)} className="grid size-11 place-items-center">
+                  <StarIcon aria-hidden="true" className={`size-7 ${star(value <= rating)}`} />
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <label className="block text-sm font-semibold">
+            Tu comentario, si quieres
+            <textarea value={comment} onChange={(event) => setComment(event.target.value)} maxLength={500} rows={3} className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base font-normal dark:border-slate-600 dark:bg-slate-900" />
+          </label>
+          {error && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{error}</p>}
+          <div className="flex gap-3">
+            <button type="submit" disabled={sending} className="min-h-11 rounded-xl bg-[#0A2A66] px-5 font-bold text-white transition hover:bg-[#123a85] disabled:opacity-60 dark:bg-[#2E5FA7]">{sending ? 'Publicando…' : 'Publicar reseña'}</button>
+            <button type="button" onClick={() => setWriting(false)} className="min-h-11 px-3 font-semibold text-slate-600 dark:text-slate-300">Cancelar</button>
           </div>
         </form>
-      )}
-
-      {reviews.length > 0 && (
-        <div className="space-y-4">
-          {reviews.map((review) => (
-            <article key={review.id} className="p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/40">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <p className="font-semibold text-slate-900 dark:text-slate-100 text-sm">{review.author}</p>
-                    {review.verifiedPurchase && (
-                      <span className="inline-flex items-center gap-1 text-xs font-medium text-green-700 dark:text-green-400 bg-green-100 dark:bg-green-900/30 px-2 py-0.5 rounded-full">
-                        <CheckBadgeIcon className="w-3.5 h-3.5" />
-                        Compra verificada
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">{formatTimeAgo(review.createdAt)}</p>
-                </div>
-                <StarRating rating={review.rating} size="w-4 h-4" />
-              </div>
-              {review.comment && (
-                <p className="mt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{review.comment}</p>
-              )}
-            </article>
-          ))}
-        </div>
       )}
     </section>
   );

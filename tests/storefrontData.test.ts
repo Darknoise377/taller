@@ -3,30 +3,41 @@ import assert from 'node:assert/strict';
 import { catalogHref } from '../src/constants/productCategories';
 
 const row = {
-  id: 'p1', name: 'Filtro', description: 'Para moto', price: 25_000, currency: 'COP', imageUrl: null, images: [], category: 'motor',
-  sizes: [], colors: [], stock: 3, slug: 'filtro', createdAt: new Date(0), updatedAt: new Date(0),
+  id: 'p1', name: 'Filtro', description: 'Para moto', price: 25_000, currency: 'COP', imageUrl: null, images: ['/1.jpg', '/2.jpg'], category: 'motor',
+  brand: 'BAJAJ', sizes: [], colors: [], stock: 3, slug: 'filtro', createdAt: new Date(0), updatedAt: new Date(0),
 };
 let failures = 0;
 let calls = 0;
-Object.assign(globalThis, { prisma: { product: { findMany: async () => {
-  calls++;
-  if (failures-- > 0) throw new Error('la base no responde');
-  return [row];
-} } } });
+Object.assign(globalThis, { prisma: {
+  product: { findMany: async () => {
+    calls++;
+    if (failures-- > 0) throw new Error('la base no responde');
+    return [row];
+  } },
+  pageView: { groupBy: async () => [] },
+} });
 
 test('una falla momentánea de la base no deja la portada sin productos', async (t) => {
   t.mock.method(console, 'error', () => {});
-  const { getFeaturedProductsForHome } = await import('../src/lib/seo/queries');
+  const { getMostSeenForHome } = await import('../src/lib/seo/queries');
   failures = 2; calls = 0;
-  assert.deepEqual((await getFeaturedProductsForHome()).map(product => product.slug), ['filtro']);
+  assert.deepEqual((await getMostSeenForHome()).map(product => product.slug), ['filtro']);
   assert.equal(calls, 3);
+});
+
+// The maker was read and never arrived, and each card carried the whole description and every photo.
+test('cada tarjeta recibe la marca y una foto, sin la descripción', async () => {
+  const { getMostSeenForHome } = await import('../src/lib/seo/queries');
+  failures = 0;
+  const [card] = await getMostSeenForHome();
+  assert.deepEqual([card.brand, card.images, card.description], ['BAJAJ', ['/1.jpg'], undefined]);
 });
 
 test('si la base sigue caída, avisa en vez de guardar una página vacía', async (t) => {
   t.mock.method(console, 'error', () => {});
-  const { getFeaturedProductsForHome } = await import('../src/lib/seo/queries');
+  const { getMostSeenForHome } = await import('../src/lib/seo/queries');
   failures = Infinity;
-  await assert.rejects(getFeaturedProductsForHome(), /la base no responde/);
+  await assert.rejects(getMostSeenForHome(), /la base no responde/);
 });
 
 test('un teléfono sin URLSearchParams.size (iOS 16 o anterior) también conserva los filtros', (t) => {

@@ -1,11 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import * as React from 'react';
 import { renderToString } from 'react-dom/server';
 // Loaded here and not with import(): on Node 20 that gives a second copy, and the page would not see what this one provides.
 import { CartProvider } from '../src/context/CartContext';
-import { searchProducts } from '../src/lib/search/productSearch';
 
 // The test runner compiles JSX to React.createElement, so React must be reachable from the components.
 Object.assign(globalThis, { React });
@@ -23,7 +21,7 @@ const shelf = [
   part('farola', 'Farola Pulsar NS160', 'iluminacion', '/farola.jpg'),
   { ...part('guaya', 'Guaya de clutch Pulsar 180', 'accesorios'), imageUrl: '' },
   part('pedal', 'Pedal de cambios Pulsar 180', 'accesorios', '/pedal.jpg'),
-  part('bomba', 'Bomba de aceite Boxer CT', 'motor'),
+  part('bomba', 'BOMBA DE ACEITE BOXER CT', 'motor'),
 ];
 let down = false;
 Object.assign(globalThis, { prisma: {
@@ -33,11 +31,6 @@ Object.assign(globalThis, { prisma: {
   } },
   combo: { findMany: async () => [] },
 } });
-
-/** What the catalogue finds when somebody opens each search link of the page. */
-const searches = (html: string) => [...html.matchAll(/href="\/products\?q=([^"]+)"/g)]
-  .map(([, query]) => decodeURIComponent(query))
-  .map(query => ({ query, ...searchProducts(shelf, query) }));
 
 /** The page of a motorcycle, as the server writes it. */
 const open = async (modelo: string) => {
@@ -62,17 +55,16 @@ test('la portada enseña las motos que tienen repuestos, con una foto distinta m
 
 test('cada moto de la portada abre una página con los repuestos que anuncia', async () => {
   const { getModelsForHome } = await import('../src/lib/seo/queries');
-  const { default: ModelsStrip } = await import('../src/components/home/ModelsStrip');
-  const html = renderToString(createElement(ModelsStrip, { models: await getModelsForHome() }));
+  const { default: Hero } = await import('../src/components/home/Hero');
+  const html = renderToString(createElement(Hero, { models: await getModelsForHome() }));
   const announced = [...html.replace(/<[^>]*>/g, ' ').matchAll(/(\d+)\s+repuestos?\b/g)].map(([, count]) => Number(count));
   assert.deepEqual(models(html), ['pulsar-ns200', 'pulsar-180', 'dominar', 'boxer', 'pulsar-ns160']);
   assert.deepEqual(await Promise.all(models(html).map(async modelo => parts(await open(modelo)).length)), announced);
-  assert.equal(renderToString(createElement(ModelsStrip, { models: [] })), '');
 });
 
 test('la página de una moto junta los repuestos por tipo y deja los agotados al final', async () => {
   const html = await open('pulsar-ns200');
-  assert.match(html, /<h1[^>]*>Repuestos para (<!-- -->)?Pulsar NS200<\/h1>/);
+  assert.equal(html.match(/<h1[^>]*>([^]*?)<\/h1>/)?.[1].replace(/<[^>]*>/g, ''), 'Repuestos para Pulsar NS200');
   assert.deepEqual(parts(html), ['relay', 'bobina', 'filtro']);
   const index = [...html.matchAll(/href="#([^"]+)"[^>]*>([^<]+)/g)].map(([, id, label]) => [id, label.trim()]);
   assert.deepEqual(index, [['electrico', 'Sistema eléctrico'], ['filtros', 'Filtros']]);
@@ -83,12 +75,16 @@ test('la página de una moto junta los repuestos por tipo y deja los agotados al
   assert.match(text, /Pulsar 180 2/);
 });
 
-test('quien no ve su repuesto lo busca para su moto, pregunta por WhatsApp o mira otra moto', async () => {
+test('quien no ve su repuesto pregunta por WhatsApp o mira otra moto', async () => {
   const html = await open('boxer');
-  assert.match(html, /<form[^>]* action="\/products"/);
-  assert.match(html, /name="model" value="Boxer"/);
+  // The store already has its search box over every page: two together made the visitor choose.
+  assert.doesNotMatch(html, /<form/);
   assert.match(html, /wa\.me\/573015271104\?text=[^"]*Boxer/);
   assert.deepEqual(models(html), ['pulsar-ns200', 'pulsar-180', 'dominar', 'pulsar-ns160']);
+  // Google reads the names written as the visitor sees them.
+  assert.match(html, /"name":"Bomba de aceite Boxer CT"/);
+  // The store has one <header>: Christmas dresses every one of them as the top menu.
+  assert.doesNotMatch(html, /<header/);
 });
 
 test('una moto sin repuestos, o que la tienda no trabaja, no tiene página', async () => {
@@ -118,19 +114,4 @@ test('Google puede entrar a las páginas de las motos y las encuentra en el mapa
   assert.deepEqual(listed, ['/repuestos/pulsar-ns200', '/repuestos/pulsar-180', '/repuestos/dominar', '/repuestos/boxer', '/repuestos/pulsar-ns160']);
   const closed = [robots().rules].flat().flatMap(({ disallow }) => disallow ?? []);
   assert.deepEqual(listed.filter(path => closed.some(start => path.startsWith(start))), []);
-});
-
-test('los accesos rápidos de la portada no llevan a marcas sin repuestos', async () => {
-  const { default: QuickFilters } = await import('../src/components/home/QuickFilters');
-  const found = searches(renderToString(createElement(QuickFilters)));
-  assert.equal(found.length, 4);
-  assert.deepEqual(found.filter(({ exact }) => !exact).map(({ query }) => query), []);
-});
-
-test('los ejemplos que ponen los buscadores son motos con repuestos', () => {
-  const examples = ['src/components/home/InstantSearch.tsx', 'src/app/products/products-client.tsx']
-    .flatMap(file => [...readFileSync(file, 'utf8').matchAll(/placeholder="[^"]*ej\. ([^)"]+)/g)])
-    .flatMap(([, names]) => names.split(', '));
-  assert.ok(examples.length >= 3);
-  assert.deepEqual(examples.filter(name => !searchProducts(shelf, name).exact), []);
 });

@@ -412,6 +412,9 @@ export default function ShippingSettingsPage() {
               <input type="date" value={seasonalCampaign[field] ?? ""}
                 onChange={event => updateSeasonal(field, event.target.value)}
                 className="rounded-lg border border-gray-300 bg-transparent p-2 dark:border-gray-600" />
+              {field === "endsOn" && seasonalCampaign.key === "navidad" && !seasonalCampaign.endsOn && (
+                <span className="text-xs text-gray-500 dark:text-slate-400">Sin fecha, la Navidad se ve del 1 de noviembre al 6 de enero.</span>
+              )}
             </label>
           ))}
           <label className="md:col-span-2 flex items-center gap-2 text-sm">

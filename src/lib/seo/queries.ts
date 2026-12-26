@@ -1,12 +1,12 @@
 import { cache } from 'react';
 import { prisma } from '@/lib/prisma';
 import { getProductCategoryLabel, isProductCategory, PRODUCT_CATEGORIES } from '@/constants/productCategories';
-import { findProductIds } from '@/lib/search/findProducts';
-import { SEARCHED_FIELDS, searchProducts } from '@/lib/search/productSearch';
+import { SEARCHED_FIELDS, searchProducts, type SearchableProduct } from '@/lib/search/productSearch';
 import type { CategoryItem } from '@/types/product';
 import type { Product } from '@/types/product';
 import type { Combo } from '@/types/combo';
-import type { HomeSearchCatalogItem } from '@/lib/seo/searchSuggestions';
+import { comboOffer } from '@/lib/catalog/combo';
+import type { HomeSearchCatalogItem } from '@/lib/search/suggestions';
 
 /**
  * For pages that are saved and shared. An empty list would replace a good page, so a failure is retried and then thrown:
@@ -32,30 +32,23 @@ const activeComboWhere = () => ({
   OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
 });
 
+/** Every part, the newest first, with what a card, a menu or a search needs. One reading serves all the blocks of a page. */
+const getCatalogue = cache(() => fromDatabase(() => prisma.product.findMany({
+  orderBy: { createdAt: 'desc' },
+  select: { ...CARD_FIELDS, ...SEARCHED_FIELDS },
+})));
+
+const firstPhoto = (part: { images: string[]; imageUrl: string | null }) => part.images[0] || part.imageUrl || undefined;
+
+/** The types of part that have products, with the photo of one of them. */
 export async function getCategoriesForSeo(): Promise<CategoryItem[]> {
-  return fromDatabase(async () => {
-    const products = await prisma.product.findMany({
-      select: { category: true, imageUrl: true },
-    });
-
-    const categoriesMap = new Map<string, { image: string; count: number }>();
-    for (const p of products) {
-      if (!p.category) continue;
-      const current = categoriesMap.get(p.category);
-      categoriesMap.set(p.category, {
-        image: current?.image || p.imageUrl || '/images/placeholder.png',
-        count: (current?.count ?? 0) + 1,
-      });
-    }
-
-    return Array.from(categoriesMap, ([slug, meta]) => ({
-      id: slug,
-      slug,
-      name: getProductCategoryLabel(slug),
-      image: meta.image,
-      count: meta.count,
-    }));
-  });
+  const types = new Map<string, CategoryItem & { count: number }>();
+  for (const part of await getCatalogue()) {
+    if (!part.category) continue;
+    const type = types.get(part.category) ?? { slug: part.category, name: getProductCategoryLabel(part.category), count: 0 };
+    types.set(part.category, { ...type, image: type.image ?? firstPhoto(part), count: type.count + 1 });
+  }
+  return [...types.values()];
 }
 
 /** The motorcycles the store has most parts for. Each one has a card in the home page and its own page, unless it runs out of them. */
@@ -67,20 +60,15 @@ export type HomeModel = { slug: string; name: string; count: number; image?: str
 
 /** Each motorcycle with the parts that its search finds and the photo of one of them: many fit several motorcycles, so a photo is repeated only when there is no other. */
 export async function getModelsForHome(): Promise<HomeModel[]> {
-  return fromDatabase(async () => {
-    const products = await prisma.product.findMany({
-      orderBy: { createdAt: 'desc' },
-      select: { ...SEARCHED_FIELDS, imageUrl: true, images: true },
-    });
-    const shown = new Set<string>();
-    return HOME_MODELS.flatMap((name) => {
-      const { exact, items } = searchProducts(products, name);
-      if (!exact) return [];
-      const photos = items.flatMap((p) => p.imageUrl || p.images[0] || []);
-      const image = photos.find((photo) => !shown.has(photo)) ?? photos[0];
-      shown.add(image);
-      return { slug: modelSlug(name), name, count: items.length, image };
-    });
+  const parts = await getCatalogue();
+  const shown = new Set<string>();
+  return HOME_MODELS.flatMap((name) => {
+    const { exact, items } = searchProducts(parts, name);
+    if (!exact) return [];
+    const photos = items.flatMap((part) => firstPhoto(part) ?? []);
+    const image = photos.find((photo) => !shown.has(photo)) ?? photos[0];
+    shown.add(image);
+    return { slug: modelSlug(name), name, count: items.length, image };
   });
 }
 
@@ -88,98 +76,76 @@ export async function getModelsForHome(): Promise<HomeModel[]> {
 export const getModelParts = cache(async (slug: string) => {
   const name = HOME_MODELS.find((model) => modelSlug(model) === slug);
   if (!name) return null;
+  const { exact, items } = searchProducts(await getCatalogue(), name);
+  if (!exact) return null;
 
-  return fromDatabase(async () => {
-    const { exact, ids } = await findProductIds(name);
-    if (!exact) return null;
-
-    const rows = await prisma.product.findMany({ where: { id: { in: ids } }, select: CARD_FIELDS });
-    const products = rows.map(mapDbProductToClient)
-      .sort((a, b) => Number(a.stock <= 0) - Number(b.stock <= 0) || ids.indexOf(a.id) - ids.indexOf(b.id));
-    const shelves = PRODUCT_CATEGORIES
-      .map((category) => ({ category, products: products.filter((product) => product.category === category) }))
-      .filter((shelf) => shelf.products.length > 0)
-      .sort((a, b) => b.products.length - a.products.length);
-    return { name, count: products.length, shelves };
-  });
+  const products = items.map(toCard).sort((a, b) => Number(a.stock <= 0) - Number(b.stock <= 0));
+  const shelves = PRODUCT_CATEGORIES
+    .map((category) => ({ category, products: products.filter((product) => product.category === category) }))
+    .filter((shelf) => shelf.products.length > 0)
+    .sort((a, b) => b.products.length - a.products.length);
+  return { name, count: products.length, shelves };
 });
 
-export type HomeSliderProduct = {
-  id: string;
-  slug?: string;
-  name: string;
-  description?: string;
-  images?: string[];
-};
+/** The motorcycles with a page of their own where a part appears. */
+export const modelsOfPart = (part: SearchableProduct) =>
+  HOME_MODELS.filter((name) => searchProducts([part], name).exact).map((name) => ({ slug: modelSlug(name), name }));
 
-export async function getHomeSliderProducts(): Promise<HomeSliderProduct[]> {
-  return fromDatabase(async () => {
-    const rows = await prisma.product.findMany({
-      orderBy: { createdAt: 'desc' },
-      take: 3,
-      select: { id: true, slug: true, name: true, description: true, images: true },
-    });
-    return rows
-      .filter((p) => p.images && p.images.length > 0)
-      .map((p) => ({
-        id: p.id,
-        slug: p.slug ?? undefined,
-        name: p.name,
-        description: p.description ?? undefined,
-        images: p.images,
-      }));
-  });
+/** Other parts in stock for the same motorcycle, one of each type before repeating and first the type of this one. For a part without a motorcycle, others of its type. */
+export async function getRelatedParts(part: SearchableProduct & { id: string; category: string }, limit = 8) {
+  const [model] = modelsOfPart(part);
+  const page = model && await getModelParts(model.slug);
+  const available = (products: Product[]) => products.filter(({ id, stock }) => id !== part.id && stock > 0);
+  if (page) {
+    const shelves = page.shelves.map(({ products }) => available(products)).sort((a, b) => Number(b[0]?.category === part.category) - Number(a[0]?.category === part.category));
+    const longest = Math.max(...shelves.map((shelf) => shelf.length));
+    const mixed = Array.from({ length: longest }, (_, row) => shelves.flatMap((shelf) => shelf[row] ?? [])).flat();
+    return { title: `Más repuestos para ${model.name}`, href: `/repuestos/${model.slug}`, products: mixed.slice(0, limit) };
+  }
+  const products = (await getCatalogue()).filter(({ category }) => category === part.category).map(toCard);
+  return { title: `Más en ${getProductCategoryLabel(part.category).toLowerCase()}`, href: `/products/category/${part.category}`, products: available(products).slice(0, limit) };
 }
 
 /** What a product card shows. */
 const CARD_FIELDS = {
   id: true,
   name: true,
-  description: true,
+  brand: true,
   price: true,
-  currency: true,
   imageUrl: true,
   images: true,
   category: true,
   sizes: true,
-  colors: true,
   stock: true,
-  createdAt: true,
-  updatedAt: true,
   slug: true,
 } as const;
 
-function mapDbProductToClient(p: {
+/** What a card shows and the cart keeps: the page of the part has the rest. */
+function toCard(part: {
   id: string;
   name: string;
-  description: string | null;
+  brand: string | null;
   price: number;
-  currency: string;
   imageUrl: string | null;
   images: string[];
   category: string;
   sizes: string[];
-  colors: string[];
   stock: number;
-  slug?: string | null;
-  createdAt: Date;
-  updatedAt: Date;
+  slug: string | null;
 }): Product {
   return {
-    id: p.id,
-    name: p.name,
-    description: p.description ?? '',
-    price: p.price,
-    currency: (['USD', 'EUR', 'COP'].includes(p.currency) ? p.currency : 'COP') as Product['currency'],
-    imageUrl: p.imageUrl ?? p.images?.[0] ?? '',
-    images: p.images ?? [],
-    category: (isProductCategory(p.category) ? p.category : 'accesorios') as Product['category'],
-    sizes: (p.sizes ?? []) as Product['sizes'],
-    colors: p.colors ?? [],
-    stock: p.stock ?? 0,
-    slug: p.slug ?? undefined,
-    createdAt: p.createdAt.toISOString(),
-    updatedAt: p.updatedAt.toISOString(),
+    id: part.id,
+    name: part.name,
+    brand: part.brand ?? undefined,
+    price: part.price,
+    currency: 'COP',
+    imageUrl: firstPhoto(part),
+    images: part.images.slice(0, 1),
+    category: isProductCategory(part.category) ? part.category : 'accesorios',
+    sizes: part.sizes,
+    colors: [],
+    stock: part.stock,
+    slug: part.slug ?? undefined,
   };
 }
 
@@ -187,7 +153,7 @@ function mapDbProductToClient(p: {
 export async function getProductsForHomeSearch(): Promise<HomeSearchCatalogItem[]> {
   return fromDatabase(async () => {
     const rows = await prisma.product.findMany({
-      select: { id: true, name: true, sku: true, slug: true, images: true, price: true, category: true, brand: true, tags: true },
+      select: { id: true, name: true, sku: true, slug: true, images: true, price: true, category: true, brand: true, tags: true, sizes: true },
       orderBy: { createdAt: 'desc' },
     });
     return rows.map((p) => ({
@@ -200,19 +166,22 @@ export async function getProductsForHomeSearch(): Promise<HomeSearchCatalogItem[
       category: p.category ?? undefined,
       brand: p.brand ?? undefined,
       tags: (p.tags as string[] | null) ?? undefined,
+      sizes: p.sizes,
     }));
   });
 }
 
-export async function getFeaturedProductsForHome(limit = 8): Promise<Product[]> {
-  return fromDatabase(async () => {
-    const rows = await prisma.product.findMany({
-      take: limit,
-      orderBy: { createdAt: 'desc' },
-      select: CARD_FIELDS,
-    });
-    return rows.map(mapDbProductToClient);
-  });
+/** What visitors opened most in the last three months and can be bought today. The newest parts complete the list. */
+export async function getMostSeenForHome(limit = 8): Promise<Product[]> {
+  const [parts, views] = await Promise.all([getCatalogue(), fromDatabase(() => prisma.pageView.groupBy({
+    by: ['path'],
+    where: { path: { startsWith: '/products/' }, createdAt: { gte: new Date(Date.now() - 90 * 86_400_000) } },
+    orderBy: { _count: { path: 'desc' } },
+    take: 60,
+  }))]);
+  const places = new Map(views.map(({ path }, place) => [path, place]));
+  const place = ({ id }: { id: string }) => places.get(`/products/${id}`) ?? views.length;
+  return parts.filter(({ stock }) => stock > 0).sort((a, b) => place(a) - place(b)).slice(0, limit).map(toCard);
 }
 
 function serializeCombo(combo: {
@@ -253,6 +222,7 @@ function serializeCombo(combo: {
 }): Combo {
   return {
     ...combo,
+    ...comboOffer(combo),
     expiresAt: combo.expiresAt?.toISOString() ?? null,
     createdAt: combo.createdAt.toISOString(),
     updatedAt: combo.updatedAt.toISOString(),
@@ -357,7 +327,7 @@ export async function getCatalogProducts(options: {
       }),
       prisma.product.count({ where: categoryFilter }),
     ]);
-    return { products: rows.map(mapDbProductToClient), totalCount };
+    return { products: rows.map(toCard), totalCount };
   });
 }
 

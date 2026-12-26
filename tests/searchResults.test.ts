@@ -59,19 +59,16 @@ test('el catálogo avisa cuando solo hay parecidos, y sin búsqueda no dice nada
   assert.equal((await catalogue('sort=newest')).exact, undefined);
 });
 
-test('las sugerencias de la portada responden como el catálogo y ayudan con los errores al escribir', async (t) => {
+test('las sugerencias del buscador responden como el catálogo y ayudan con los errores al escribir', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => Response.json(shelf.map(({ id, name, sku, category, brand, tags }) => ({ id, name, sku, category, brand, tags }))));
   const { loadSuggestions } = await import('../src/lib/search/suggestions');
-  const { find, popular } = await loadSuggestions();
+  const { find } = await loadSuggestions();
   for (const query of ['disco', 'lubricacion', 'pulsar freno', 'jz1132', 'disco trasero yamaha', 'llantas']) {
     const { ids, exact } = await catalogue('q=' + query);
     assert.deepEqual([find(query).items.map(item => item.id), find(query).exact], [ids, exact], query);
   }
   const typo = find('lubircación');
   assert.deepEqual([typo.exact, typo.items.map(item => item.id)], [false, ['bomba']]);
-  // Each shortcut under the search box leads to products.
-  assert.ok(popular.length > 0);
-  for (const term of popular) assert.ok((await catalogue('q=' + term)).total > 0, term);
 });
 
 test('los asistentes ofrecen lo que responde a la pregunta y hay en existencia, con el precio de hoy', async () => {

@@ -155,18 +155,8 @@ export async function POST(req: Request) {
     const { id, referenceCode, status, total } = order;
     return NextResponse.json({ id, referenceCode, status, total }, { status: 201 });
   } catch (error) {
-    if (error instanceof CreateOrderError) {
-      return NextResponse.json(
-        { message: createOrderErrorToHttpMessage(error) },
-        { status: 400 },
-      );
-    }
-    const message = error instanceof Error ? error.message : '';
-    if (message.startsWith('Stock insuficiente')) {
-      return NextResponse.json(
-        { message: 'No hay stock suficiente para uno o más productos' },
-        { status: 400 },
-      );
+    if (error instanceof CreateOrderError || (error instanceof Error && error.message.startsWith('Stock insuficiente'))) {
+      return NextResponse.json({ message: createOrderErrorToHttpMessage(error) }, { status: 400 });
     }
     console.error('❌ Error al crear orden:', error);
     return NextResponse.json({ message: 'Error interno del servidor' }, { status: 500 });

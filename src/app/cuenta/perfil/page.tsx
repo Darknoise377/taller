@@ -177,19 +177,19 @@ export default function PerfilPage() {
     }
   };
 
-  const inputCls = "w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-[#0A2A66]";
+  const inputCls = "w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 text-base focus:outline-none focus:ring-2 focus:ring-[#0A2A66]";
   const labelCls = "block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1";
 
   if (loadingProfile) {
     return (
-      <div className="max-w-2xl mx-auto px-4 py-12 flex items-center justify-center">
+      <div className="max-w-2xl mx-auto py-12 flex items-center justify-center">
         <div className="w-8 h-8 border-4 border-[#0A2A66] border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-8 space-y-6">
+    <div className="max-w-2xl mx-auto space-y-6">
       {/* ── Header de perfil ── */}
       <div className="flex items-center gap-4">
         <div className="w-14 h-14 rounded-full bg-gradient-to-br from-[#0A2A66] to-[#2E5FA7] flex items-center justify-center flex-shrink-0">
@@ -213,8 +213,8 @@ export default function PerfilPage() {
         </h2>
         <form onSubmit={handleSaveProfile} className="space-y-4">
           <div>
-            <label className={labelCls}><span className="flex items-center gap-1"><Mail size={13} /> Email</span></label>
-            <input type="email" value={profile?.email ?? ""} readOnly aria-label="Email"
+            <label className={labelCls}><span className="flex items-center gap-1"><Mail size={13} /> Correo</span></label>
+            <input type="email" value={profile?.email ?? ""} readOnly aria-label="Correo"
               className={`${inputCls} cursor-not-allowed opacity-60`} />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -317,9 +317,9 @@ export default function PerfilPage() {
             <div className="relative">
               <input id="newPassword" type={showNew ? "text" : "password"} value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)} required autoComplete="new-password"
-                className={`${inputCls} pr-10`} />
+                className={`${inputCls} pr-12`} />
               <button type="button" onClick={() => setShowNew((v) => !v)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#5B9BD5] dark:text-slate-400 dark:hover:text-slate-100"
                 aria-label={showNew ? "Ocultar contraseña" : "Mostrar contraseña"}>
                 {showNew ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
@@ -331,9 +331,9 @@ export default function PerfilPage() {
             <div className="relative">
               <input id="confirmPassword" type={showConfirm ? "text" : "password"} value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)} required autoComplete="new-password"
-                className={`${inputCls} pr-10`} />
+                className={`${inputCls} pr-12`} />
               <button type="button" onClick={() => setShowConfirm((v) => !v)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#5B9BD5] dark:text-slate-400 dark:hover:text-slate-100"
                 aria-label={showConfirm ? "Ocultar contraseña" : "Mostrar contraseña"}>
                 {showConfirm ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>

@@ -32,7 +32,7 @@ export async function searchForAssistant({ query, category, maxResults = 3 }: { 
 
     const products = await prisma.product.findMany({
       where: { id: { in: chosen } },
-      select: { id: true, name: true, price: true, currency: true, category: true, stock: true, sku: true, slug: true },
+      select: { id: true, name: true, price: true, category: true, stock: true, sku: true, slug: true },
     });
     const prices = await applyFlashSalesToProducts(products);
     return {
@@ -42,7 +42,7 @@ export async function searchForAssistant({ query, category, maxResults = 3 }: { 
       products: products.sort((a, b) => chosen.indexOf(a.id) - chosen.indexOf(b.id)).map(product => ({
         id: product.id,
         name: product.name,
-        price: formatCurrency(prices.get(product.id)!.price, product.currency as 'COP'),
+        price: formatCurrency(prices.get(product.id)!.price),
         category: product.category,
         stock: product.stock,
         sku: product.sku,

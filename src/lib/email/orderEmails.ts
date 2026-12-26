@@ -3,6 +3,7 @@ import { OrderStatus, PaymentMethod, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { absoluteUrl } from "@/lib/seo/urls";
 import { payLink } from "@/lib/payments/wompi";
+import { shownCode } from "@/lib/orders/shownCode";
 
 // ── Resend client ────────────────────────────────────────────────────────────
 
@@ -75,9 +76,6 @@ export const chatSaleEmail = () => `whatsapp_${Date.now()}@sin-correo.invalid`;
 
 /** False for the address above and for the one that earlier chat sales used. */
 export const hasBuyerEmail = (email: string) => !/^whatsapp_\d+@(sin-correo\.invalid|tallerayr\.com)$/.test(email);
-
-/** The start of a web order's code is enough to tell it apart; the AR-… ones all start alike and are shown whole. */
-const shownCode = (referenceCode: string) => (referenceCode.startsWith("AR-") ? referenceCode : referenceCode.slice(0, 8).toUpperCase());
 
 type OrderWithLines = Omit<BaseOrderForEmail, "products" | "combos" | "department"> & {
   department: string | null;

@@ -1,3 +1,5 @@
+import type { ProductCategory } from '@/constants/productCategories';
+
 /**
  * @type ProductSize
  * @description Define los valores posibles para las tallas de un producto.
@@ -24,22 +26,7 @@ export interface Product {
     tags?: string[];
     diagramNumber?: string;
     rating?: number;
-  category:
-    | 'cilindros'
-    | 'llantas'
-    | 'frenos'
-    | 'aceites_lubricantes'
-    | 'filtros'
-    | 'baterias'
-    | 'transmision'
-    | 'kit_arrastre'
-    | 'suspension'
-    | 'escape'
-    | 'electrico'
-    | 'iluminacion'
-    | 'carenaje'
-    | 'accesorios'
-    ;
+  category: ProductCategory;
   sizes: ProductSize[];
   colors: string[];
   stock: number;

@@ -80,7 +80,7 @@ export async function PUT(req: Request, context: { params: Promise<{ id: string 
       name: body.name ?? existingProduct.name,
       description: body.description ?? existingProduct.description,
       price,
-      currency: body.currency ?? existingProduct.currency,
+      currency: 'COP',
       images: Array.isArray(body.images) ? body.images : existingProduct.images,
             imageUrl: body.imageUrl !== undefined ? body.imageUrl : existingProduct.imageUrl,
             // eslint-disable-next-line @typescript-eslint/ban-ts-comment

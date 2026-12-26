@@ -1,98 +1,35 @@
-import { prisma } from "@/lib/prisma";
-import { NextResponse } from "next/server";
+import { NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma';
+import { getActiveOffers } from '@/lib/store/getActiveOffers';
+import { saleAppliesToProduct } from '@/lib/store/saleAppliesToProduct';
 
-interface ValidatedItem {
-  id: string;
-  category: string;
-}
+const no = (error: string, status: number) => NextResponse.json({ error }, { status });
 
+/** Whether a code works for this cart: `code` and `items`, a list of { id, category }. The order checks it again. */
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
-    const code = searchParams.get("code");
-    const itemsParam = searchParams.get("items"); // JSON array of {id, category}
+    const code = searchParams.get('code')?.trim().toUpperCase();
+    if (!code) return no('Escribe el código.', 400);
+    const items: { id: string; category: string }[] = JSON.parse(searchParams.get('items') || '[]');
 
-    if (!code) {
-      return NextResponse.json(
-        { error: "Código requerido" },
-        { status: 400 }
-      );
-    }
+    const seller = await prisma.seller.findUnique({ where: { code } });
+    if (seller) return NextResponse.json({ type: 'seller', data: { id: seller.id, name: seller.name, code: seller.code } });
 
-    // Parse cart items for flash sale conflict check
-    const items: ValidatedItem[] = itemsParam ? JSON.parse(decodeURIComponent(itemsParam)) : [];
-
-    // Check if it's a seller code
-    const seller = await prisma.seller.findUnique({
-      where: { code: code.toUpperCase() },
+    const promotion = await prisma.promotion.findFirst({
+      where: { code, isActive: true },
+      select: { code: true, discount: true, description: true, appliesTo: true, targetCategories: true, targetProductIds: true, expiresAt: true },
     });
+    if (!promotion) return no('No encontramos ese código. Revísalo e intenta de nuevo.', 404);
+    if (promotion.expiresAt && promotion.expiresAt < new Date()) return no('Ese código ya venció.', 400);
 
-    if (seller) {
-      return NextResponse.json({
-        type: "seller",
-        data: seller,
-      });
+    const offers = await getActiveOffers();
+    if (items.some(({ id, category }) => offers.some((offer) => saleAppliesToProduct(offer, id, category)))) {
+      return no('Un repuesto de tu carrito ya tiene oferta, y el código no se suma a ella.', 409);
     }
-
-    // Check if it's a promotion code
-    const promo = await prisma.promotion.findFirst({
-      where: { code: code.toUpperCase(), isActive: true },
-      select: {
-        code: true,
-        discount: true,
-        description: true,
-        mode: true,
-        targetPrice: true,
-        targetCategories: true,
-        targetProductIds: true,
-        appliesTo: true,
-        expiresAt: true,
-      },
-    });
-
-    if (promo) {
-      // Check for FlashSale conflicts
-      const now = new Date();
-      const activeFlashSales = await prisma.flashSale.findMany({
-        where: {
-          isActive: true,
-          startTime: { lte: now },
-          OR: [{ endTime: null }, { endTime: { gte: now } }],
-        },
-        select: { appliesTo: true, targetCategories: true, targetProductIds: true },
-      });
-
-      // Check if any cart item has an active flash sale
-      for (const item of items) {
-        const hasConflict = activeFlashSales.some((sale) => {
-          if (sale.appliesTo === 'ALL') return true;
-          if (sale.appliesTo === 'CATEGORY' && sale.targetCategories?.includes(item.category)) return true;
-          if (sale.appliesTo === 'PRODUCT' && sale.targetProductIds?.includes(item.id)) return true;
-          return false;
-        });
-        if (hasConflict) {
-          return NextResponse.json(
-            { error: "No se puede aplicar cupón: producto(s) con oferta Flash Sale activa" },
-            { status: 409 }
-          );
-        }
-      }
-
-      return NextResponse.json({
-        type: "promotion",
-        data: promo,
-      });
-    }
-
-    return NextResponse.json(
-      { error: "Código no encontrado" },
-      { status: 404 }
-    );
+    return NextResponse.json({ type: 'promotion', data: promotion });
   } catch (error) {
-    console.error("Error validating code:", error);
-    return NextResponse.json(
-      { error: "Error validando código" },
-      { status: 500 }
-    );
+    console.error('[códigos] No se pudo revisar:', error);
+    return no('No se pudo revisar el código. Intenta de nuevo.', 500);
   }
 }

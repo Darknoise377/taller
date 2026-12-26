@@ -7,10 +7,12 @@ export interface SearchableProduct {
   description?: string | null;
   tags?: string[] | null;
   colors?: string[] | null;
+  /** The motorcycles it fits, and its measures. */
+  sizes?: string[] | null;
 }
 
 /** The same, to ask the database for it. */
-export const SEARCHED_FIELDS = { name: true, brand: true, sku: true, category: true, description: true, tags: true, colors: true } as const;
+export const SEARCHED_FIELDS = { name: true, brand: true, sku: true, category: true, description: true, tags: true, colors: true, sizes: true } as const;
 
 /** They say nothing about the part. */
 const FILLER = new Set('a al con de del e el en la las lo los me mi modelo moto motocicleta motocicletas motos o para por que repuesto repuestos su un una y'.split(' '));
@@ -44,7 +46,7 @@ export function searchProducts<T extends SearchableProduct>(products: T[], query
   const rated = products.map(product => {
     const name = split(product.name);
     const inName = levels(name);
-    const inRest = levels(split([product.brand, product.sku, product.category, product.description, ...(product.tags ?? []), ...(product.colors ?? [])].join(' ')));
+    const inRest = levels(split([product.brand, product.sku, product.category, product.description, ...(product.tags ?? []), ...(product.colors ?? []), ...(product.sizes ?? [])].join(' ')));
     const found = words.map((_, index) => Math.max(inName[index], inRest[index]));
     return { product, found, count: found.filter(Boolean).length, named: inName.filter(Boolean).length, about: inName[0] > 0, first: levels(name.slice(0, 1))[0] > 0 };
   });

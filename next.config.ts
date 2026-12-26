@@ -64,6 +64,7 @@ const nextConfig: NextConfig = {
         destination: '/products/category/:category',
         permanent: false,
       },
+      { source: '/cuenta/favoritos', destination: '/favoritos', permanent: true },
     ];
   },
 

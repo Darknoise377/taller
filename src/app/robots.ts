@@ -8,7 +8,8 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: '*',
-        allow: '/',
+        // Google and Facebook read the product list from there.
+        allow: ['/', '/api/feed/'],
         disallow: ['/admin', '/checkout', '/cuenta', '/api/'],
       },
     ],

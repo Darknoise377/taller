@@ -579,38 +579,56 @@ body {
 .seasonal-ghost-layer .seasonal-ghost:nth-child(4n + 3) { left: 64%; animation-delay: 0.8s; }
 .seasonal-ghost-layer .seasonal-ghost:nth-child(4n + 4) { left: 84%; animation-delay: 1.9s; }
 
-/* Navidad sobre ruedas */
-.holiday-storefront {
-  background: radial-gradient(ellipse at 75% 15%, #284737 0, transparent 58%), #102920;
-  border-bottom: 1px solid #b39154;
-}
-.holiday-spread {
-  display: grid;
-  align-items: center;
-  gap: clamp(1.4rem, 4vw, 3.5rem);
-}
-.holiday-copy { min-width: 0; }
+/* Portada: la foto de la temporada y las motos. Mientras no se sabe el tema, vale el de Navidad. */
+.home-hero { --hero: #0d231b; background: var(--hero); border-bottom: 1px solid #b39154; }
+.home-shade { background: linear-gradient(to top, var(--hero) 3%, transparent 60%); }
 .holiday-title {
+  margin-top: -3.4rem;
   color: #fff5dd;
-  font: 500 clamp(3rem, 5.8vw, 5rem)/.98 Georgia, "Times New Roman", serif;
+  font: 500 clamp(2.9rem, 5.8vw, 4.75rem)/.98 Georgia, "Times New Roman", serif;
   letter-spacing: -.045em;
+  text-shadow: 0 1px 12px var(--hero);
 }
 .holiday-title em { display: block; color: #efd098; font-weight: 400; }
-.holiday-photo {
-  overflow: hidden;
-  width: 100%;
-  aspect-ratio: 3 / 2;
-  border-radius: 1.25rem .35rem 1.25rem .35rem;
-  outline: 1px solid #ddbf8155;
-  outline-offset: -1px;
+.home-question { margin-top: 1rem; font-size: 1.375rem; font-weight: 800; line-height: 1.2; letter-spacing: -.015em; }
+@media (min-width: 1024px) {
+  .home-shade { background: linear-gradient(to right, var(--hero) 2%, transparent 52%); }
+  .holiday-title { margin-top: 0; }
+  .home-question { font-size: 1.75rem; }
 }
 .holiday-off { display: none; }
-:root[data-season-theme]:not([data-season-theme="navidad"]) .holiday-storefront { background: #10243b; }
+:root[data-season-theme]:not([data-season-theme="navidad"]) .home-hero { --hero: #07122e; border-color: transparent; }
 :root[data-season-theme]:not([data-season-theme="navidad"]) .holiday-on { display: none; }
 :root[data-season-theme]:not([data-season-theme="navidad"]) .holiday-off { display: inline; }
-:root[data-season-theme]:not([data-season-theme="navidad"]) .holiday-photo {
-  background: #182f49 url("/logo-ar.svg") center / 40% auto no-repeat;
+:root[data-season-theme]:not([data-season-theme="navidad"]) .home-question {
+  margin-top: -3.6rem;
+  font-size: clamp(2.35rem, 5.2vw, 4rem);
+  line-height: 1.02;
+  letter-spacing: -.04em;
 }
+@media (min-width: 1024px) {
+  :root[data-season-theme]:not([data-season-theme="navidad"]) .home-question { margin-top: 0; }
+}
+
+.store-footer { background: #081430; }
+:root[data-season-theme="navidad"] .store-footer { background: #0d231b; border-top: 1px solid #b39154; }
+
+/* Una placa de moto colombiana: amarilla, con el borde en relieve y el lugar abajo. */
+.plate {
+  position: relative;
+  display: block;
+  padding: .7rem .5rem .6rem;
+  border-radius: .625rem;
+  text-align: center;
+  color: #10131c;
+  background: #ffcb1f;
+  box-shadow: inset 0 0 0 3px #ffcb1f, inset 0 0 0 4.5px #10131c;
+  transition: background-color .15s, box-shadow .15s;
+}
+h1 .plate { display: inline-block; padding: .3rem .8rem .35rem; }
+a.plate:hover { background: #ffdc66; box-shadow: inset 0 0 0 3px #ffdc66, inset 0 0 0 4.5px #10131c; }
+.plate:focus-visible { outline: 4px solid #fff; outline-offset: 2px; }
+
 :root[data-season-theme="navidad"] .store-announcement::after {
   content: "";
   position: absolute;
@@ -619,15 +637,8 @@ body {
   pointer-events: none;
   background: repeating-linear-gradient(120deg, #b49053 0 10px, #803241 10px 20px, #244b3a 20px 30px);
 }
-@media (min-width: 768px) {
-  .holiday-spread { grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); }
-}
-@media (max-width: 767px) {
-  .holiday-photo { grid-row: 1; max-width: 32rem; justify-self: center; }
-}
 
 /* Light pools follow the photographed star and the bulbs on the workshop garland. */
-.holiday-photo { position: relative; background-color: #111318; }
 .holiday-lighting {
   position: absolute;
   inset: 0;
@@ -650,39 +661,30 @@ body {
 :root[data-season-intensity="medium"] .holiday-lighting { filter: opacity(.58); }
 :root[data-season-motion="off"] .seasonal-overlay *,
 :root[data-season-motion="off"] .seasonal-overlay::after { animation: none !important; }
-:root[data-season-theme="navidad"] .holiday-collection,
-:root[data-season-theme="navidad"] .holiday-service {
-  background: #123d2c;
-  color: #fff5e6;
-  padding: clamp(1.25rem, 3.4vw, 2.75rem);
-  border-radius: 1.25rem;
-  border-inline-start: 4px solid #d4af37;
-}
-:root[data-season-theme="navidad"] .holiday-collection :is(h2,p,a),
-:root[data-season-theme="navidad"] .holiday-service h1 { color: #fff5e6; }
-:root[data-season-theme="navidad"] .holiday-collection a,
-:root[data-season-theme="navidad"] .holiday-service a { color: #fff5e6; background: #a6192e; border-radius: .5rem; padding: .75rem 1rem; }
-:root[data-season-theme="navidad"] .holiday-load { border-top: 2px solid #d4af37; }
+:root[data-season-theme="navidad"] .holiday-band { background: #123d2c; color: #fff5e6; }
 @media (prefers-reduced-motion: reduce) {
   .store-announcement span { transition: none; }
-  .holiday-load .animate-pulse { animation: none; }
 }
 
 /* Menús, avisos y paneles que abre el visitante. En CSS, para no descargar una librería de animación en cada página. */
 @keyframes pop-in { from { opacity: 0; transform: translateY(.5rem) scale(.97); } }
 @keyframes sheet-in { from { transform: translateY(100%); } }
+@keyframes panel-in { from { transform: translateX(100%); } }
 @keyframes fade-in { from { opacity: 0; } }
 .pop-in { animation: pop-in .18s ease-out; }
 .sheet-in { animation: sheet-in .28s cubic-bezier(.22, 1, .36, 1); }
+.panel-in { animation: panel-in .28s cubic-bezier(.22, 1, .36, 1); }
 .fade-in { animation: fade-in .18s ease-out; }
 .opening { animation: fade-in .2s ease-out .15s backwards; }
 @media (prefers-reduced-motion: reduce) {
-  .pop-in, .sheet-in, .fade-in, .opening { animation: none; }
+  .pop-in, .sheet-in, .panel-in, .fade-in, .opening { animation: none; }
 }
 
-/* Bloques que no se ven al abrir: el navegador los calcula cuando se acercan a la pantalla.
-   El relleno deja espacio para las sombras de las tarjetas, que de otro modo quedarían cortadas. */
-.deferred-block { content-visibility: auto; margin: -1.25rem -1rem; padding: 1.25rem 1rem; }
+/* Con un panel abierto, la página de atrás se queda quieta. */
+html:has(dialog[open]) { overflow: hidden; }
+
+/* Bloques que no se ven al abrir: el navegador los calcula cuando se acercan a la pantalla. */
+.deferred-block { content-visibility: auto; }
 
 .seasonal-streamer {
   position: absolute;
@@ -924,7 +926,7 @@ body {
 
 :root[data-season-theme="navidad"].dark header,
 :root[data-season-theme="navidad"] .dark header {
-  background-color: rgba(5, 20, 15, 0.88) !important;
+  background-color: #05140f !important;
   border-bottom: 1px solid rgba(229, 184, 66, 0.2) !important;
   box-shadow: 0 4px 25px rgba(0, 0, 0, 0.4) !important;
 }
@@ -935,7 +937,7 @@ body {
 }
 :root[data-season-theme="navidad"].dark nav.md\:hidden.fixed.bottom-0,
 :root[data-season-theme="navidad"] .dark nav.md\:hidden.fixed.bottom-0 {
-  background-color: rgba(5, 20, 15, 0.94) !important;
+  background-color: #05140f !important;
   border-top: 1px solid rgba(229, 184, 66, 0.22) !important;
 }
 

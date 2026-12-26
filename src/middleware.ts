@@ -174,8 +174,6 @@ export async function middleware(req: NextRequest) {
   const isPublicOrdersCreate = pathname === "/api/orders" && req.method === "POST";
   const isPublicOrderStatus = pathname.startsWith("/api/orders/status/") && req.method === "GET";
   const isPublicProductsRead = pathname.startsWith("/api/products") && req.method === "GET";
-  const isPublicCartRead = pathname === "/api/cart" && req.method === "GET";
-  const isPublicCartWrite = pathname === "/api/cart" && req.method === "PUT";
 
   const isProtectedApi = (
     pathname.startsWith("/api/admin/") ||
@@ -185,8 +183,7 @@ export async function middleware(req: NextRequest) {
     pathname.startsWith("/api/orders") ||
     pathname.startsWith("/api/users") ||
     pathname.startsWith("/api/products") ||
-    pathname.startsWith("/api/upload") ||
-    pathname === "/api/cart"
+    pathname.startsWith("/api/upload")
   ) && !(
     pathname === "/api/admin/login" ||
     // They redirect instead of answering, and check the administrator themselves.
@@ -195,9 +192,7 @@ export async function middleware(req: NextRequest) {
     isPublicOrdersCreate ||
     isPublicOrderStatus ||
     isCodesValidate ||
-    isPublicProductsRead ||
-    isPublicCartRead ||
-    isPublicCartWrite
+    isPublicProductsRead
   );
 
   // Mitigación CSRF
@@ -342,7 +337,6 @@ export const config = {
     "/api/upload",
     "/api/users/:path*",
     "/api/users",
-    "/api/cart",
     "/api/chat",
   ],
 };

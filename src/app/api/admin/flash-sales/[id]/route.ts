@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { prisma } from '@/lib/prisma';
 import { verifyAdminToken } from '@/lib/auth';
 import { COOKIE_NAME } from '@/config/admin';
+import { refreshStorefront } from '@/lib/store/refreshStorefront';
 
 async function requireAdmin() {
   const cookieStore = await cookies();
@@ -82,6 +83,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       },
     });
 
+    refreshStorefront();
     return NextResponse.json(sale);
   } catch (err) {
     console.error('Error updating flash sale:', err);
@@ -102,6 +104,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     await prisma.flashSale.delete({
       where: { id },
     });
+    refreshStorefront();
     return NextResponse.json({ success: true });
   } catch (err) {
     console.error('Error deleting flash sale:', err);

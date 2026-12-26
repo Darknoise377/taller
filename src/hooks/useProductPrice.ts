@@ -1,42 +1,37 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import type { FlashSale } from '@/types/flash-sale';
+import { createContext, useContext, useEffect, useState } from 'react';
+import { priceToday, type Offer } from '@/lib/store/saleAppliesToProduct';
 import type { Product } from '@/types/product';
-import { saleAppliesToProduct } from '@/lib/store/saleAppliesToProduct';
-import { calculateDisplayPrices } from '@/utils/formatCurrency';
+
+const OffersContext = createContext<Offer[]>([]);
+
+/** The offers that the server knew when it wrote the page, so the first price that is seen is already the right one. */
+export const OffersProvider = OffersContext.Provider;
 
 // Share only an outstanding request. Later mounts recheck current offers.
-let pending: Promise<FlashSale[]> | undefined;
-function loadActiveSales() {
+let pending: Promise<Offer[]> | undefined;
+function loadActiveOffers() {
   pending ??= fetch('/api/flash-sales/applicable', { cache: 'no-store' })
-    .then(async response => {
+    .then(async (response) => {
       if (!response.ok) throw new Error('No se pudieron consultar las ofertas');
-      return await response.json() as FlashSale[];
+      return await response.json() as Offer[];
     })
     .finally(() => { pending = undefined; });
   return pending;
 }
 
-export function useProductPrice(product: Pick<Product, 'id' | 'price' | 'category'> | null) {
-  const id = product?.id;
-  const category = product?.category;
-  const [result, setResult] = useState<{ id: string; category: string; sale: FlashSale } | null>(null);
+export function useProductPrice(product: Pick<Product, 'id' | 'price' | 'category'>) {
+  const [offers, setOffers] = useState(useContext(OffersContext));
 
   useEffect(() => {
-    if (!id || !category) return;
     let active = true;
-    loadActiveSales().then(sales => {
-      if (!active) return;
-      const sale = sales.find(candidate => saleAppliesToProduct(candidate, id, category));
-      setResult(sale ? { id, category, sale } : null);
-    }).catch(() => { if (active) setResult(null); });
+    // Without an answer, the ones that came with the page. The order always charges the price of the moment.
+    loadActiveOffers().then((current) => {
+      if (active) setOffers((known) => JSON.stringify(known) === JSON.stringify(current) ? known : current);
+    }).catch(() => {});
     return () => { active = false; };
-  }, [id, category]);
+  }, []);
 
-  const sale = result?.id === id && result?.category === category ? result?.sale : null;
-  const basePrice = product?.price ?? 0;
-  if (!sale) return { displayPrice: basePrice, originalPrice: null, discountPercentage: 0 };
-  const targetPrice = sale.products?.find(item => item.productId === id)?.targetPrice ?? sale.targetPrice;
-  return calculateDisplayPrices({ basePrice, discountPercentage: sale.discount, mode: sale.mode, targetPrice });
+  return priceToday(product, offers);
 }

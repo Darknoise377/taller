@@ -1,94 +1,90 @@
-﻿'use client';
+'use client';
 
-import React from 'react';
-import Link from 'next/link';
-import { motion } from 'framer-motion';
-import { FaFacebookF, FaInstagram } from 'react-icons/fa';
+import { useId, type ReactNode } from 'react';
+import { usePathname } from 'next/navigation';
+import IntentLink from '@/components/IntentLink';
+import { useStoreSeason } from '@/components/SeasonalGlobalTheme';
+import { getProductCategoryLabel } from '@/constants/productCategories';
+import { useStoreMenu } from '@/hooks/useStoreMenu';
+import { CONTACT, whatsapp } from '@/lib/store/contact';
+import { isCheckoutPath } from '@/utils/routeUtils';
 
-const Footer: React.FC = () => {
+const LINK = 'relative inline-flex min-h-[40px] items-center rounded leading-snug text-white/85 underline-offset-4 hover:text-white hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#f1d69c] md:min-h-[34px]';
+const HELP = [
+  ['/seguimiento', 'Rastrear mi pedido'],
+  ['/devoluciones', 'Devoluciones y garantía'],
+  ['/taller', 'Taller de motos'],
+  ['/combos', 'Combos'],
+  ['/about', 'Quiénes somos'],
+  ['/contact', 'Contacto'],
+  ['/terms', 'Términos y condiciones'],
+  ['/privacy', 'Privacidad'],
+];
+
+function Group({ title, className = '', children }: { title: string; className?: string; children: ReactNode }) {
+  const id = useId();
   return (
-    <motion.footer
-      initial={{ y: 100, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      transition={{ duration: 0.6, ease: 'easeOut' }}
-      className="bg-white dark:bg-[#070617] text-slate-900 dark:text-slate-300 border-t border-slate-200 dark:border-slate-800"
-    >
-      <div className="max-w-7xl mx-auto px-6 sm:px-12 lg:px-20 pt-16 pb-8">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-12 text-center md:text-left">
-          
-          {/* 1. Branding y Lema */}
-          <div className="flex flex-col items-center md:items-start">
-            <Link href="/" className="inline-block">
-              <span className="text-3xl font-extrabold tracking-wide bg-clip-text text-transparent bg-gradient-to-r from-[#0A2A66] to-[#2E5FA7] hover:opacity-90 transition-opacity duration-300">
-                TALLER DE MOTOS A&amp;R
-              </span>
-            </Link>
-            <p className="text-slate-500 dark:text-slate-400 mt-2 text-sm">
-              Repuestos y accesorios para tu moto.
-            </p>
-          </div>
+    <nav aria-labelledby={id} className={className}>
+      <h2 id={id} className="font-bold text-white">{title}</h2>
+      <ul className="mt-2">{children}</ul>
+    </nav>
+  );
+}
 
-          {/* 2. Navegación */}
-          <nav>
-            <h3 className="font-semibold text-slate-900 dark:text-white mb-4 tracking-wide">Navegación</h3>
-            <ul className="space-y-3 text-sm">
-              {[
-                { href: '/', label: 'Inicio' },
-                { href: '/products', label: 'Productos' },
-                { href: '/seguimiento', label: 'Rastrear pedido' },
-                { href: '/about', label: 'Sobre Nosotros' },
-                { href: '/contact', label: 'Contacto' },
-              ].map(({ href, label }) => (
-                <li key={href}>
-                  <Link href={href} className="text-slate-500 dark:text-slate-400 hover:text-[#0A2A66] transition-colors duration-200">
-                    {label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
+const item = (href: string, name: string) => <li key={href}><IntentLink href={href} className={LINK}>{name}</IntentLink></li>;
+const outside = (href: string, name: string) => <a href={href} target="_blank" rel="noopener noreferrer" className={LINK}>{name}</a>;
 
-          {/* 3. Legal y Redes Sociales */}
-          <div>
-            <h3 className="font-semibold text-slate-900 dark:text-white mb-4 tracking-wide">Síguenos</h3>
-            <div className="flex justify-center md:justify-start gap-4 mb-6">
-              <a
-                href="https://www.facebook.com/AlmacenyTallerAYR/"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Facebook"
-                className="w-10 h-10 flex items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-[#0A2A66] hover:text-white transition-all duration-300 transform hover:scale-110"
-              >
-                <FaFacebookF size={18} />
-              </a>
-              <a
-                href="https://www.instagram.com/motoservicioayr/"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Instagram"
-                className="w-10 h-10 flex items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-[#2E5FA7] hover:text-white transition-all duration-300 transform hover:scale-110"
-              >
-                <FaInstagram size={18} />
-              </a>
-            </div>
-             <ul className="space-y-3 text-sm">
-                <li><Link href="/privacy" className="text-slate-500 dark:text-slate-400 hover:text-[#0A2A66] transition-colors duration-200">Privacidad</Link></li>
-                <li><Link href="/terms" className="text-slate-500 dark:text-slate-400 hover:text-[#0A2A66] transition-colors duration-200">Términos y Condiciones</Link></li>
-            </ul>
+/** The Christmas look belongs to the visitor: their browser remembers what they chose. */
+function SeasonSwitch() {
+  const { isNavidad, canToggleChristmas } = useStoreSeason();
+  if (!canToggleChristmas) return null;
+  const change = () => {
+    const key = isNavidad ? 'none' : 'navidad';
+    try { localStorage.setItem('ar-season-theme', key); } catch { /* It lasts until the page is closed. */ }
+    window.dispatchEvent(new CustomEvent('ar-season-theme-change', { detail: { key } }));
+  };
+  return <button type="button" onClick={change} className={`${LINK} cursor-pointer underline`}>{`${isNavidad ? 'Quitar' : 'Poner'} la decoración de Navidad`}</button>;
+}
+
+/** Where the store is, how to reach it, and a way to every shelf from any page. */
+export default function Footer() {
+  const { models, categories } = useStoreMenu();
+  if (isCheckoutPath(usePathname())) return null;
+
+  return (
+    <footer className="store-footer text-[15px] text-white/85">
+      {/* On a phone the bottom bars, also the one with the price of a part, stay over the page. */}
+      <div className="mx-auto max-w-7xl px-4 pb-[calc(9rem+env(safe-area-inset-bottom))] pt-10 [contain-intrinsic-block-size:auto_1100px] [content-visibility:auto] sm:px-6 md:pb-8 lg:px-8 lg:pt-12">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-9 md:grid-cols-4 lg:grid-cols-[1.5fr_1fr_1.7fr_1.1fr]">
+          <div className="col-span-2 md:col-span-4 lg:col-span-1">
+            <p className="text-lg font-extrabold text-white">Motoservicio A&amp;R</p>
+            <address className="mt-2 grid gap-x-8 not-italic sm:grid-cols-2 lg:grid-cols-1">
+              <p className="py-1.5">{CONTACT.street}, {CONTACT.town}<br />{CONTACT.hours}</p>
+              <ul>
+                <li>{outside(CONTACT.map, 'Cómo llegar')}</li>
+                <li>{outside(whatsapp('Hola, tengo una pregunta: '), `WhatsApp ${CONTACT.phone}`)}</li>
+                <li><a href={CONTACT.call} className={LINK}>Llamar al {CONTACT.phone}</a></li>
+                <li><a href={`mailto:${CONTACT.email}`} className={LINK}>{CONTACT.email}</a></li>
+              </ul>
+            </address>
+            <p className="flex gap-5">{outside(CONTACT.facebook, 'Facebook')}{outside(CONTACT.instagram, 'Instagram')}</p>
           </div>
+          {models.length > 0 && <Group title="Repuestos por moto">{models.map(({ slug, name }) => item(`/repuestos/${slug}`, name))}</Group>}
+          <Group title="Ayuda" className="lg:order-last">{HELP.map(([href, name]) => item(href, name))}</Group>
+          <Group title="Repuestos por tipo" className="col-span-2 [&>ul]:columns-2 [&>ul]:gap-x-6 lg:col-span-1">
+            {categories.map((type) => item(`/products/category/${type}`, getProductCategoryLabel(type)))}
+          </Group>
         </div>
 
-        <hr className="border-t border-slate-200 dark:border-slate-800 my-8" />
-
-        <div className="flex flex-col sm:flex-row justify-between items-center gap-4 text-xs text-slate-500 dark:text-slate-500">
-          <p>© {new Date().getFullYear()} TALLER DE MOTOS A&amp;R. Todos los derechos reservados.</p>
-          <p>
-            Powered by <a href="#" className="font-semibold text-[#0A2A66] hover:underline">FACRISCD</a>
+        <div className="mt-9 space-y-1 border-t border-white/20 pt-6 text-sm text-white/75">
+          <p>En línea pagas con tarjeta, PSE o Nequi, por Wompi. En el almacén también recibimos efectivo.</p>
+          <p className="flex flex-wrap items-center gap-x-6">
+            {outside('https://www.sic.gov.co', 'Superintendencia de Industria y Comercio')}
+            <SeasonSwitch />
           </p>
+          <p>© {new Date().getFullYear()} Almacén y Taller Motoservicio A&amp;R. Diseño web por FACRISCD.</p>
         </div>
       </div>
-    </motion.footer>
+    </footer>
   );
-};
-
-export default Footer;
+}

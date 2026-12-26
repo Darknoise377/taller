@@ -34,7 +34,6 @@ export async function POST(req: Request) {
         id: true,
         name: true,
         price: true,
-        currency: true,
         stock: true,
         imageUrl: true,
         images: true,
@@ -50,7 +49,6 @@ export async function POST(req: Request) {
     const price = typeof unitPrice === 'number' && unitPrice > 0 ? unitPrice : product.price;
     const shipping = Math.max(0, Number(shippingCost) || 0);
     const total = price * qty + shipping;
-    const currency = product.currency || 'COP';
 
     // Generar código de referencia único tipo AR-WA-XXXXX
     const referenceCode = `${PANEL_LINK}${Date.now().toString(36).toUpperCase()}-${Math.random()
@@ -68,7 +66,7 @@ export async function POST(req: Request) {
         referenceCode,
         total,
         shippingCost: shipping,
-        currency,
+        currency: 'COP',
         status: 'PENDING',
         paymentMethod: 'WOMPI',
         stockRestoredAt: new Date(),
@@ -144,7 +142,7 @@ export async function POST(req: Request) {
       referenceCode: order.referenceCode,
       orderId: order.id,
       total,
-      currency,
+      currency: 'COP',
       waMessage,
       customerPhone: cleanPhone,
     });

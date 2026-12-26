@@ -1,862 +1,310 @@
 'use client';
 
+import { useEffect, useState, type ChangeEvent, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react';
 import { track } from '@vercel/analytics';
-import React, {
-  useState,
-  useEffect,
-  ChangeEvent,
-  FormEvent,
-  useMemo, // ✨ AÑADIDO: Para calcular totales dinámicos
-} from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCart } from '@/hooks/useCart';
-import { useCustomerAuth } from '@/context/CustomerAuthContext';
-import { CartItem as ICartItem } from '@/types/cart';
-import { orderService } from '@/services/orderService';
-import type { PaymentMethod } from '@/types/order';
-import type { PromotionCode, SellerCode } from '@/types/code';
-import colombia from '@/data/colombia.json';
-import {
-  MapPinIcon,
-  CreditCardIcon,
-  CheckCircleIcon,
-  ExclamationCircleIcon,
-  LockClosedIcon,
-} from '@heroicons/react/24/outline';
-import { calculateDiscountedTotal, formatCurrency } from '@/utils/formatCurrency';
+import { ArrowUturnLeftIcon, LockClosedIcon } from '@heroicons/react/24/outline';
 import ShippingPromo from '@/components/ShippingPromo';
 import { estimateShippingWithConfig } from '@/config/shippingRates';
+import { useCustomerAuth } from '@/context/CustomerAuthContext';
+import colombia from '@/data/colombia.json';
+import { useCart } from '@/hooks/useCart';
 import { useShippingConfig } from '@/hooks/useShippingConfig';
+import { promotionDiscount } from '@/lib/cart/lines';
+import { readableName, shortName } from '@/lib/catalog/partName';
+import { whatsapp } from '@/lib/store/contact';
+import { orderService } from '@/services/orderService';
+import type { PromotionCode, SellerCode } from '@/types/code';
+import { formatCurrency } from '@/utils/formatCurrency';
+import CheckoutHeader from './CheckoutHeader';
 
-// --- Interfaces ---
+const EMPTY = { fullName: '', phone: '', email: '', state: '', city: '', address: '' };
+type Delivery = typeof EMPTY;
+type Code = { type: 'seller'; data: SellerCode } | { type: 'promotion'; data: PromotionCode };
 
-interface ShippingInfo {
-  fullName: string;
-  address: string;
-  city: string;
-  state: string;
-  zipCode: string;
-  phone: string;
-  email: string;
+/** What the buyer wrote, for when they go back to the store to change something and return. */
+let written = EMPTY;
+
+const DEPARTMENTS = colombia.map(({ departamento }) => departamento).sort((a, b) => a.localeCompare(b, 'es'));
+const citiesOf = (department: string) => [...(colombia.find(({ departamento }) => departamento === department)?.ciudades ?? [])].sort((a, b) => a.localeCompare(b, 'es'));
+
+const RING = 'focus:outline-none focus-visible:ring-4 focus-visible:ring-[#5B9BD5]';
+const INPUT = `block min-h-[50px] w-full rounded-xl border border-slate-300 bg-white px-4 text-base text-slate-900 disabled:bg-slate-100 disabled:text-slate-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:disabled:bg-slate-800 ${RING}`;
+const LINK = `rounded font-semibold text-[#2E5FA7] underline underline-offset-2 dark:text-[#8FB6EA] ${RING}`;
+const TITLE = 'text-xl font-bold tracking-tight text-[#0A2A66] dark:text-white';
+
+function Field({ name, label, hint, children }: { name: keyof Delivery; label: string; hint?: string; children: ReactNode }) {
+  return (
+    <div>
+      <label htmlFor={name} className="mb-1.5 block text-sm font-semibold">{label}</label>
+      {children}
+      {hint && <p id={`${name}-hint`} className="mt-1 text-sm text-slate-600 dark:text-slate-400">{hint}</p>}
+    </div>
+  );
 }
 
-// ✨ AÑADIDO: Tipo para el código validado
-type ValidatedCode = {
-  type: 'seller' | 'promotion';
-  data: SellerCode | PromotionCode;
-} | null;
-
-type ColombiaDepartment = {
-  departamento: string;
-  ciudades: string[];
-};
-
-const colombiaData = colombia as unknown as ColombiaDepartment[];
-
-const getErrorMessage = (err: unknown): string => {
-  if (err instanceof Error) return err.message;
-  return 'Ocurrió un error inesperado';
-};
-
-// --- Componente: FormInput ---
-// (Sin cambios, ya era excelente)
-interface FormInputProps {
-  label: string;
-  name: keyof ShippingInfo;
-  value: string;
-  onChange: (e: ChangeEvent<HTMLInputElement>) => void;
-  placeholder?: string;
-  type?: string;
-  /** What the phone or the browser fills in from what it knows about the person. */
-  autoComplete: string;
-  required?: boolean;
-  className?: string;
-  pattern?: string;
-  maxLength?: number;
+function TextField({ name, label, hint, ...input }: { name: keyof Delivery; label: string; hint?: string } & InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <Field name={name} label={label} hint={hint}>
+      <input id={name} name={name} required aria-describedby={hint && `${name}-hint`} className={INPUT} {...input} />
+    </Field>
+  );
 }
 
-const FormInput: React.FC<FormInputProps> = ({
-  label,
-  name,
-  value,
-  onChange,
-  placeholder,
-  type = 'text',
-  autoComplete,
-  required = false,
-  className = '',
-  pattern,
-  maxLength,
-}) => (
-  <div className={className}>
-    <label htmlFor={name} className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-      {label}
-    </label>
-    <input
-      id={name}
-      name={name}
-      type={type}
-      autoComplete={autoComplete}
-      value={value}
-      onChange={onChange}
-      placeholder={placeholder || `Escribe tu ${label.toLowerCase()}...`}
-      required={required}
-      pattern={pattern}
-      maxLength={maxLength}
-      className="w-full px-4 py-2.5 border border-gray-300 dark:border-slate-700 rounded-lg shadow-sm focus:ring-2 focus:ring-[#0A2A66] focus:border-[#0A2A66] outline-none transition bg-white dark:bg-[#0b0a1f] text-gray-900 dark:text-slate-100"
-    />
-  </div>
-);
+function Row({ name, children }: { name: string; children: ReactNode }) {
+  return <div className="flex justify-between gap-4"><dt>{name}</dt><dd className="text-right font-semibold tabular-nums">{children}</dd></div>;
+}
 
-// --- Componente Principal: CheckoutPage ---
-const CheckoutPage: React.FC = () => {
+/** Everything of a purchase in one page: who receives it, where, and what is paid. */
+export default function CheckoutPage() {
   const router = useRouter();
-  const { items, comboItems, totalItems, cartTotal, comboTotal, clearCart, isCartLoaded } = useCart();
   const { user } = useCustomerAuth();
+  const { config } = useShippingConfig();
+  const { items, comboItems, totalItems, cartTotal, comboTotal, clearCart, refreshCart, openCartModal, isCartLoaded } = useCart();
 
-  // --- Estado del Formulario de Envío (de V1) ---
-  const [shippingInfo, setShippingInfo] = useState<ShippingInfo>({
-    fullName: '',
-    address: '',
-    city: '',
-    state: '',
-    zipCode: '',
-    phone: '',
-    email: '',
-  });
+  const [delivery, setDelivery] = useState(written);
+  const [changes, setChanges] = useState<string[] | null>(null);
+  const [codeText, setCodeText] = useState('');
+  const [code, setCode] = useState<Code | null>(null);
+  const [codeNote, setCodeNote] = useState('');
+  const [checkingCode, setCheckingCode] = useState(false);
+  const [problem, setProblem] = useState('');
+  const [sending, setSending] = useState(false);
+  const [placed, setPlaced] = useState(false);
+  const empty = items.length === 0 && comboItems.length === 0;
 
-  const [departamentos, setDepartamentos] = useState<string[]>([]);
-  const [municipios, setMunicipios] = useState<string[]>([]);
-  const paymentMethod: PaymentMethod = 'WOMPI';
-  const [orderPlaced, setOrderPlaced] = useState(false);
-  const { config: shippingConfig } = useShippingConfig();
-  const [processing, setProcessing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { written = delivery; }, [delivery]);
 
-  // --- ✨ AÑADIDO: Estado de la Lógica de Códigos (de V2) ---
-  const [inputCode, setInputCode] = useState(''); // El texto en el input
-  const [validatedCode, setValidatedCode] = useState<ValidatedCode>(null);
-  const [codeStatus, setCodeStatus] = useState<{
-    loading: boolean;
-    error: string | null;
-  }>({ loading: false, error: null });
-
-  const [stockWarnings, setStockWarnings] = useState<string[]>([]);
-
-  const freeShippingThreshold = shippingConfig.freeShippingThreshold;
-  const productAndComboTotal = cartTotal + comboTotal;
-  const isFreeShipping = shippingConfig.freeShippingAll || productAndComboTotal >= freeShippingThreshold;
-  const missingForFreeShipping = Math.max(0, freeShippingThreshold - productAndComboTotal);
-
-  // --- Estimado de envío reactivo ---
-  const shippingEstimate = useMemo(() => {
-    if (!shippingInfo.state) {
-      return null;
-    }
-    return estimateShippingWithConfig(
-      shippingInfo.state,
-      paymentMethod,
-      productAndComboTotal,
-      shippingConfig,
-    );
-  }, [shippingInfo.state, paymentMethod, productAndComboTotal, shippingConfig]);
-
-  // --- ✨ AÑADIDO: Cálculos de Totales Dinámicos (de V2) ---
-  const { finalTotal, discountAmount } = useMemo(() => {
-    const shipping = shippingEstimate?.total ?? 0;
-    if (validatedCode?.type === 'promotion') {
-      const promo = validatedCode.data as PromotionCode;
-
-      // If promotion targets specific categories or products, apply discount
-      // only to matching cart items (preview — server recalculates on order creation)
-      if (promo.appliesTo === 'CATEGORY' && promo.targetCategories?.length) {
-        const discountableTotal = items
-          .filter((i) => promo.targetCategories!.includes(i.product.category as string))
-          .reduce((sum, i) => sum + i.product.price * i.quantity, 0);
-        const nonDiscountable = cartTotal - discountableTotal;
-        const { finalTotal: discounted, discountAmount } = calculateDiscountedTotal(discountableTotal, promo.discount);
-        return { finalTotal: discounted + nonDiscountable + comboTotal + shipping, discountAmount };
-      }
-      if (promo.appliesTo === 'PRODUCT' && promo.targetProductIds?.length) {
-        const discountableTotal = items
-          .filter((i) => promo.targetProductIds!.includes(i.product.id))
-          .reduce((sum, i) => sum + i.product.price * i.quantity, 0);
-        const nonDiscountable = cartTotal - discountableTotal;
-        const { finalTotal: discounted, discountAmount } = calculateDiscountedTotal(discountableTotal, promo.discount);
-        return { finalTotal: discounted + nonDiscountable + comboTotal + shipping, discountAmount };
-      }
-
-      const { finalTotal: discounted, discountAmount } = calculateDiscountedTotal(productAndComboTotal, promo.discount);
-      return { finalTotal: discounted + shipping, discountAmount };
-    }
-    return { finalTotal: productAndComboTotal + shipping, discountAmount: 0 };
-  }, [cartTotal, comboTotal, productAndComboTotal, validatedCode, shippingEstimate, items]);
-
-  // --- Efectos de Carga (de V1) ---
+  // A cart can be days old: the order charges the prices of now, so those are the ones to show.
   useEffect(() => {
-    const deps = colombiaData.map((d) => d.departamento).sort();
-    setDepartamentos(deps);
-  }, []);
+    if (!isCartLoaded) return;
+    refreshCart().catch(() => []).then((notes) => setChanges((known) => notes.length ? notes : known ?? []));
+  }, [isCartLoaded, refreshCart]);
 
-  // Auto-fill shipping info from saved profile when authenticated
+  // Without anything to pay there is nothing to do here, unless a part has just been sold out: the page says so.
+  useEffect(() => {
+    if (empty && changes?.length === 0 && !placed) router.replace('/products');
+  }, [empty, changes, placed, router]);
+
   useEffect(() => {
     if (!user) return;
-    fetch('/api/cuenta/profile')
-      .then((r) => r.ok ? r.json() : null)
-      .then((data) => {
-        if (!data) return;
-        setShippingInfo((prev) => ({
-          ...prev,
-          fullName: prev.fullName || data.name || '',
-          phone:    prev.phone    || data.phone || '',
-          email:    prev.email    || data.email || '',
-          address:  prev.address  || data.address || '',
-          city:     prev.city     || data.city || '',
-          state:    prev.state    || data.department || '',
-          zipCode:  prev.zipCode  || data.postalCode || '',
-        }));
-      })
-      .catch(() => {});
+    fetch('/api/cuenta/profile').then((response) => response.ok ? response.json() : null).then((saved) => {
+      if (!saved) return;
+      setDelivery((now) => {
+        const state = now.state || (DEPARTMENTS.includes(saved.department) ? saved.department : '');
+        return {
+          fullName: now.fullName || saved.name || '',
+          phone: now.phone || saved.phone || '',
+          email: now.email || saved.email || '',
+          state,
+          city: now.city || (citiesOf(state).includes(saved.city) ? saved.city : ''),
+          address: now.address || saved.address || '',
+        };
+      });
+    }).catch(() => {});
   }, [user]);
 
-  useEffect(() => {
-    if (shippingInfo.state) {
-      const dep = colombiaData.find((d) => d.departamento === shippingInfo.state);
-      const cities = dep ? dep.ciudades.sort() : [];
-      setMunicipios(cities);
-      // Solo resetea la ciudad si no pertenece al departamento seleccionado
-      setShippingInfo((prev) => ({ ...prev, city: cities.includes(prev.city) ? prev.city : '' }));
-    } else {
-      setMunicipios([]);
-    }
-  }, [shippingInfo.state]);
+  const write = ({ target: { name, value } }: ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    setDelivery((now) => ({ ...now, ...(name === 'state' && { city: '' }), [name]: value }));
 
-  useEffect(() => {
-    if (isCartLoaded && items.length === 0 && comboItems.length === 0 && !orderPlaced) {
-      router.push('/products');
-    }
-  }, [items, comboItems, orderPlaced, router, isCartLoaded]);
+  const subtotal = cartTotal + comboTotal;
+  const shipping = estimateShippingWithConfig(delivery.state, 'WOMPI', subtotal, config);
+  const shippingKnown = shipping.isFreeBase || shipping.regionLabel !== null;
+  const discount = code?.type === 'promotion' ? promotionDiscount(code.data, items, comboTotal) : 0;
+  const total = subtotal - discount + (shippingKnown ? shipping.total : 0);
+  const units = `${totalItems} ${totalItems === 1 ? 'producto' : 'productos'}`;
 
-  // Check real-time stock availability when cart is ready
-  useEffect(() => {
-    if (!isCartLoaded || items.length === 0) return;
-    const param = items.map((i) => `${i.product.id}:${i.quantity}`).join(',');
-    fetch(`/api/cart/availability?items=${encodeURIComponent(param)}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!data) return;
-        const warnings = (
-          data.items as Array<{
-            name: string;
-            available: boolean;
-            inStock: number;
-            requested: number;
-          }>
-        )
-          .filter((i) => !i.available)
-          .map((i) =>
-            i.inStock === 0
-              ? `"${i.name}" está agotado`
-              : `"${i.name}" solo tiene ${i.inStock} unidad${i.inStock > 1 ? 'es' : ''} disponible`
-          );
-        setStockWarnings(warnings);
-      })
-      .catch(() => {});
-  }, [isCartLoaded, items]);
-
-  // --- Handlers ---
-
-  const handleShippingChange = (
-    e: ChangeEvent<HTMLInputElement | HTMLSelectElement>
-  ) => {
-    const { name, value } = e.target;
-    setShippingInfo((prev) => ({ ...prev, [name]: value }));
-  };
-
-  // --- ✨ AÑADIDO: Handlers de Lógica de Códigos (de V2) ---
-
-  /**
-   * Llama a la API para validar el código.
-   */
-  const handleValidateCode = async () => {
-    if (!inputCode) return;
-
-    setCodeStatus({ loading: true, error: null });
-    setValidatedCode(null);
-    setError(null); // Limpia error general
-
+  const applyCode = async () => {
+    if (!codeText.trim() || checkingCode) return;
+    setCheckingCode(true);
+    setCodeNote('');
     try {
-      // Prepare cart items for flash sale conflict check
-      const itemsForCheck = items.map((i) => ({ id: i.product.id, category: i.product.category }));
-      const response = await fetch(`/api/codes/validate?code=${encodeURIComponent(inputCode)}&items=${encodeURIComponent(JSON.stringify(itemsForCheck))}`);
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.error || result.message || 'Código no válido');
-      }
-
-      // Éxito: Guardamos el código validado
-      setValidatedCode({ type: result.type, data: result.data });
-    } catch (err: unknown) {
-      setCodeStatus({ loading: false, error: getErrorMessage(err) });
+      const parts = JSON.stringify(items.map(({ product }) => ({ id: product.id, category: product.category })));
+      const response = await fetch(`/api/codes/validate?code=${encodeURIComponent(codeText.trim())}&items=${encodeURIComponent(parts)}`);
+      const answer = await response.json();
+      if (!response.ok) throw new Error(answer.error || 'Ese código no es válido.');
+      setCode(answer);
+      setProblem('');
+    } catch (failure) {
+      setCodeNote(failure instanceof Error ? failure.message : 'No se pudo revisar el código. Intenta de nuevo.');
     } finally {
-      setCodeStatus((prev) => ({ ...prev, loading: false }));
+      setCheckingCode(false);
     }
   };
+  const removeCode = () => { setCode(null); setCodeText(''); setCodeNote(''); };
 
-  /**
-   * Limpia el estado del código.
-   */
-  const handleRemoveCode = () => {
-    setInputCode('');
-    setValidatedCode(null);
-    setCodeStatus({ loading: false, error: null });
-  };
-
-  // --- ✨ FUSIONADO: Handler de Envío de Orden (V1 + V2) ---
-  const handlePlaceOrder = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-
-    // --- Validaciones de V1 ---
-    if (
-      !shippingInfo.fullName ||
-      !shippingInfo.address ||
-      !shippingInfo.city ||
-      !shippingInfo.state ||
-      !shippingInfo.phone ||
-      !shippingInfo.email
-    ) {
-      setError('Por favor completa toda la información de envío obligatoria.');
-      return;
-    }
-
-    if (!shippingEstimate?.isFreeBase && !shippingEstimate?.regionLabel) {
-      setError('Consulta con el taller la tarifa para este destino antes de pagar.');
-      return;
-    }
-
-    if (items.length === 0 && comboItems.length === 0) {
-      setError('Tu carrito está vacío.');
-      return;
-    }
-
-    // --- ✨ AÑADIDO: Validación de V2 ---
-    if (inputCode && !validatedCode) {
-      setError(
-        'El código ingresado no es válido. Por favor, elimínalo o aplica uno correcto.'
-      );
-      return;
-    }
-
-    // --- ✨ FUSIONADO: Payload (V1 + V2) ---
-    const payload = {
-      total: finalTotal, // incluye envío + descuento
-      paymentMethod,
-      customerName: shippingInfo.fullName?.trim(),
-      customerEmail: shippingInfo.email?.trim(),
-      address: shippingInfo.address,
-      city: shippingInfo.city,
-      department: shippingInfo.state,
-      postalCode: shippingInfo.zipCode,
-      phone: shippingInfo.phone,
-      products: items.map((item: ICartItem) => ({
-        productId: item.product.id,
-        quantity: item.quantity,
-      })),
-
-      // Combo items for the order
-      combos: comboItems.map((ci) => ({
-        comboId: ci.combo.id,
-        quantity: ci.quantity,
-        unitPrice: ci.combo.price,
-      })),
-
-      // --- ✨ AÑADIDO: Lógica de Códigos Híbridos ---
-      sellerId:
-        validatedCode?.type === 'seller'
-          ? (validatedCode.data as SellerCode).id
-          : undefined,
-      promoCodeApplied:
-        validatedCode?.type === 'promotion'
-          ? (validatedCode.data as PromotionCode).code
-          : undefined,
-    };
-
-    // --- Lógica de Creación de Orden (de V1) ---
+  const placeOrder = async (event: FormEvent) => {
+    event.preventDefault();
+    if (sending) return;
+    if (codeText.trim() && !code) return setProblem('Toca «Aplicar» para usar tu código, o bórralo para pagar sin él.');
+    if (!shippingKnown) return setProblem(`Todavía no tenemos tarifa para ${delivery.state}. Escríbenos por WhatsApp y te la damos.`);
+    setProblem('');
+    setSending(true);
     try {
-      setProcessing(true);
-      // Usamos el orderService original, asumiendo que acepta los nuevos campos
-      const newOrder = await orderService.createOrder(payload);
-
-      if (newOrder?.id) {
-        track('pedido_web_registrado');
-        clearCart();
-        setOrderPlaced(true);
-        window.location.href = `/api/wompi/redirect?ref=${newOrder.referenceCode}`;
-        return;
-      } else {
-        throw new Error('No se pudo obtener el ID de la nueva orden.');
-      }
-    } catch (err: unknown) {
-      const message = getErrorMessage(err) || 'Ocurrió un error inesperado al procesar la orden.';
-      setError(`Error: ${message}`);
-    } finally {
-      setProcessing(false);
+      const order = await orderService.createOrder({
+        total,
+        paymentMethod: 'WOMPI',
+        customerName: delivery.fullName.trim(),
+        customerEmail: delivery.email.trim(),
+        phone: delivery.phone.trim(),
+        address: delivery.address.trim(),
+        city: delivery.city,
+        department: delivery.state,
+        products: items.map(({ product, quantity }) => ({ productId: product.id, quantity })),
+        combos: comboItems.map(({ combo, quantity }) => ({ comboId: combo.id, quantity })),
+        sellerId: code?.type === 'seller' ? code.data.id : undefined,
+        promoCodeApplied: code?.type === 'promotion' ? code.data.code : undefined,
+      });
+      track('pedido_web_registrado');
+      setPlaced(true);
+      clearCart();
+      // The order already exists: going back from the payment must not lead to a form that would repeat it.
+      window.location.replace(`/api/wompi/redirect?ref=${order.referenceCode}`);
+    } catch (failure) {
+      setProblem(failure instanceof Error ? failure.message : 'No se pudo registrar el pedido. Intenta de nuevo.');
+      setSending(false);
+      // Someone may have bought the last unit meanwhile: the summary says which one.
+      const notes = await refreshCart().catch(() => []);
+      if (notes.length) setChanges(notes);
     }
   };
 
-  // --- Renderizado de Estados (de V1, sin cambios) ---
-  if (!isCartLoaded) {
-    return (
-      <div className="flex justify-center items-center min-h-[calc(100vh-120px)] text-xl text-gray-600">
-        Cargando carrito...
-      </div>
-    );
-  }
-
-  // --- Renderizado del formulario principal (V1 + V2) ---
-
-  // Progress step: 1 = datos, 2 = pago, 3 = confirmar
-  const step1Done = Boolean(
-    shippingInfo.fullName && shippingInfo.email && shippingInfo.phone &&
-    shippingInfo.address && shippingInfo.city && shippingInfo.state
-  );
-  const step2Done = step1Done && Boolean(paymentMethod);
-  const currentStep = step2Done ? 3 : step1Done ? 2 : 1;
-
-  const checkoutSteps = [
-    { label: "Datos de envío", step: 1 },
-    { label: "Método de pago", step: 2 },
-    { label: "Confirmar", step: 3 },
+  const lines = [
+    ...items.map(({ product, quantity }) => ({ key: product.id, name: shortName(product.name), photo: product.imageUrl, quantity, amount: product.price * quantity })),
+    ...comboItems.map(({ combo, quantity }) => ({ key: combo.id, name: readableName(combo.name), photo: combo.imageUrl, quantity, amount: combo.price * quantity })),
   ];
+  const news = !!changes?.length && (
+    <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+      <p className="font-bold">Tu carrito cambió desde la última vez</p>
+      <ul className="mt-1 space-y-1">{changes.map((change) => <li key={change}>{change}</li>)}</ul>
+    </div>
+  );
 
   return (
-    <>
-      <main className="bg-gray-50 dark:bg-[#070617] min-h-screen">
-        <div className="container mx-auto px-4 py-10 md:py-16">
-          <h1 className="text-3xl md:text-4xl font-bold text-center mb-6 text-gray-800 dark:text-slate-100">
-            Finalizar Compra
-          </h1>
+    <div className="min-h-dvh bg-white text-slate-900 dark:bg-[#070617] dark:text-slate-100">
+      <CheckoutHeader />
 
-          {/* Progress steps */}
-          <div className="flex items-center justify-center gap-0 mb-10 max-w-md mx-auto">
-            {checkoutSteps.map(({ label, step }, idx) => (
-              <div key={step} className="flex items-center flex-1">
-                <div className="flex flex-col items-center flex-1">
-                  <div
-                    className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-all duration-300 ${
-                      step < currentStep
-                        ? "bg-[#0A2A66] dark:bg-[#2E5FA7] border-[#0A2A66] dark:border-[#2E5FA7] text-white"
-                        : step === currentStep
-                        ? "bg-white dark:bg-slate-900 border-[#0A2A66] dark:border-[#2E5FA7] text-[#0A2A66] dark:text-[#5B9BD5] ring-4 ring-[#0A2A66]/15 dark:ring-[#2E5FA7]/20"
-                        : "bg-white dark:bg-slate-800 border-gray-300 dark:border-slate-600 text-gray-400 dark:text-slate-500"
-                    }`}
-                  >
-                    {step < currentStep ? (
-                      <svg className="w-4 h-4" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" /></svg>
-                    ) : (
-                      step
-                    )}
-                  </div>
-                  <span
-                    className={`mt-1.5 text-[10px] font-semibold text-center leading-tight transition-colors duration-300 ${
-                      step <= currentStep
-                        ? "text-[#0A2A66] dark:text-[#5B9BD5]"
-                        : "text-gray-400 dark:text-slate-500"
-                    }`}
-                  >
-                    {label}
-                  </span>
-                </div>
-                {idx < checkoutSteps.length - 1 && (
-                  <div
-                    className={`h-0.5 flex-1 mx-1 mb-5 transition-all duration-500 rounded-full ${
-                      step < currentStep
-                        ? "bg-[#0A2A66] dark:bg-[#2E5FA7]"
-                        : "bg-gray-200 dark:bg-slate-700"
-                    }`}
-                  />
-                )}
-              </div>
-            ))}
-          </div>
-
-          <div className="flex flex-col lg:flex-row gap-6 lg:gap-8">
-            {/* Formulario (de V1, sin cambios) */}
-            <div className="w-full lg:w-3/5 bg-white dark:bg-[#0b0a1f] rounded-2xl p-6 shadow-lg border border-gray-100 dark:border-slate-800">
-              {/* Usamos un <form> para englobar, pero el botón de submit está 
-                en la otra columna. handlePlaceOrder se llama con onClick en el botón.
-                Si prefieres un <form> HTML estándar, el botón debería estar dentro.
-                Por ahora, mantenemos la estructura de V1 que funciona con onClick.
-              */}
-              <div className="space-y-8">
-                <h2 className="text-2xl font-bold text-gray-900 dark:text-slate-100 mb-6 flex items-center border-b border-gray-200 dark:border-slate-800 pb-3">
-                  <MapPinIcon className="w-7 h-7 mr-3 text-[#0A2A66] dark:text-[#2E5FA7]" />
-                  1. Información de Envío
-                </h2>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                  <FormInput
-                    label="Nombre Completo"
-                    name="fullName"
-                    autoComplete="name"
-                    value={shippingInfo.fullName}
-                    onChange={handleShippingChange}
-                    required
-                    className="sm:col-span-2"
-                  />
-                  <FormInput
-                    label="Correo Electrónico"
-                    name="email"
-                    autoComplete="email"
-                    type="email"
-                    value={shippingInfo.email}
-                    onChange={handleShippingChange}
-                    required
-                  />
-                  <FormInput
-                    label="Teléfono"
-                    name="phone"
-                    autoComplete="tel"
-                    type="tel"
-                    value={shippingInfo.phone}
-                    onChange={handleShippingChange}
-                    required
-                  />
-                  <FormInput
-                    label="Dirección"
-                    name="address"
-                    autoComplete="address-line1"
-                    value={shippingInfo.address}
-                    onChange={handleShippingChange}
-                    required
-                    className="sm:col-span-2"
-                  />
-
-                  {/* Select de departamento */}
-                  <div>
-                    <label htmlFor="select-state" className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-                      Departamento
-                    </label>
-                    <select
-                      id="select-state"
-                      name="state"
-                      autoComplete="address-level1"
-                      value={shippingInfo.state}
-                      onChange={handleShippingChange}
-                      required
-                      className="w-full px-4 py-2.5 border border-gray-300 dark:border-slate-700 rounded-lg bg-white dark:bg-[#0b0a1f] text-gray-900 dark:text-slate-100 focus:ring-2 focus:ring-[#0A2A66] focus:border-[#0A2A66] outline-none transition"
-                    >
-                      <option value="">Selecciona un departamento</option>
-                      {departamentos.map((dep) => (
-                        <option key={dep} value={dep}>
-                          {dep}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Select de ciudad */}
-                  <div>
-                    <label htmlFor="select-city" className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-                      Ciudad
-                    </label>
-                    <select
-                      id="select-city"
-                      name="city"
-                      autoComplete="address-level2"
-                      value={shippingInfo.city}
-                      onChange={handleShippingChange}
-                      required
-                      disabled={!shippingInfo.state}
-                      className="w-full px-4 py-2.5 border border-gray-300 dark:border-slate-700 rounded-lg bg-white dark:bg-[#0b0a1f] text-gray-900 dark:text-slate-100 focus:ring-2 focus:ring-[#0A2A66] focus:border-[#0A2A66] disabled:bg-gray-100 dark:disabled:bg-[#0b0a1f] outline-none transition"
-                    >
-                      <option value="">Selecciona una ciudad</option>
-                      {municipios.map((m) => (
-                        <option key={m} value={m}>
-                          {m}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <FormInput
-                    label="Código Postal (Opcional)"
-                    name="zipCode"
-                    autoComplete="postal-code"
-                    value={shippingInfo.zipCode}
-                    onChange={handleShippingChange}
-                  />
-                </div>
-
-                {/* Método de pago (de V1, sin cambios) */}
-                <div>
-                  <h2 className="text-2xl font-bold text-gray-900 dark:text-slate-100 mb-6 flex items-center border-b border-gray-200 dark:border-slate-800 pb-3">
-                    <CreditCardIcon className="w-7 h-7 mr-3 text-[#0A2A66] dark:text-[#2E5FA7]" />
-                    2. Método de Pago
-                  </h2>
-
-                  <div className="rounded-xl border border-slate-300 p-4 dark:border-slate-700">
-                    <strong>Pago seguro con Wompi</strong>
-                    <p>Tarjetas, PSE y Nequi.</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Resumen (V1 + V2) */}
-            <div className="w-full lg:w-2/5">
-              {/* Usamos position: sticky para que el resumen se quede fijo al hacer scroll.
-                'top-24' es un valor común (depende de la altura de tu header).
-              */}
-              <div className="bg-white dark:bg-[#0b0a1f] rounded-2xl p-4 sm:p-6 shadow-lg border border-gray-100 dark:border-slate-800 lg:sticky lg:top-24">
-                <h2 className="text-2xl font-bold text-gray-900 dark:text-slate-100 mb-4 border-b border-gray-200 dark:border-slate-800 pb-3">
-                  Resumen del Pedido
-                </h2>
-
-                {/* Lista de Items (de V1, sin cambios) */}
-                <div className="max-h-72 sm:max-h-80 overflow-y-auto">
-                  <ul className="divide-y divide-gray-200 dark:divide-slate-800">
-                    {items.map((item) => (
-                      <li key={item.product.id} className="flex items-center py-4">
-                        <div className="relative w-16 h-16 flex-shrink-0 rounded-lg overflow-hidden mr-4 border border-gray-200 dark:border-slate-700">
-                          <Image
-                            src={
-                              item.product.imageUrl ||
-                              'https://placehold.co/64x64'
-                            }
-                            alt={item.product.name}
-                            fill
-                            style={{ objectFit: 'cover' }}
-                          />
-                        </div>
-                        <div className="flex-grow">
-                          <p className="font-semibold text-gray-800 dark:text-slate-200 line-clamp-1">
-                            {item.product.name}
-                          </p>
-                          <p className="text-gray-500 dark:text-slate-400 text-sm">
-                            Cantidad: {item.quantity}
-                          </p>
-                        </div>
-                        <span className="font-bold text-gray-900 dark:text-slate-100">
-                          {formatCurrency(item.product.price * item.quantity, item.product.currency ?? 'COP')}
-                        </span>
-                      </li>
-                    ))}
-                    {comboItems.map(({ combo, quantity }) => (
-                      <li key={combo.id} className="flex justify-between gap-3 py-4">
-                        <span>{combo.name} × {quantity}</span>
-                        <strong>{formatCurrency(combo.price * quantity)}</strong>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                {/* --- ✨ AÑADIDO: Sección de Código Híbrido (de V2) --- */}
-                <div className="border-t border-b border-gray-200 dark:border-slate-700 py-4 my-4">
-                  <label
-                    htmlFor="promo-code"
-                    className="block text-sm font-medium text-gray-700 dark:text-slate-300"
-                  >
-                    Código de Vendedor o Promocional
-                  </label>
-                  <div className="mt-1 flex rounded-lg shadow-sm">
-                    <input
-                      type="text"
-                      id="promo-code"
-                      autoComplete="off"
-                      value={inputCode}
-                      onChange={(e) =>
-                        setInputCode(e.target.value.toUpperCase())
-                      }
-                      className="flex-1 min-w-0 block w-full px-3 py-2.5 rounded-none rounded-l-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-[#0b0a1f] text-gray-900 dark:text-slate-100 focus:ring-[#0A2A66] focus:border-[#0A2A66] sm:text-sm"
-                      placeholder="Ingresa un código"
-                      disabled={!!validatedCode}
-                    />
-                    {!validatedCode ? (
-                      <button
-                        type="button"
-                        onClick={handleValidateCode}
-                        disabled={codeStatus.loading || !inputCode}
-                        className="inline-flex items-center px-4 py-2 border border-gray-300 dark:border-slate-700 text-sm font-medium rounded-r-lg text-gray-700 dark:text-slate-200 bg-gray-50 dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 focus:outline-none disabled:opacity-50 transition-colors"
-                      >
-                        {codeStatus.loading ? '...' : 'Aplicar'}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={handleRemoveCode}
-                        className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-r-lg text-white bg-red-600 hover:bg-red-700"
-                      >
-                        Quitar
-                      </button>
-                    )}
-                  </div>
-
-                  {/* --- Mensajes de Estado Dinámicos --- */}
-                  {codeStatus.error && (
-                    <p className="mt-2 text-sm text-red-600">
-                      {codeStatus.error}
-                    </p>
-                  )}
-                  {validatedCode?.type === 'seller' && (
-                    <div className="mt-2 p-2 bg-blue-100 text-blue-800 rounded-lg text-sm">
-                      Venta asignada a:{' '}
-                      <strong>{(validatedCode.data as SellerCode).name}</strong>
-                    </div>
-                  )}
-                  {validatedCode?.type === 'promotion' && (
-                    <div className="mt-2 p-2 bg-green-100 text-green-800 rounded-lg text-sm">
-                      ¡Descuento aplicado!{' '}
-                      <strong>
-                        {(validatedCode.data as PromotionCode).description}
-                      </strong>
-                      {(() => {
-                        const promo = validatedCode.data as PromotionCode;
-                        if (promo.appliesTo === 'CATEGORY' && promo.targetCategories?.length) {
-                          return (
-                            <span className="block mt-0.5 text-xs text-green-700">
-                              Aplica solo a: {promo.targetCategories.join(', ')}
-                            </span>
-                          );
-                        }
-                        if (promo.appliesTo === 'PRODUCT' && promo.targetProductIds?.length) {
-                          return (
-                            <span className="block mt-0.5 text-xs text-green-700">
-                              Aplica a productos específicos seleccionados
-                            </span>
-                          );
-                        }
-                        return null;
-                      })()}
-                    </div>
-                  )}
-                </div>
-
-                {/* --- ✨ MODIFICADO: Resumen de Totales Dinámico (V1 + V2) --- */}
-                <div className="space-y-3">
-                  <ShippingPromo
-                    subtotal={productAndComboTotal}
-                    freeShippingThreshold={freeShippingThreshold}
-                    missingForFreeShipping={missingForFreeShipping}
-                    isFreeShipping={isFreeShipping}
-                  />
-
-                  <div className="flex justify-between text-md text-gray-600 dark:text-slate-400">
-                    <span>
-                      Subtotal ({totalItems}{' '}
-                      {totalItems === 1 ? 'artículo' : 'artículos'})
-                    </span>
-                    <span className="font-semibold text-gray-800 dark:text-slate-200">
-                      {formatCurrency(productAndComboTotal)}
-                    </span>
-                  </div>
-
-                  <div className="flex justify-between text-md text-gray-600 dark:text-slate-400">
-                    <span>Envío</span>
-                    <span className="font-semibold text-right">
-                      {!shippingInfo.state ? (
-                        <span className="text-gray-400 dark:text-slate-500 text-sm">Selecciona departamento</span>
-                      ) : shippingEstimate ? (
-                        <span className="flex flex-col items-end gap-0.5">
-                          {shippingEstimate.isFreeBase ? 'GRATIS' : shippingEstimate.regionLabel
-                            ? formatCurrency(shippingEstimate.total)
-                            : 'Consulta la tarifa de este destino con el taller'}
-                        </span>
-                      ) : null}
-                    </span>
-                  </div>
-                  
-                  {/* Descuento (si aplica) */}
-                  {validatedCode?.type === 'promotion' && (
-                    <div className="flex justify-between text-green-600 font-medium">
-                      <span>
-                        Descuento (
-                        {(validatedCode.data as PromotionCode).discount}%)
-                      </span>
-                      <span>
-                        -{formatCurrency(discountAmount)}
-                      </span>
-                    </div>
-                  )}
-
-                  {/* Total Final */}
-                  <div className="flex justify-between text-xl font-bold border-t border-gray-200 dark:border-slate-700 pt-3 mt-3">
-                    <span className="text-gray-900 dark:text-slate-100">Total a Pagar:</span>
-                    <span className="text-[#0A2A66] dark:text-[#2E5FA7]">
-                      {formatCurrency(finalTotal)}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Error General */}
-                {error && (
-                  <div className="mt-4 p-3 bg-red-100 dark:bg-red-500/10 border border-red-400 dark:border-red-500/30 text-red-700 dark:text-red-400 rounded-lg flex items-center text-sm">
-                    <ExclamationCircleIcon className="w-5 h-5 mr-2 flex-shrink-0" />
-                    <span>{error}</span>
-                  </div>
-                )}
-
-                {/* Stock warnings */}
-                {stockWarnings.length > 0 && (
-                  <div className="mt-4 p-3 bg-orange-50 dark:bg-orange-900/20 border border-orange-300 dark:border-orange-700/40 text-orange-700 dark:text-orange-400 rounded-lg text-sm" role="alert">
-                    <p className="font-semibold mb-1">Algunos productos tienen stock limitado:</p>
-                    <ul className="list-disc list-inside space-y-0.5">
-                      {stockWarnings.map((w, i) => <li key={i}>{w}</li>)}
-                    </ul>
-                  </div>
-                )}
-
-                <button
-                  onClick={handlePlaceOrder}
-                  disabled={
-                    (items.length === 0 && comboItems.length === 0) ||
-                    orderPlaced || processing ||
-                    (!!inputCode && !validatedCode)
-                  }
-                  className={`w-full mt-6 px-6 py-3.5 rounded-full text-lg font-semibold text-white flex items-center justify-center shadow-lg
-                    ${
-                      processing
-                        ? 'bg-gray-500 dark:bg-slate-600'
-                        : 'bg-gradient-to-r from-[#0A2A66] to-[#2E5FA7] hover:opacity-90'
-                    }
-                    transition-all active:scale-[0.97] disabled:active:scale-100 disabled:opacity-60 disabled:cursor-not-allowed`}
-                >
-                  <CheckCircleIcon className="w-6 h-6 mr-2" />
-                  {processing
-                    ? 'Procesando...'
-                    : 'Pagar con Wompi'}
-                </button>
-                <p className="mt-3 text-center text-sm text-gray-600 dark:text-slate-400">
-                  Al pulsar el botón apartamos tus productos durante una hora para que termines el pago.
-                </p>
-
-                {/* Trust badges */}
-                <div className="mt-6 pt-4 border-t border-gray-200 dark:border-slate-700">
-                  <div className="grid grid-cols-3 gap-3 text-center">
-                    <div className="flex flex-col items-center gap-1.5">
-                      <LockClosedIcon className="w-5 h-5 text-[#0A2A66] dark:text-[#2E5FA7]" />
-                      <span className="text-xs text-gray-500 dark:text-slate-400 leading-tight">Pago 100% seguro</span>
-                    </div>
-                    <div className="flex flex-col items-center gap-1.5">
-                      <svg className="w-5 h-5 text-[#0A2A66] dark:text-[#2E5FA7]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" /></svg>
-                      <span className="text-xs text-gray-500 dark:text-slate-400 leading-tight">Datos protegidos</span>
-                    </div>
-                    <div className="flex flex-col items-center gap-1.5">
-                      <svg className="w-5 h-5 text-[#0A2A66] dark:text-[#2E5FA7]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M8.25 18.75a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m3 0h6m-9 0H3.375a1.125 1.125 0 01-1.125-1.125V14.25m17.25 4.5a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m3 0h1.125c.621 0 1.129-.504 1.09-1.124a17.902 17.902 0 00-3.213-9.193 2.056 2.056 0 00-1.58-.86H14.25M16.5 18.75h-2.25m0-11.177v-.958c0-.568-.422-1.048-.987-1.106a48.554 48.554 0 00-10.026 0 1.106 1.106 0 00-.987 1.106v7.635m12-6.677v6.677m0 4.5v-4.5m0 0h-12" /></svg>
-                      <span className="text-xs text-gray-500 dark:text-slate-400 leading-tight">Envío nacional</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+      {placed ? (
+        <div role="status" className="mx-auto max-w-xl px-4 py-14">
+          <h1 className="text-3xl font-extrabold tracking-tight text-[#0A2A66] dark:text-white">Tu pedido quedó registrado</h1>
+          <p className="mt-3 text-lg">Abriendo la página segura de Wompi para que lo pagues…</p>
         </div>
-      </main>
-    </>
-  );
-};
+      ) : isCartLoaded && empty ? (
+        <div className="mx-auto max-w-xl space-y-6 px-4 py-14">
+          <h1 className="text-3xl font-extrabold tracking-tight text-[#0A2A66] dark:text-white">Tu carrito está vacío</h1>
+          {news}
+          <Link href="/products" className={`inline-flex min-h-[52px] items-center rounded-xl bg-[#0A2A66] px-6 font-bold text-white hover:bg-[#123a85] dark:bg-[#2E5FA7] dark:hover:bg-[#3a6fbd] ${RING}`}>Ver los repuestos</Link>
+        </div>
+      ) : (
+        <form onSubmit={placeOrder} className="mx-auto grid max-w-6xl gap-x-14 gap-y-10 px-4 py-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_26rem] lg:px-8 lg:py-12">
+          <div>
+            <h1 className="text-3xl font-extrabold tracking-tight text-[#0A2A66] dark:text-white">Finalizar compra</h1>
+            {isCartLoaded && <p className="mt-2 text-slate-700 dark:text-slate-300 lg:hidden">{`${units} por ${formatCurrency(subtotal)}${shipping.isFreeBase ? ', con envío gratis' : ''}.`}</p>}
+            <section aria-labelledby="quien" className="mt-7">
+              <h2 id="quien" className={TITLE}>¿Quién lo recibe?</h2>
+              <div className="mt-4 grid gap-5 sm:grid-cols-2">
+                <div className="sm:col-span-2"><TextField name="fullName" label="Nombre y apellido" autoComplete="name" value={delivery.fullName} onChange={write} /></div>
+                <TextField name="phone" label="Celular" hint="Para avisarte del envío." type="tel" autoComplete="tel" pattern="(\D*\d){10,13}\D*" title="Escribe los 10 números de tu celular" value={delivery.phone} onChange={write} />
+                <TextField name="email" label="Correo electrónico" hint="Ahí te llega la confirmación." type="email" autoComplete="email" value={delivery.email} onChange={write} />
+              </div>
+            </section>
+            <section aria-labelledby="donde" className="mt-10">
+              <h2 id="donde" className={TITLE}>¿A dónde lo enviamos?</h2>
+              <div className="mt-4 grid gap-5 sm:grid-cols-2">
+                <Field name="state" label="Departamento">
+                  <select id="state" name="state" required autoComplete="address-level1" value={delivery.state} onChange={write} className={INPUT}>
+                    <option value="">Elige el departamento</option>
+                    {DEPARTMENTS.map((name) => <option key={name}>{name}</option>)}
+                  </select>
+                </Field>
+                <Field name="city" label="Ciudad o municipio">
+                  <select id="city" name="city" required autoComplete="address-level2" disabled={!delivery.state} value={delivery.city} onChange={write} className={INPUT}>
+                    <option value="">{delivery.state ? 'Elige el municipio' : 'Primero el departamento'}</option>
+                    {citiesOf(delivery.state).map((name) => <option key={name}>{name}</option>)}
+                  </select>
+                </Field>
+                <div className="sm:col-span-2"><TextField name="address" label="Dirección" hint="Con el barrio, y el apartamento o la finca si hace falta." placeholder="Calle 27 #14-29, barrio Centro" autoComplete="address-line1" maxLength={500} value={delivery.address} onChange={write} /></div>
+              </div>
+            </section>
+          </div>
 
-export default CheckoutPage;
+          <section aria-labelledby="pedido" className="h-fit space-y-5 rounded-2xl border border-slate-200 bg-slate-50 p-5 dark:border-slate-700 dark:bg-[#0b1220] lg:sticky lg:top-6">
+            <div className="flex items-center justify-between gap-4">
+              <h2 id="pedido" className={TITLE}>Tu pedido</h2>
+              <button type="button" onClick={() => { openCartModal(); router.push('/products'); }} className={`min-h-[44px] text-sm ${LINK}`}>Cambiar</button>
+            </div>
+            {news}
+            <ul className="divide-y divide-slate-200 dark:divide-slate-700">
+              {lines.map(({ key, name, photo, quantity, amount }) => (
+                <li key={key} className="flex items-center gap-3 py-3 first:pt-0">
+                  <div className="relative size-14 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
+                    {photo && <Image src={photo} alt="" fill sizes="56px" unoptimized={photo.startsWith('data:')} className="object-cover" />}
+                  </div>
+                  <p className="min-w-0 flex-1 text-sm leading-snug">
+                    <span className="line-clamp-2 font-semibold">{name}</span>{' '}
+                    <span className="text-slate-600 dark:text-slate-400">{quantity} {quantity === 1 ? 'unidad' : 'unidades'}</span>
+                  </p>
+                  <p className="text-sm font-bold tabular-nums">{formatCurrency(amount)}</p>
+                </li>
+              ))}
+            </ul>
+            {!isCartLoaded && <p className="text-sm">Abriendo tu carrito…</p>}
+
+            <ShippingPromo subtotal={subtotal} />
+
+            <details className="border-t border-slate-200 pt-1 text-sm dark:border-slate-700">
+              <summary className={`flex min-h-[44px] cursor-pointer items-center [&::-webkit-details-marker]:hidden ${LINK}`}>¿Tienes un código?</summary>
+              <div className="flex gap-2 pt-1">
+                <input
+                  id="promo-code" aria-label="Código de descuento o de vendedor" autoComplete="off" autoCapitalize="characters" value={codeText} disabled={!!code}
+                  onChange={(event) => { setCodeText(event.target.value.toUpperCase()); setCodeNote(''); setProblem(''); }}
+                  onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); applyCode(); } }}
+                  className={INPUT}
+                />
+                <button type="button" onClick={code ? removeCode : applyCode} className={`shrink-0 rounded-xl border border-slate-300 bg-white px-4 font-bold hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:hover:bg-slate-800 ${RING}`}>
+                  {code ? 'Quitar' : checkingCode ? 'Revisando…' : 'Aplicar'}
+                </button>
+              </div>
+              <p aria-live="polite" className={`pt-2 font-semibold ${code ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-red-400'}`}>
+                {code?.type === 'seller' && `Tu compra queda a nombre del vendedor ${code.data.name}.`}
+                {code?.type === 'promotion' && (discount > 0 ? `Código aplicado: ${code.data.discount}% menos.` : 'Este código no rebaja ninguno de tus repuestos.')}
+                {codeNote}
+              </p>
+            </details>
+
+            <dl className="space-y-2 border-t border-slate-200 pt-4 text-sm dark:border-slate-700">
+              <Row name={units}>{formatCurrency(subtotal)}</Row>
+              {discount > 0 && <Row name="Descuento">−{formatCurrency(discount)}</Row>}
+              <Row name="Envío">{shipping.isFreeBase ? 'Gratis' : !delivery.state ? 'Elige el departamento' : shippingKnown ? formatCurrency(shipping.total) : 'Por confirmar'}</Row>
+              <div className="flex items-baseline justify-between gap-4 pt-2">
+                <dt className="text-base font-bold">{shippingKnown ? 'Total' : 'Total sin el envío'}</dt>{' '}
+                <dd className="text-2xl font-extrabold tabular-nums text-[#0A2A66] dark:text-white">{formatCurrency(total)}</dd>
+              </div>
+            </dl>
+
+            <div>
+              {problem && <p role="alert" className="mb-3 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-800 dark:bg-red-950 dark:text-red-200">{problem}</p>}
+              <button type="submit" disabled={sending || !isCartLoaded} className={`min-h-[56px] w-full rounded-xl bg-[#0A2A66] px-6 text-lg font-bold text-white transition hover:bg-[#123a85] active:scale-[0.98] disabled:cursor-wait disabled:opacity-70 dark:bg-[#2E5FA7] dark:hover:bg-[#3a6fbd] ${RING}`}>
+                {sending ? 'Registrando tu pedido…' : shippingKnown ? `Pagar ${formatCurrency(total)}` : 'Ir a pagar'}
+              </button>
+              <p className="mt-2 text-center text-sm text-slate-600 dark:text-slate-400">Al pulsar el botón apartamos tus productos durante una hora para que termines el pago.</p>
+            </div>
+
+            <ul className="space-y-2.5 border-t border-slate-200 pt-4 text-sm dark:border-slate-700">
+              <li className="flex gap-2.5"><LockClosedIcon aria-hidden="true" className="size-5 shrink-0 text-[#2E5FA7] dark:text-[#8FB6EA]" />Pagas en la página segura de Wompi, con tarjeta, PSE o Nequi.</li>
+              <li className="flex gap-2.5"><ArrowUturnLeftIcon aria-hidden="true" className="size-5 shrink-0 text-[#2E5FA7] dark:text-[#8FB6EA]" />Tienes 5 días hábiles para devolverlo, y garantía legal.</li>
+            </ul>
+            <p className="text-sm">
+              ¿Tienes una duda? <a href={whatsapp('Hola, estoy por pagar un pedido en la página y tengo una duda.')} target="_blank" rel="noopener noreferrer" className={LINK}>Escríbenos por WhatsApp</a>
+            </p>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              Al pagar aceptas los <Link href="/terms" target="_blank" className="underline">términos de la tienda</Link> y el <Link href="/privacy" target="_blank" className="underline">tratamiento de tus datos</Link> para enviarte el pedido.
+            </p>
+          </section>
+        </form>
+      )}
+    </div>
+  );
+}

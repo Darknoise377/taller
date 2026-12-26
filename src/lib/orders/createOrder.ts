@@ -116,15 +116,15 @@ function httpMessageForCode(code: CreateOrderErrorCode): string {
     case 'PAYMENT_UNAVAILABLE':
       return 'Para pedidos nuevos, selecciona el pago en línea con Wompi.';
     case 'STOCK':
-      return 'No hay stock suficiente para uno o más productos';
+      return 'Ya no quedan todas las unidades que pediste. Revisa las cantidades de tu pedido.';
     case 'INVALID_PROMO':
-      return 'Código de promoción inválido';
+      return 'Ese código no sirve para este pedido. Quítalo para pagar sin él.';
     case 'PROMO_EXPIRED':
-      return 'Este código de promoción ha expirado';
+      return 'Ese código ya venció. Quítalo para pagar sin él.';
     case 'COMBO_EXPIRED':
-      return 'Uno o más combos han expirado';
+      return 'Un combo de tu carrito ya terminó. Sácalo para seguir.';
     case 'INVALID_COMBO':
-      return 'Uno o más combos no existen o no están disponibles';
+      return 'Un combo de tu carrito ya no está disponible. Sácalo para seguir.';
     case 'EMPTY_CART':
       return 'Debes enviar al menos un producto o combo';
     case 'INVALID_PRICE':
@@ -243,7 +243,6 @@ export async function createOrderWithStock(input: CreateOrderInput): Promise<Cre
       price: true,
       stock: true,
       category: true,
-      currency: true,
     },
   });
 
@@ -386,7 +385,6 @@ export async function createOrderWithStock(input: CreateOrderInput): Promise<Cre
     : null;
 
   const totalToStore = normalizeAmount(finalTotal);
-  const currency = dbProducts[0]?.currency ?? 'COP';
 
   const order = await prisma.$transaction(async (tx) => {
     for (const [productId, qty] of stockQuantities.entries()) {
@@ -415,7 +413,8 @@ export async function createOrderWithStock(input: CreateOrderInput): Promise<Cre
         ...(input.referenceCode ? { referenceCode: input.referenceCode } : {}),
         total: totalToStore,
         shippingCost,
-        currency,
+        // The store sells in pesos, and Wompi charges nothing else: one part saved in dollars left its orders without payment.
+        currency: 'COP',
         paymentMethod: input.paymentMethod,
         customerName: input.customerName.trim(),
         customerEmail: input.customerEmail.trim(),

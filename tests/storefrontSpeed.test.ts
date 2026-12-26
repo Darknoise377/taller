@@ -63,12 +63,13 @@ function staticImports(entry: string) {
 const HEAVY = /^(framer-motion|fuse\.js|ai|@ai-sdk\/|zod|antd|@ant-design\/|recharts|exceljs)/;
 for (const entry of [
   'src/components/StorefrontShell.tsx',
-  'src/components/FloatingButtons.tsx',
+  'src/components/Navbar.tsx',
+  'src/components/SearchBox.tsx',
+  'src/components/HelpMenu.tsx',
   'src/components/ChatWidget.tsx',
-  'src/components/home/HomePageOptimized.tsx',
-  'src/components/home/SearchHero.tsx',
+  'src/app/page.tsx',
   'src/app/products/products-client.tsx',
-  'src/app/products/[id]/ProductDetailClient.tsx',
+  'src/app/products/[id]/page.tsx',
 ]) {
   test(`${entry} no descarga librerías pesadas al abrir la tienda`, () => {
     const heavy = [...staticImports(entry)].filter(([name]) => HEAVY.test(name)).map(([name, from]) => `${name} ← ${from}`);
@@ -79,21 +80,6 @@ for (const entry of [
 test('el tema claro u oscuro no recalcula toda la página en cada visita', () => {
   // With this option next-themes adds and removes a rule for every element each time a page opens.
   assert.doesNotMatch(readFileSync('src/app/theme-provider.tsx', 'utf8'), /^\s*disableTransitionOnChange/m);
-});
-
-test('la portada deja para después los bloques que no se ven al abrir', async () => {
-  // This module draws its icons while loading, so it needs React to be reachable first.
-  const { default: HomePageOptimized } = await import('../src/components/home/HomePageOptimized');
-  const html = draw(createElement(HomePageOptimized, {
-    initialCategories: [], initialFeaturedProducts: [product], initialFeaturedCombos: [combo],
-    searchHero: null, models: '[modelos]', benefits: '[beneficios]',
-  }));
-  for (const block of ['id="destacados"', 'id="combos"', '[modelos]', '[beneficios]']) {
-    const at = html.indexOf(block);
-    assert.ok(at > 0, 'falta ' + block);
-    const near = html.slice(Math.max(0, at - 120), at + 160);
-    assert.match(near, /deferred-block/, block + ' se calcula al abrir aunque no se vea');
-  }
 });
 
 test('los iconos de la pestaña y del teléfono pesan poco', () => {

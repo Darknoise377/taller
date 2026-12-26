@@ -32,6 +32,10 @@ export async function GET(req: Request) {
 
     const where: Prisma.ProductWhereInput = {};
 
+    // The favourites of a visitor, which only their browser knows.
+    const wanted = url.searchParams.get('ids')?.split(',').slice(0, 100);
+    if (wanted) where.id = { in: wanted };
+
     if (url.searchParams.get('inStock') === '1') where.stock = { gt: 0 };
 
     if (category && isProductCategory(category)) where.category = category;
@@ -128,7 +132,6 @@ export async function POST(req: Request) {
       name,
       description,
       price,
-      currency,
       cost,
       images,
       imageUrl,
@@ -150,7 +153,6 @@ export async function POST(req: Request) {
       !name ||
       !description ||
       typeof price !== 'number' ||
-      !currency ||
       !category ||
       !isProductCategory(category) ||
       (sizes !== undefined && !Array.isArray(sizes)) ||
@@ -167,7 +169,7 @@ export async function POST(req: Request) {
       name,
       description,
       price,
-      currency,
+      currency: 'COP',
       images: Array.isArray(images) ? images : [],
       imageUrl: imageUrl ?? null,
       // eslint-disable-next-line @typescript-eslint/ban-ts-comment

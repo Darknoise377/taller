@@ -1,329 +1,97 @@
-"use client";
+'use client';
 
-import React, { useState, useEffect, useMemo } from "react";
-import Image from "next/image";
-import IntentLink from "@/components/IntentLink";
-import { ShoppingCartIcon, HeartIcon } from "@heroicons/react/24/outline";
-import { CheckCircleIcon, HeartIcon as HeartSolid } from "@heroicons/react/24/solid";
+import { memo } from 'react';
+import Image from 'next/image';
+import { HeartIcon, ShoppingCartIcon } from '@heroicons/react/24/outline';
+import { HeartIcon as HeartSolid } from '@heroicons/react/24/solid';
+import IntentLink from '@/components/IntentLink';
+import { useCardCartActions } from '@/context/CartContext';
+import { useProductPrice } from '@/hooks/useProductPrice';
+import { useShippingConfig } from '@/hooks/useShippingConfig';
+import { toggleFavorite, useIsFavorite } from '@/hooks/useWishlist';
+import { fitLine } from '@/lib/catalog/partFit';
+import { partBrand, shortName } from '@/lib/catalog/partName';
+import { makeProductPlaceholder } from '@/lib/placeholder';
+import { whatsapp } from '@/lib/store/contact';
+import type { Product } from '@/types/product';
+import { formatCurrency } from '@/utils/formatCurrency';
 
-import type { Product as ProductType, ProductSize } from "@/types/product";
-import { useProductPrice } from "@/hooks/useProductPrice";
-import { useCardCartActions } from "@/context/CartContext";
-import { toggleFavorite, useIsFavorite } from "@/hooks/useWishlist";
-import { makeProductPlaceholder } from "@/lib/placeholder";
-import { useShippingConfig } from "@/hooks/useShippingConfig";
+const ACTION = 'relative z-10 mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-2 text-sm font-bold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-[#5B9BD5]';
 
-interface ProductCardProps {
-  product: ProductType;
-  priorityImage?: boolean;
-}
-
-export const ProductCard = React.memo(function ProductCard({ product, priorityImage = false }: ProductCardProps) {
-  const { addToCart, openCartModal } = useCardCartActions();
-  const [selectedSize, setSelectedSize] = useState<string | undefined>(product.sizes?.[0]);
-  const [selectedColor, setSelectedColor] = useState<string | undefined>(product.colors?.[0]);
-  const [validationError, setValidationError] = useState<string>("");
-  const [quantity, setQuantity] = useState<number>(1);
-  const [added, setAdded] = useState(false);
-  const liked = useIsFavorite(product.id);
-  const { freeShippingThreshold, minShippingRate, isFreeShippingAll } = useShippingConfig();
-
+export const ProductCard = memo(function ProductCard({ product, priorityImage = false }: { product: Product; priorityImage?: boolean }) {
+  const { addToCart } = useCardCartActions();
   const { displayPrice, originalPrice, discountPercentage } = useProductPrice(product);
+  const { freeShippingThreshold, isFreeShippingAll } = useShippingConfig();
+  const liked = useIsFavorite(product.id);
 
-  const hasFreeShipping = isFreeShippingAll || displayPrice >= freeShippingThreshold;
-
-  const imageSrc = useMemo(
-    () => product.images?.[0] ?? product.imageUrl ?? makeProductPlaceholder(product.name, product.id),
-    [product.images, product.imageUrl, product.name, product.id]
-  );
-  const isDataUri = useMemo(() => typeof imageSrc === "string" && imageSrc.startsWith("data:"), [imageSrc]);
-  const isNew = useMemo(
-    () =>
-      product.stock > 0 &&
-      !!product.createdAt &&
-      Date.now() - new Date(product.createdAt).getTime() < 30 * 24 * 60 * 60 * 1000,
-    [product.stock, product.createdAt]
-  );
-  const isLowStock = product.stock > 0 && product.stock <= 5;
-  const isOutOfStock = product.stock <= 0;
-
-  // Single prioritized badge to prevent visual clutter
-  const primaryBadge = useMemo(() => {
-    if (isOutOfStock) {
-      return { text: "Agotado", className: "bg-slate-700 text-white" };
-    }
-    if (discountPercentage > 0) {
-      return { text: `-${discountPercentage}%`, className: "bg-[#8B1E2F] text-white font-black shadow-sm" };
-    }
-    if (isLowStock) {
-      return { text: `¡Últimas ${product.stock}!`, className: "bg-amber-800 text-white font-bold shadow-sm" };
-    }
-    if (isNew) {
-      return { text: "Nuevo", className: "bg-[#173D32] text-[#F5F1E8] font-bold border border-[#D6B46A]/40 shadow-sm" };
-    }
-    return null;
-  }, [isOutOfStock, discountPercentage, isLowStock, product.stock, isNew]);
-
-  useEffect(() => {
-    if (quantity > (product.stock || 0)) setQuantity(Math.max(1, product.stock || 1));
-  }, [product.stock, quantity]);
-
-  const handleAddToCart = () => {
-    if ((product.sizes?.length ?? 0) > 0 && !selectedSize) {
-      setValidationError("Selecciona una medida.");
-      return;
-    }
-    if ((product.colors?.length ?? 0) > 0 && !selectedColor) {
-      setValidationError("Selecciona compatibilidad.");
-      return;
-    }
-    setValidationError("");
-    
-    // Si hay descuento, el item del carrito debe heredar el precio final con descuento
-    addToCart(
-      { 
-        ...product, 
-        price: displayPrice,
-        imageUrl: product.images?.[0] ?? "/placeholder.png" 
-      },
-      quantity,
-      selectedSize as ProductSize,
-      selectedColor
-    );
-    setAdded(true);
-    setTimeout(() => {
-      setAdded(false);
-      openCartModal();
-    }, 900);
-  };
-
-  const hasSizes = product.sizes && product.sizes.length > 0;
-  const hasColors = product.colors && product.colors.length > 0;
+  const name = shortName(product.name);
+  const brand = partBrand(product.brand, product.name);
+  const fit = fitLine(product.sizes);
+  const image = product.images?.[0] ?? product.imageUrl ?? makeProductPlaceholder(product.name, product.id);
+  const drawn = image.startsWith('data:');
+  const soldOut = product.stock <= 0;
+  const notice = soldOut ? 'Agotado' : discountPercentage > 0 ? `${discountPercentage}% menos` : product.stock === 1 ? 'Queda 1' : null;
 
   return (
-    <article
-      className="group relative flex flex-col bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm hover:shadow-2xl hover:-translate-y-1 transition-all duration-300 w-full"
-    >
-      {/* ── Imagen ──────────────────────────────── */}
-      <IntentLink
-        href={`/products/${product.slug ?? product.id}`}
-        className="relative block overflow-hidden bg-slate-100 dark:bg-slate-800 aspect-square"
-        tabIndex={-1}
-        aria-hidden="true"
-      >
+    <article className="relative flex w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white transition-shadow hover:shadow-lg dark:border-slate-700 dark:bg-slate-900">
+      <div aria-hidden="true" className="relative aspect-square bg-white">
         <Image
-          src={imageSrc}
-          alt={product.name}
-          priority={priorityImage && !isDataUri}
+          src={image}
+          alt={name}
           fill
-          className="object-cover transition-transform duration-500 ease-out group-hover:scale-105"
-          unoptimized={isDataUri}
+          priority={priorityImage && !drawn}
+          unoptimized={drawn}
           sizes="(max-width: 640px) calc(50vw - 22px), (max-width: 1024px) 33vw, (max-width: 1280px) 25vw, 292px"
+          className={`object-cover ${soldOut ? 'opacity-60' : ''}`}
         />
-        {/* Overlay gradiente sutil */}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+      </div>
+      {notice && (
+        <p className={`absolute left-2 top-2 rounded-md px-2 py-1 text-xs font-bold text-white ${soldOut ? 'bg-slate-700' : discountPercentage > 0 ? 'bg-[#8B1E2F]' : 'bg-amber-800'}`}>{notice}</p>
+      )}
 
-        {/* Badge superior único priorizado */}
-        {primaryBadge && (
-          <div className="absolute top-2 left-2 sm:top-3 sm:left-3 z-10">
-            <span className={`${primaryBadge.className} text-[10px] sm:text-xs uppercase tracking-wider px-2 py-0.5 rounded-md shadow`}>
-              {primaryBadge.text}
-            </span>
-          </div>
+      <div className="flex flex-1 flex-col p-3 sm:p-4">
+        {brand && <p className="text-xs font-semibold text-[#2E5FA7] dark:text-[#8FB6EA]">{brand}</p>}
+        <h3 className="text-sm font-semibold leading-snug text-slate-900 dark:text-slate-100 sm:text-[15px]">
+          {/* The link covers the whole card, below its two buttons. */}
+          <IntentLink href={`/products/${product.slug ?? product.id}`} className="line-clamp-3 after:absolute after:inset-0 after:rounded-2xl focus:outline-none focus-visible:after:ring-4 focus-visible:after:ring-inset focus-visible:after:ring-[#5B9BD5]">
+            {name}
+          </IntentLink>
+        </h3>
+        {fit && <p className="mt-1 line-clamp-2 text-xs leading-snug text-slate-600 dark:text-slate-400">{fit}</p>}
+
+        <p className="mt-auto flex flex-wrap items-baseline gap-x-2 pt-2.5">
+          <span className="text-lg font-extrabold tabular-nums text-[#0A2A66] dark:text-white sm:text-xl">{formatCurrency(displayPrice)}</span>
+          {originalPrice && originalPrice > displayPrice && (
+            <s className="text-sm text-slate-500 dark:text-slate-400"><span className="sr-only">Antes </span>{formatCurrency(originalPrice)}</s>
+          )}
+        </p>
+        {(isFreeShippingAll || displayPrice >= freeShippingThreshold) && <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">Envío gratis</p>}
+
+        {soldOut ? (
+          <a href={whatsapp(`Hola, avísame cuando llegue este repuesto: ${name}`)} target="_blank" rel="noopener noreferrer" className={`${ACTION} border border-slate-300 text-slate-800 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-100 dark:hover:bg-slate-800`}>
+            Avísame
+            <span className="sr-only">cuando llegue: {name}</span>
+          </a>
+        ) : (
+          <button type="button" onClick={() => addToCart({ ...product, price: displayPrice, imageUrl: image })} className={`${ACTION} bg-[#0A2A66] text-white hover:bg-[#123a85] active:scale-[0.98] dark:bg-[#2E5FA7] dark:hover:bg-[#3a6fbd]`}>
+            <ShoppingCartIcon aria-hidden="true" className="size-5 shrink-0" />
+            <span>Añadir<span className="hidden sm:inline"> al carrito</span></span>
+            <span className="sr-only">: {name}</span>
+          </button>
         )}
+      </div>
 
-      </IntentLink>
-
-      {/* Botón favoritos con target táctil accesible */}
       <button
         type="button"
-        aria-label={liked ? "Quitar de favoritos" : "Añadir a favoritos"}
+        aria-pressed={liked}
+        aria-label={`Guardar ${name} en favoritos`}
         onClick={() => toggleFavorite(product.id)}
-        className="absolute top-2 right-2 sm:top-3 sm:right-3 w-9 h-9 sm:w-8 sm:h-8 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full bg-white/95 dark:bg-slate-900/95 shadow border border-slate-200/80 dark:border-slate-700 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-all duration-200 hover:scale-110 z-10 active:scale-95"
+        className="absolute right-1 top-1 z-10 grid size-11 place-items-center focus:outline-none focus-visible:ring-4 focus-visible:ring-[#5B9BD5]"
       >
-        {liked ? (
-          <HeartSolid className="w-4 h-4 text-red-500" />
-        ) : (
-          <HeartIcon className="w-4 h-4 text-slate-500 dark:text-slate-400 hover:text-red-400 transition-colors" />
-        )}
+        <span className="grid size-8 place-items-center rounded-full bg-white/95 text-slate-500 shadow-sm transition hover:text-red-600">
+          {liked ? <HeartSolid className="size-4 text-red-600" /> : <HeartIcon className="size-4" />}
+        </span>
       </button>
-
-      {/* ── Contenido ───────────────────────────── */}
-      <div className="flex flex-col flex-1 p-3 sm:p-4 gap-2 sm:gap-3">
-        {/* Marca si existe */}
-        {product.brand && (
-          <span className="text-[10px] font-bold text-[#2E5FA7] dark:text-[#5B8DD9] uppercase tracking-wider">
-            {product.brand}
-          </span>
-        )}
-
-        {/* Nombre + precio */}
-        <div className="space-y-1">
-          <IntentLink href={`/products/${product.slug ?? product.id}`}>
-            <h3 className="font-bold text-slate-800 dark:text-slate-100 leading-snug line-clamp-2 text-xs sm:text-sm md:text-base hover:text-[#0A2A66] dark:hover:text-[#2E5FA7] transition-colors min-h-[2.75em]">
-              {product.name}
-            </h3>
-          </IntentLink>
-          
-          {/* Precios (Display + original strikethrough si aplica) */}
-          <div className="flex flex-wrap items-baseline gap-1.5 pt-0.5">
-            <span className="text-base sm:text-lg md:text-xl font-extrabold text-[#0A2A66] dark:text-[#5B8DD9] leading-none">
-              ${displayPrice.toLocaleString("es-CO")}
-            </span>
-            {originalPrice && originalPrice > displayPrice && (
-              <span className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 line-through leading-none">
-                ${originalPrice.toLocaleString("es-CO")}
-              </span>
-            )}
-          </div>
-
-          {/* Shipping badge */}
-          {hasFreeShipping ? (
-            <div className="inline-flex items-center gap-1 text-[10px] font-semibold text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-950/20 px-2 py-0.5 rounded-full mt-1">
-              <svg className="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <path d="M5 12h14M12 5l7 7-7 7" />
-              </svg>
-              Envío gratis
-            </div>
-          ) : (
-            <p className="text-[10px] text-slate-600 dark:text-slate-400 mt-1">
-              Envío desde ${minShippingRate.toLocaleString("es-CO")}
-            </p>
-          )}
-        </div>
-
-        {/* Opciones de medida (Solo se muestra si hay información) */}
-        {hasSizes && (
-          <div className="hidden sm:block">
-            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-600 dark:text-slate-400 mb-1">
-              Medida
-            </p>
-            <div className="flex flex-wrap gap-1">
-              {product.sizes.slice(0, 3).map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => setSelectedSize(s)}
-                  title={s}
-                  className={`px-2 py-0.5 text-[11px] font-semibold rounded-md border transition-all truncate max-w-[100px] ${
-                    selectedSize === s
-                      ? "bg-[#0A2A66] text-white border-[#0A2A66] shadow-sm"
-                      : "bg-transparent border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:border-[#0A2A66]"
-                  }`}
-                >
-                  {s.length > 15 ? s.substring(0, 15) + "..." : s}
-                </button>
-              ))}
-              {product.sizes.length > 3 && (
-                <IntentLink
-                  href={`/products/${product.slug ?? product.id}`}
-                  className="px-2 py-0.5 text-[11px] font-semibold rounded-md border border-dashed border-slate-200 dark:border-slate-800 text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all"
-                >
-                  +{product.sizes.length - 3} más
-                </IntentLink>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Opciones de compatibilidad (Solo se muestra si hay información) */}
-        {hasColors && (
-          <div className="hidden sm:block">
-            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-600 dark:text-slate-400 mb-1">
-              Compatibilidad
-            </p>
-            <div className="flex flex-wrap gap-1">
-              {product.colors.slice(0, 3).map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setSelectedColor(c)}
-                  title={c}
-                  className={`px-2 py-0.5 text-[11px] font-semibold rounded-md border transition-all truncate max-w-[100px] ${
-                    selectedColor === c
-                      ? "bg-[#2E5FA7] text-white border-[#2E5FA7] shadow-sm"
-                      : "bg-transparent border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:border-[#2E5FA7]"
-                  }`}
-                >
-                  {c.length > 15 ? c.substring(0, 15) + "..." : c}
-                </button>
-              ))}
-              {product.colors.length > 3 && (
-                <IntentLink
-                  href={`/products/${product.slug ?? product.id}`}
-                  className="px-2 py-0.5 text-[11px] font-semibold rounded-md border border-dashed border-slate-200 dark:border-slate-800 text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all"
-                >
-                  +{product.colors.length - 3} más
-                </IntentLink>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Error */}
-        {validationError && (
-          <p role="alert" className="text-red-500 text-[11px] font-medium">{validationError}</p>
-        )}
-
-        {/* Spacer */}
-        <div className="flex-1" />
-
-        {/* Acción de compra */}
-        <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-          {/* Qty en pantallas amplias */}
-          <div className="hidden xl:flex items-center justify-between rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-slate-50 dark:bg-slate-900 shrink-0">
-            <button
-              type="button"
-              aria-label="Disminuir cantidad"
-              onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-              disabled={isOutOfStock || quantity <= 1}
-              className="w-9 h-9 min-w-[36px] min-h-[36px] flex items-center justify-center text-sm font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800 disabled:opacity-30 transition-colors active:scale-95"
-            >
-              −
-            </button>
-            <span className="w-7 text-center text-xs font-bold text-slate-800 dark:text-slate-200 tabular-nums">
-              {quantity}
-            </span>
-            <button
-              type="button"
-              aria-label="Aumentar cantidad"
-              onClick={() => setQuantity((q) => Math.min(product.stock || 99, q + 1))}
-              disabled={isOutOfStock || quantity >= (product.stock || 99)}
-              className="w-9 h-9 min-w-[36px] min-h-[36px] flex items-center justify-center text-sm font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800 disabled:opacity-30 transition-colors active:scale-95"
-            >
-              +
-            </button>
-          </div>
-
-          {/* CTA principal prominente con altura táctil ergonómica */}
-          <button
-            type="button"
-            disabled={isOutOfStock}
-            onClick={handleAddToCart}
-            className={`flex-1 h-10 sm:h-9 min-h-[40px] flex items-center justify-center gap-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all duration-300 shadow-sm ${
-              added
-                ? "bg-green-500 text-white shadow-green-200 dark:shadow-green-900/20 scale-[0.97]"
-                : isOutOfStock
-                ? "bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed"
-                : "bg-gradient-to-r from-[#0A2A66] to-[#2E5FA7] text-white hover:opacity-95 active:scale-[0.97]"
-            }`}
-          >
-            {added ? (
-              <>
-                <CheckCircleIcon className="w-4.5 h-4.5 shrink-0" />
-                <span>¡Añadido!</span>
-              </>
-            ) : isOutOfStock ? (
-              <span>Agotado</span>
-            ) : (
-              <>
-                <ShoppingCartIcon className="w-3.5 h-3.5 shrink-0" />
-                <span>Comprar</span>
-              </>
-            )}
-          </button>
-        </div>
-      </div>
     </article>
   );
 });
